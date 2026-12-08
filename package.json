@@ -1,0 +1,22 @@
+{
+  "name": "roll-a-snowball-for-pets",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "typecheck": "tsc --noEmit",
+    "test": "node tests/verify_systems.mjs",
+    "audit:ui": "node .agents/skills/roblox-ui-visual-audit/scripts/check_ui_hygiene.mjs src/ui --strict"
+  },
+  "dependencies": {
+    "three": "^0.170.0"
+  },
+  "devDependencies": {
+    "@types/three": "^0.170.0",
+    "typescript": "^5.6.3",
+    "vite": "^6.0.0"
+  }
+}
