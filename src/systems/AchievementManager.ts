@@ -36,6 +36,8 @@ export class AchievementManager {
         return this.save.rebirthCount;
       case 'robux_spent':
         return this.save.totalRobuxSpent;
+      case 'easter_egg_count':
+        return this.save.discoveredEasterEggIds?.length ?? 0;
       default:
         return this.quests.getMetricValue(metric);
     }

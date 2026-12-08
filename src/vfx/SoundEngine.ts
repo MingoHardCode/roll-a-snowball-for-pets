@@ -1,4 +1,4 @@
-import type { GameSettings, WorldId } from '../shared/types';
+import type { EasterEggId, GameSettings, WorldId } from '../shared/types';
 
 // 五声音阶半音偏移（用于粘宠连续递增“啵唧”声，悦耳不刺耳）
 const STICK_PENTATONIC_SEMITONES = [0, 2, 4, 7, 9, 12, 14, 16, 19, 21, 24];
@@ -941,6 +941,343 @@ export class SoundEngine {
       gain.connect(this.sfxGain);
       osc.start(start);
       osc.stop(start + 0.5);
+    }
+  }
+
+  // ============================================================================
+  // 8 大整活彩蛋纯 Web Audio 喜剧音效
+  // ============================================================================
+
+  /**
+   * 1. 滑稽“千万别按”核弹警报器（双音高交替闪烁）
+   */
+  public playFunnyAlarm(): void {
+    if (!this.canPlaySfx() || !this.ctx || !this.sfxGain) return;
+    const t = this.ctx.currentTime;
+
+    // 机械按下咔哒声
+    const clickOsc = this.ctx.createOscillator();
+    const clickGain = this.ctx.createGain();
+    clickOsc.type = 'triangle';
+    clickOsc.frequency.setValueAtTime(280, t);
+    clickOsc.frequency.exponentialRampToValueAtTime(95, t + 0.04);
+    clickGain.gain.setValueAtTime(0.32, t);
+    clickGain.gain.exponentialRampToValueAtTime(0.001, t + 0.05);
+    clickOsc.connect(clickGain);
+    clickGain.connect(this.sfxGain);
+    clickOsc.start(t);
+    clickOsc.stop(t + 0.055);
+
+    // 4 响滑稽双频警报
+    const filter = this.ctx.createBiquadFilter();
+    filter.type = 'lowpass';
+    filter.frequency.setValueAtTime(2200, t);
+    filter.connect(this.sfxGain);
+
+    for (let i = 0; i < 4; i++) {
+      const start = t + 0.045 + i * 0.145;
+      const osc = this.ctx.createOscillator();
+      const gain = this.ctx.createGain();
+      osc.type = 'square';
+      const freq = i % 2 === 0 ? 740 : 987.77;
+      osc.frequency.setValueAtTime(freq, start);
+      osc.frequency.exponentialRampToValueAtTime(freq * 0.92, start + 0.11);
+
+      gain.gain.setValueAtTime(0.001, start);
+      gain.gain.linearRampToValueAtTime(0.16, start + 0.012);
+      gain.gain.exponentialRampToValueAtTime(0.001, start + 0.125);
+
+      osc.connect(gain);
+      gain.connect(filter);
+      osc.start(start);
+      osc.stop(start + 0.13);
+    }
+  }
+
+  /**
+   * 2. DJ 雪怪蹦迪 Drop（滤波 Riser + 重低音 Kick + 欢快电音和弦）
+   */
+  public playDiscoDjDrop(): void {
+    if (!this.canPlaySfx() || !this.ctx || !this.sfxGain) return;
+    const t = this.ctx.currentTime;
+
+    // 1. Riser 扫频上升
+    const riser = this.ctx.createOscillator();
+    const rGain = this.ctx.createGain();
+    riser.type = 'sawtooth';
+    riser.frequency.setValueAtTime(260, t);
+    riser.frequency.exponentialRampToValueAtTime(1650, t + 0.22);
+    const rFilter = this.ctx.createBiquadFilter();
+    rFilter.type = 'lowpass';
+    rFilter.frequency.setValueAtTime(2400, t);
+    rGain.gain.setValueAtTime(0.001, t);
+    rGain.gain.linearRampToValueAtTime(0.16, t + 0.04);
+    rGain.gain.exponentialRampToValueAtTime(0.001, t + 0.23);
+    riser.connect(rFilter);
+    rFilter.connect(rGain);
+    rGain.connect(this.sfxGain);
+    riser.start(t);
+    riser.stop(t + 0.24);
+
+    // 2. Four-on-the-Floor 节奏 Kick + 电音跳音
+    const beatOffsets = [0.22, 0.44, 0.66, 0.88];
+    const riffNotes = [523.25, 659.25, 783.99, 1046.5];
+    for (let i = 0; i < beatOffsets.length; i++) {
+      const bt = t + beatOffsets[i];
+      const kick = this.ctx.createOscillator();
+      const kGain = this.ctx.createGain();
+      kick.type = 'sine';
+      kick.frequency.setValueAtTime(145, bt);
+      kick.frequency.exponentialRampToValueAtTime(42, bt + 0.12);
+      kGain.gain.setValueAtTime(0.38, bt);
+      kGain.gain.exponentialRampToValueAtTime(0.001, bt + 0.14);
+      kick.connect(kGain);
+      kGain.connect(this.sfxGain);
+      kick.start(bt);
+      kick.stop(bt + 0.15);
+
+      const synth = this.ctx.createOscillator();
+      const sGain = this.ctx.createGain();
+      synth.type = 'triangle';
+      synth.frequency.setValueAtTime(riffNotes[i], bt + 0.02);
+      sGain.gain.setValueAtTime(0.001, bt + 0.02);
+      sGain.gain.linearRampToValueAtTime(0.18, bt + 0.035);
+      sGain.gain.exponentialRampToValueAtTime(0.001, bt + 0.19);
+      synth.connect(sGain);
+      sGain.connect(this.sfxGain);
+      synth.start(bt + 0.02);
+      synth.stop(bt + 0.2);
+    }
+  }
+
+  /**
+   * 3. 墨镜巨鸭皇滑稽“嘎-嘎-嘎!”连叫（共振峰扫频）
+   */
+  public playGiantDuckQuack(): void {
+    if (!this.canPlaySfx() || !this.ctx || !this.sfxGain) return;
+    const t = this.ctx.currentTime;
+    const quacks = [
+      { offset: 0, dur: 0.13, pitch: 215 },
+      { offset: 0.15, dur: 0.13, pitch: 235 },
+      { offset: 0.31, dur: 0.21, pitch: 195 },
+    ];
+
+    for (let i = 0; i < quacks.length; i++) {
+      const q = quacks[i];
+      const start = t + q.offset;
+      const osc = this.ctx.createOscillator();
+      const formant = this.ctx.createBiquadFilter();
+      const gain = this.ctx.createGain();
+
+      osc.type = 'sawtooth';
+      osc.frequency.setValueAtTime(q.pitch * 1.15, start);
+      osc.frequency.exponentialRampToValueAtTime(q.pitch * 0.78, start + q.dur);
+
+      formant.type = 'bandpass';
+      formant.Q.setValueAtTime(4.2, start);
+      formant.frequency.setValueAtTime(1050, start);
+      formant.frequency.exponentialRampToValueAtTime(430, start + q.dur);
+
+      gain.gain.setValueAtTime(0.001, start);
+      gain.gain.linearRampToValueAtTime(0.45, start + 0.015);
+      gain.gain.exponentialRampToValueAtTime(0.001, start + q.dur);
+
+      osc.connect(formant);
+      formant.connect(gain);
+      gain.connect(this.sfxGain);
+      osc.start(start);
+      osc.stop(start + q.dur + 0.02);
+    }
+  }
+
+  /**
+   * 4. 圣诞烟囱冲天大炮发射喜剧哨音（低沉炮轰 + 抛物线滑稽长哨 + 爆裂）
+   */
+  public playCannonLaunchWhistle(): void {
+    if (!this.canPlaySfx() || !this.ctx || !this.sfxGain) return;
+    const t = this.ctx.currentTime;
+
+    // 炮膛闷响
+    const thump = this.ctx.createOscillator();
+    const tGain = this.ctx.createGain();
+    thump.type = 'sine';
+    thump.frequency.setValueAtTime(135, t);
+    thump.frequency.exponentialRampToValueAtTime(34, t + 0.2);
+    tGain.gain.setValueAtTime(0.48, t);
+    tGain.gain.exponentialRampToValueAtTime(0.001, t + 0.22);
+    thump.connect(tGain);
+    tGain.connect(this.sfxGain);
+    thump.start(t);
+    thump.stop(t + 0.24);
+
+    // 滑稽抛物线升空哨
+    const whistle = this.ctx.createOscillator();
+    const wGain = this.ctx.createGain();
+    whistle.type = 'sine';
+    whistle.frequency.setValueAtTime(380, t + 0.03);
+    whistle.frequency.exponentialRampToValueAtTime(1920, t + 0.28);
+    whistle.frequency.exponentialRampToValueAtTime(520, t + 0.46);
+    wGain.gain.setValueAtTime(0.001, t + 0.03);
+    wGain.gain.linearRampToValueAtTime(0.2, t + 0.06);
+    wGain.gain.exponentialRampToValueAtTime(0.001, t + 0.48);
+    whistle.connect(wGain);
+    wGain.connect(this.sfxGain);
+    whistle.start(t + 0.03);
+    whistle.stop(t + 0.5);
+  }
+
+  /**
+   * 5. 外星飞碟 UFO 怪波（LFO FM 颤音“WOO-WEE-OOO”）
+   */
+  public playUfoWeirdBeam(): void {
+    if (!this.canPlaySfx() || !this.ctx || !this.sfxGain) return;
+    const t = this.ctx.currentTime;
+
+    const carrier = this.ctx.createOscillator();
+    const lfo = this.ctx.createOscillator();
+    const lfoGain = this.ctx.createGain();
+    const mainGain = this.ctx.createGain();
+
+    carrier.type = 'sine';
+    carrier.frequency.setValueAtTime(420, t);
+    carrier.frequency.exponentialRampToValueAtTime(920, t + 0.35);
+    carrier.frequency.exponentialRampToValueAtTime(320, t + 0.72);
+
+    lfo.type = 'sine';
+    lfo.frequency.setValueAtTime(10.5, t);
+    lfoGain.gain.setValueAtTime(155, t);
+
+    mainGain.gain.setValueAtTime(0.001, t);
+    mainGain.gain.linearRampToValueAtTime(0.26, t + 0.06);
+    mainGain.gain.exponentialRampToValueAtTime(0.001, t + 0.74);
+
+    lfo.connect(lfoGain);
+    lfoGain.connect(carrier.frequency);
+    carrier.connect(mainGain);
+    mainGain.connect(this.sfxGain);
+
+    lfo.start(t);
+    carrier.start(t);
+    lfo.stop(t + 0.76);
+    carrier.stop(t + 0.76);
+  }
+
+  /**
+   * 6. 暴富黄金大锣“哐——嗡!”（非谐波金属泛音簇 + 金币连响）
+   */
+  public playFortuneGong(): void {
+    if (!this.canPlaySfx() || !this.ctx || !this.sfxGain) return;
+    const t = this.ctx.currentTime;
+
+    if (this.noiseBuffer) {
+      const hit = this.ctx.createBufferSource();
+      hit.buffer = this.noiseBuffer;
+      const filter = this.ctx.createBiquadFilter();
+      filter.type = 'bandpass';
+      filter.frequency.setValueAtTime(950, t);
+      filter.Q.setValueAtTime(0.9, t);
+      const hGain = this.ctx.createGain();
+      hGain.gain.setValueAtTime(0.38, t);
+      hGain.gain.exponentialRampToValueAtTime(0.001, t + 0.16);
+      hit.connect(filter);
+      filter.connect(hGain);
+      hGain.connect(this.sfxGain);
+      hit.start(t);
+      hit.stop(t + 0.18);
+    }
+
+    const partials = [
+      { freq: 185, amp: 0.28, dur: 1.25 },
+      { freq: 279, amp: 0.2, dur: 1.05 },
+      { freq: 394, amp: 0.15, dur: 0.85 },
+      { freq: 562, amp: 0.11, dur: 0.65 },
+      { freq: 728, amp: 0.08, dur: 0.45 },
+    ];
+    for (let i = 0; i < partials.length; i++) {
+      const p = partials[i];
+      const osc = this.ctx.createOscillator();
+      const gain = this.ctx.createGain();
+      osc.type = i === 0 ? 'triangle' : 'sine';
+      osc.frequency.setValueAtTime(p.freq, t);
+      osc.frequency.exponentialRampToValueAtTime(p.freq * 0.985, t + p.dur);
+
+      gain.gain.setValueAtTime(0.001, t);
+      gain.gain.linearRampToValueAtTime(p.amp, t + 0.015);
+      gain.gain.exponentialRampToValueAtTime(0.001, t + p.dur);
+
+      osc.connect(gain);
+      gain.connect(this.sfxGain);
+      osc.start(t);
+      osc.stop(t + p.dur + 0.03);
+    }
+
+    this.playCoinJingle(5);
+  }
+
+  /**
+   * 7. 彩蛋发现惊喜铃（递增音高糖果铃铛琶音）
+   */
+  public playEasterEggFound(foundCount = 1): void {
+    if (!this.canPlaySfx() || !this.ctx || !this.sfxGain) return;
+    const t = this.ctx.currentTime;
+    const semitoneLift = Math.min(7, Math.max(0, foundCount - 1));
+    const liftMult = Math.pow(2, semitoneLift / 12);
+    const notes = [587.33, 739.99, 880.0, 1174.66];
+
+    for (let i = 0; i < notes.length; i++) {
+      const start = t + i * 0.052;
+      const osc = this.ctx.createOscillator();
+      const gain = this.ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(notes[i] * liftMult, start);
+      gain.gain.setValueAtTime(0.001, start);
+      gain.gain.linearRampToValueAtTime(0.2, start + 0.01);
+      gain.gain.exponentialRampToValueAtTime(0.001, start + 0.3);
+      osc.connect(gain);
+      gain.connect(this.sfxGain);
+      osc.start(start);
+      osc.stop(start + 0.32);
+    }
+  }
+
+  /**
+   * 按彩蛋 ID 一键播放对应整活喜剧音效（可选附带首次发现惊喜铃）
+   */
+  public playEasterEggSfx(
+    eggId: EasterEggId,
+    isFirstDiscovery = false,
+    foundCount = 1
+  ): void {
+    switch (eggId) {
+      case 'egg_do_not_press':
+        this.playFunnyAlarm();
+        break;
+      case 'egg_dj_yeti':
+        this.playDiscoDjDrop();
+        break;
+      case 'egg_giant_duck':
+        this.playGiantDuckQuack();
+        break;
+      case 'egg_chimney_cannon':
+        this.playCannonLaunchWhistle();
+        break;
+      case 'egg_banana_slip':
+        this.playBounceBoing();
+        this.playCoinJingle(3);
+        break;
+      case 'egg_ufo_abduct':
+        this.playUfoWeirdBeam();
+        break;
+      case 'egg_fortune_gong':
+        this.playFortuneGong();
+        break;
+      case 'egg_developer_bench':
+        this.playQuestClaim();
+        break;
+    }
+
+    if (isFirstDiscovery) {
+      this.playEasterEggFound(foundCount);
     }
   }
 

@@ -10,7 +10,7 @@ import type {
 } from '../shared/types';
 
 /**
- * 43 只全量图鉴（10 套通用骨架 × 4 大高反差世界 = 40 核心图鉴 + 3 只绝版/首充/在线限定神兽）
+ * 44 只全量图鉴（10 套通用骨架 × 4 大高反差世界 = 40 核心图鉴 + 4 只绝版/首充/在线/彩蛋限定神兽）
  * 产值阶梯严格遵守：W1 = 1x (10–120/s), W2 = 6x (60–720/s), W3 = 48x (480–5760/s), W4 = 300x (3000–36000/s)
  */
 export const PET_SPECIES_LIST: PetSpecies[] = [
@@ -700,7 +700,7 @@ export const PET_SPECIES_LIST: PetSpecies[] = [
     accessory: 'dragon_pearl',
   },
 
-  // ======================== 特殊限定神兽 (3 只 -> 总计 43 只全图鉴) ========================
+  // ======================== 特殊限定神兽 (4 只 -> 总计 44 只全图鉴) ========================
   {
     id: 'w1_golden_reindeer',
     skeleton: 'reindeer',
@@ -765,6 +765,28 @@ export const PET_SPECIES_LIST: PetSpecies[] = [
       emissive: '#f59e0b',
     },
     accessory: 'gingerbread_bow',
+    isSpecial: true,
+  },
+  {
+    id: 'secret_sunglasses_duck',
+    skeleton: 'penguin',
+    worldId: 'w1',
+    displayName: '墨镜整活鸭皇',
+    englishName: 'Boss Shades Duck',
+    rarity: 'mythic',
+    minBallDiameter: 1.0,
+    ballGrowthGain: 1.5,
+    baseCoinsPerSec: 3600,
+    spawnWeight: 0, // 彩蛋【墨镜巨鸭皇本尊】独家限定
+    zoneTier: 0,
+    colors: {
+      primary: '#facc15',
+      secondary: '#f97316',
+      accent: '#0f172a',
+      belly: '#fef08a',
+      emissive: '#fbbf24',
+    },
+    accessory: 'surf_sunglasses',
     isSpecial: true,
   },
 ];

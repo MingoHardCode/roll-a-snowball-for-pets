@@ -1,5 +1,6 @@
 import type {
   AvatarPresetId,
+  EasterEggId,
   GameSettings,
   OfflinePinataState,
   PlayableWorldId,
@@ -10,6 +11,7 @@ import type {
   WorldId,
 } from '../shared/types';
 import { DEFAULT_GAME_SETTINGS } from '../config/achievements';
+import { EASTER_EGG_MAP } from '../config/easterEggs';
 import { AVATAR_PRESET_MAP } from '../config/liveops';
 import {
   FREE_BASELINE_CONFIG,
@@ -87,7 +89,16 @@ export function createDefaultSaveData(now = Date.now()): PlayerSaveData {
     potionInventory: { coins_2x: 1, luck_2x: 1, growth_2x: 1 },
     activePotionEndsAt: { coins_2x: 0, luck_2x: 0, growth_2x: 0 },
     redeemedCodes: [],
+    discoveredEasterEggIds: [],
   };
+}
+
+function sanitizeEasterEggIds(raw: unknown): EasterEggId[] {
+  if (!Array.isArray(raw)) return [];
+  const valid = raw.filter(
+    (id): id is EasterEggId => typeof id === 'string' && id in EASTER_EGG_MAP
+  );
+  return Array.from(new Set(valid));
 }
 
 function sanitizeAvatarPresetId(value: unknown): AvatarPresetId {
@@ -356,6 +367,7 @@ export class SaveManager {
         redeemedCodes: Array.isArray(parsed.redeemedCodes)
           ? parsed.redeemedCodes.filter((c): c is string => typeof c === 'string')
           : [],
+        discoveredEasterEggIds: sanitizeEasterEggIds(parsed.discoveredEasterEggIds),
       };
       return merged;
     } catch {

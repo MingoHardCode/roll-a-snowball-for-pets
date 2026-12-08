@@ -34,9 +34,15 @@ export {
 } from './WorldBuilder';
 
 export {
+  createSkyDome,
+  type SkyDomeHandle,
+} from './SkyDomeBuilder';
+
+export {
   AvatarFactory,
   createBlockyAvatar,
   setAvatarPrestige,
+  setBigHeadMode,
   updateAvatarAppearance,
   getPrestigeFollowerOffsets,
   animateAvatar,

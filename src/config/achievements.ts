@@ -65,6 +65,13 @@ export const TITLE_CONFIGS: Record<TitleId, TitleConfig> = {
     bgColor: '#7e22ce',
     description: '收集 25 种以上不同动物图鉴',
   },
+  title_prank_master: {
+    id: 'title_prank_master',
+    label: '整活大师',
+    color: '#fef08a',
+    bgColor: '#e11d48',
+    description: '发现全部 8 个全图病毒式整活彩蛋',
+  },
 };
 
 /**
@@ -150,6 +157,16 @@ export const ACHIEVEMENT_LIST: AchievementConfig[] = [
     rewardTitleId: 'title_aurora_king',
     globalCoinsBonusPct: 0.08,
     badgeText: '+8% 全局金币',
+  },
+  {
+    id: 'ach_prank_master',
+    name: '全图整活大师',
+    description: '集齐全部 8 个病毒式整活彩蛋',
+    metric: 'easter_egg_count',
+    targetValue: 8,
+    rewardTitleId: 'title_prank_master',
+    globalCoinsBonusPct: 0.15,
+    badgeText: '+15% 全局金币',
   },
 ];
 

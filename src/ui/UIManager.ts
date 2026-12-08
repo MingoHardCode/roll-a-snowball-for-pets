@@ -18,7 +18,7 @@ import { SettingsModal } from './SettingsModal';
 import { ShopModal } from './ShopModal';
 import { StartOverlay } from './StartOverlay';
 import { TutorialBanner } from './TutorialBanner';
-import { escapeHtml, formatCompactNumber, UI_ICONS } from './uiUtils';
+import { escapeHtml, formatCompactNumber, safeText, UI_ICONS } from './uiUtils';
 import { UpgradeModal } from './UpgradeModal';
 import { WheelModal } from './WheelModal';
 import { WorldModal } from './WorldModal';
@@ -49,6 +49,7 @@ export class UIManager {
   private readonly modalBackdropEl: HTMLElement;
   private readonly modalBoxEl: HTMLElement;
   private readonly toastStackEl: HTMLElement;
+  private readonly easterEggBannerEl: HTMLElement;
 
   private activeModal: ModalId = 'none';
   private latestSnapshot: GameStateSnapshot | null = null;
@@ -58,6 +59,8 @@ export class UIManager {
   private autoShownStarterOffer = false;
   private bossRewardInfo: { coins: number; contributionPct: number } | null = null;
   private inspectedNeighborId: string | null = null;
+  private lastEasterEggKey = '';
+  private easterEggTimer: number | null = null;
   private disposed = false;
 
   private readonly handleKeyDown = (e: KeyboardEvent) => {
@@ -175,6 +178,10 @@ export class UIManager {
     this.toastStackEl.className = 'toast-stack';
     this.rootEl.appendChild(this.toastStackEl);
 
+    this.easterEggBannerEl = document.createElement('div');
+    this.easterEggBannerEl.className = 'easter-egg-banner is-hidden';
+    this.rootEl.appendChild(this.easterEggBannerEl);
+
     window.addEventListener('keydown', this.handleKeyDown);
   }
 
@@ -193,6 +200,7 @@ export class UIManager {
       this.chatFeed.update(snapshot.chatMessages);
       this.mobileControls.update(snapshot);
       this.tutorialBanner.update(snapshot, this.isModalOpen());
+      this.updateEasterEggBanner(snapshot);
     }
 
     // 仅在玩家点击正式进入游戏且当前无弹窗时，温和触发离线皮纳塔或 49 R$ 首充弹窗（绝不撞车）
@@ -406,8 +414,65 @@ export class UIManager {
     });
   }
 
+  private updateEasterEggBanner(snapshot: GameStateSnapshot): void {
+    const eggs = snapshot.easterEggs;
+    const ev = eggs?.lastTriggeredEgg;
+    if (!snapshot.hasEnteredGame || !ev) {
+      this.easterEggBannerEl.classList.add('is-hidden');
+      return;
+    }
+
+    const key = `${ev.id}:${ev.timestamp}`;
+    if (key === this.lastEasterEggKey) return;
+    this.lastEasterEggKey = key;
+
+    const foundCount = eggs.discoveredIds.length;
+    const totalCount = eggs.totalCount;
+    const bigHeadTag =
+      eggs.bigHeadRemainingSec > 0
+        ? `<span class="rbx-tag" style="background:#fecdd3;color:#9f1239;">大头整活 ${Math.ceil(eggs.bigHeadRemainingSec)}s</span>`
+        : '';
+
+    this.easterEggBannerEl.style.borderColor = ev.accentColor;
+    this.easterEggBannerEl.innerHTML = `
+      <div class="easter-egg-icon-wrap" style="background:${escapeHtml(ev.accentColor)};">
+        ${ev.id === 'egg_giant_duck' ? UI_ICONS.duck : UI_ICONS.egg}
+      </div>
+      <div style="min-width:0;flex:1;">
+        <div style="display:flex;align-items:center;gap:4px;flex-wrap:wrap;">
+          ${ev.isFirstDiscovery ? '<span class="rbx-tag" style="background:#fde047;color:#92400e;">首次发现!</span>' : ''}
+          <span class="rbx-tag" style="background:#e9d5ff;color:#581c87;">彩蛋 ${foundCount}/${totalCount}</span>
+          ${bigHeadTag}
+        </div>
+        <div style="font-size:14px;font-weight:900;color:#075985;margin-top:2px;">
+          ${safeText(ev.title)} — ${safeText(ev.punchline)}
+        </div>
+        <div style="font-size:11px;font-weight:900;color:#166534;">
+          ${safeText(ev.rewardSummary)}
+        </div>
+      </div>
+      <button type="button" class="discovery-close-btn" data-dismiss-egg="1">${UI_ICONS.closeX}</button>
+    `;
+
+    this.easterEggBannerEl.classList.remove('is-hidden');
+    this.easterEggBannerEl.querySelector('[data-dismiss-egg]')?.addEventListener('click', () => {
+      this.easterEggBannerEl.classList.add('is-hidden');
+      this.callbacks.onDismissEasterEggBanner?.();
+    });
+
+    if (this.easterEggTimer !== null) window.clearTimeout(this.easterEggTimer);
+    this.easterEggTimer = window.setTimeout(() => {
+      this.easterEggBannerEl.classList.add('is-hidden');
+      this.callbacks.onDismissEasterEggBanner?.();
+    }, 3800);
+  }
+
   public dispose(): void {
     this.disposed = true;
+    if (this.easterEggTimer !== null) {
+      window.clearTimeout(this.easterEggTimer);
+      this.easterEggTimer = null;
+    }
     window.removeEventListener('keydown', this.handleKeyDown);
     this.chatFeed.dispose();
     this.hud.leaderboard.dispose();

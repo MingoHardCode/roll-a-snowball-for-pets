@@ -122,7 +122,19 @@ export type TitleId =
   | 'title_room_tycoon'
   | 'title_aurora_king'
   | 'title_newyear_legend'
-  | 'title_codex_master';
+  | 'title_codex_master'
+  | 'title_prank_master';
+
+/** 8 大病毒式整活彩蛋 ID */
+export type EasterEggId =
+  | 'egg_do_not_press'
+  | 'egg_dj_yeti'
+  | 'egg_giant_duck'
+  | 'egg_chimney_cannon'
+  | 'egg_banana_slip'
+  | 'egg_ufo_abduct'
+  | 'egg_fortune_gong'
+  | 'egg_developer_bench';
 
 /** 基础三维坐标 / 向量 */
 export interface Vec3 {
@@ -507,7 +519,8 @@ export type AchievementMetric =
   | QuestMetric
   | 'max_star_species'
   | 'rebirth_count'
-  | 'robux_spent';
+  | 'robux_spent'
+  | 'easter_egg_count';
 
 /** 成就配置 */
 export interface AchievementConfig {
@@ -796,6 +809,51 @@ export interface PlayerSaveData {
   potionInventory?: Record<PotionId, number>;
   activePotionEndsAt?: Record<PotionId, number>;
   redeemedCodes?: string[];
+  // Art & Easter Egg v3.0 存档增量（向下兼容旧存档，可选）
+  discoveredEasterEggIds?: EasterEggId[];
+}
+
+/** 整活彩蛋配置 */
+export interface EasterEggConfig {
+  id: EasterEggId;
+  order: number;
+  worldId: PlayableWorldId;
+  position: Vec3;
+  triggerRadius: number;
+  title: string;
+  hint: string;
+  punchline: string;
+  rewardSummary: string;
+  rewardCoins: number;
+  repeatCoins: number;
+  rewardTickets?: number;
+  rewardPotionId?: PotionId;
+  rewardSpeciesId?: string;
+  rewardSpeciesMutation?: MutationType;
+  bonusDiameterGain?: number;
+  rewardRobuxTickets?: number;
+  bigHeadDurationSec?: number;
+  cooldownSec: number;
+  accentColor: string;
+}
+
+/** 彩蛋触发高光播报事件 */
+export interface EasterEggHighlightEvent {
+  id: EasterEggId;
+  title: string;
+  punchline: string;
+  rewardSummary: string;
+  isFirstDiscovery: boolean;
+  timestamp: number;
+  accentColor: string;
+}
+
+/** 彩蛋实时状态快照 */
+export interface EasterEggSnapshot {
+  discoveredIds: EasterEggId[];
+  totalCount: number;
+  bigHeadRemainingSec: number;
+  lastTriggeredEgg?: EasterEggHighlightEvent;
 }
 
 /** V2 Sticky Fever 8 秒连粘暴走状态 */
@@ -1042,6 +1100,8 @@ export interface GameStateSnapshot {
   playerName: string;
   avatarPresetId: AvatarPresetId;
   liveops: LiveOpsSnapshot;
+  // Art & Easter Egg v3.0 快照字段
+  easterEggs: EasterEggSnapshot;
 }
 
 // ============================================================================
@@ -1113,4 +1173,8 @@ export interface UIActionCallbacks {
   onUsePotion: (potionId: PotionId) => { ok: boolean; message: string };
   onRedeemCode: (code: string) => { ok: boolean; message: string; rewardSummary?: string };
   onDismissDiscovery: () => void;
+
+  // --- Art & Easter Egg v3.0 彩蛋回调 ---
+  onTriggerEasterEgg?: (eggId: EasterEggId) => void;
+  onDismissEasterEggBanner?: () => void;
 }

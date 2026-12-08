@@ -4,6 +4,7 @@ import type {
   AvatarPresetId,
   BallSkinId,
   ChatMessage,
+  EasterEggId,
   GameSettings,
   GameStateSnapshot,
   MutationType,
@@ -24,6 +25,7 @@ import type {
   WorldId,
 } from '../shared/types';
 import { TITLE_CONFIGS } from '../config/achievements';
+import { EASTER_EGG_CONFIGS, getEasterEggConfig } from '../config/easterEggs';
 import { AVATAR_PRESET_MAP } from '../config/liveops';
 import { getPetSpecies } from '../config/pets';
 import { PASS_CONFIGS, PRESTIGE_TIERS_CONFIG } from '../config/shop';
@@ -44,6 +46,7 @@ import {
   createThiefSnowBear,
   getPrestigeFollowerOffsets,
   setAvatarPrestige,
+  setBigHeadMode,
   SnowballMesh,
   updateAvatarAppearance,
   WorldBuilder,
@@ -53,6 +56,7 @@ import {
 import {
   AchievementManager,
   CalendarManager,
+  EasterEggManager,
   EconomyManager,
   EventManager,
   FarmManager,
@@ -136,6 +140,7 @@ export class GameEngine {
   private readonly calendar: CalendarManager;
   private readonly achievements: AchievementManager;
   private readonly liveops: LiveOpsManager;
+  private readonly easterEggs: EasterEggManager;
 
   private readonly input: InputManager;
   private readonly worldManager: WorldManager;
@@ -182,6 +187,24 @@ export class GameEngine {
   private starterShownToast = false;
   private fullBallHintShown = false;
   private lastNearbyNeighborId: string | null = null;
+  private lastBigHeadActive = false;
+  private readonly eggProximityUntil: Partial<Record<EasterEggId, number>> = {};
+  private activeEggStunt:
+    | {
+        kind: 'cannon';
+        elapsed: number;
+        duration: number;
+        startX: number;
+        startZ: number;
+        endX: number;
+        endZ: number;
+      }
+    | {
+        kind: 'ufo';
+        elapsed: number;
+        duration: number;
+      }
+    | null = null;
   private disposed = false;
 
   private readonly onResizeBound: () => void;
@@ -203,7 +226,7 @@ export class GameEngine {
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.06;
+    this.renderer.toneMappingExposure = 1.12;
 
     this.scene = new THREE.Scene();
     this.camera = new THREE.PerspectiveCamera(
@@ -225,7 +248,8 @@ export class GameEngine {
     this.sunLight.shadow.camera.right = 165;
     this.sunLight.shadow.camera.top = 165;
     this.sunLight.shadow.camera.bottom = -165;
-    this.sunLight.shadow.bias = -0.0005;
+    this.sunLight.shadow.bias = -0.0004;
+    this.sunLight.shadow.normalBias = 0.02;
     this.scene.add(this.sunLight);
     this.scene.add(this.sunLight.target);
 
@@ -247,6 +271,13 @@ export class GameEngine {
       this.events
     );
     this.liveops = new LiveOpsManager(this.save, this.economy, this.pets);
+    this.easterEggs = new EasterEggManager(
+      this.save,
+      this.economy,
+      this.pets,
+      this.liveops,
+      this.achievements
+    );
 
     // 3. 初始化 VFX 与 Web Audio 音效（应用本地保存的音量与画质设置）
     this.particles = new ParticleSystem(this.scene, this.save.settings.particlesQuality);
@@ -555,6 +586,8 @@ export class GameEngine {
     window.addEventListener('resize', this.onResizeBound);
     window.addEventListener('beforeunload', this.onBeforeUnloadBound);
     this.canvas.addEventListener('click', this.onCanvasClickBound);
+
+    this.mountDebugHandle();
 
     this.lastFrameMs = performance.now();
     this.loop(this.lastFrameMs);
@@ -1631,7 +1664,142 @@ export class GameEngine {
       onDismissDiscovery: () => {
         this.liveops.dismissDiscovery();
       },
+      onTriggerEasterEgg: (eggId: EasterEggId) => {
+        this.sound.unlock();
+        this.triggerEasterEgg(eggId, true);
+      },
+      onDismissEasterEggBanner: () => {
+        this.easterEggs.dismissBanner();
+      },
     };
+  }
+
+  private pushSnapshotNow(): void {
+    this.ui.update(this.buildSnapshot(this.events.getActiveEvents(), this.snowball.getState()));
+  }
+
+  private triggerEasterEgg(eggId: EasterEggId, fromClick = false): void {
+    const curWorld = getWorldIdForPosition(this.snowball.position.x, this.snowball.position.z);
+    const worldMult = WORLDS_CONFIG[curWorld].economyTierMultiplier;
+    const outcome = this.easterEggs.triggerEgg(eggId, worldMult);
+
+    if (!outcome.ok) {
+      if (fromClick && outcome.reason === 'cooldown') {
+        this.sound.playUiClick();
+        this.ui.showToast(`彩蛋冷却中... 还剩 ${outcome.cooldownRemainingSec}s`, 'info');
+      }
+      return;
+    }
+
+    const cfg = getEasterEggConfig(eggId);
+    this.unifiedWorld.triggerEasterEggVisual(eggId);
+    this.sound.playEasterEggSfx(eggId, outcome.isFirstDiscovery, outcome.discoveredCount);
+    this.particles.triggerEasterEggParticles(eggId, cfg.position);
+
+    if (eggId === 'egg_chimney_cannon') {
+      this.juice.triggerShake('cannon_launch');
+      this.activeEggStunt = {
+        kind: 'cannon',
+        elapsed: 0,
+        duration: 2.2,
+        startX: this.snowball.position.x,
+        startZ: this.snowball.position.z,
+        endX: -24,
+        endZ: -48,
+      };
+    } else if (eggId === 'egg_fortune_gong') {
+      this.juice.triggerShake('gong_boom');
+    } else if (eggId === 'egg_dj_yeti') {
+      this.juice.triggerShake('disco_drop');
+    } else if (eggId === 'egg_ufo_abduct') {
+      this.juice.triggerShake('bounce_land');
+      this.activeEggStunt = {
+        kind: 'ufo',
+        elapsed: 0,
+        duration: 2.0,
+      };
+    } else {
+      this.juice.triggerShake('stick_rare');
+    }
+
+    if (outcome.bonusDiameterGain > 0) {
+      this.snowball.addDiameterBonus(outcome.bonusDiameterGain);
+    }
+
+    if (eggId === 'egg_giant_duck' && outcome.speciesGranted) {
+      this.sound.playRareDiscovery();
+    }
+
+    const isBigHead = this.easterEggs.getBigHeadRemainingSec() > 0;
+    if (isBigHead !== this.lastBigHeadActive) {
+      this.lastBigHeadActive = isBigHead;
+      setBigHeadMode(this.playerAvatar, isBigHead);
+    }
+
+    this.pushChat({
+      sender: cfg.title,
+      senderColor: cfg.accentColor,
+      text: cfg.punchline,
+      kind: 'event',
+    });
+
+    if (outcome.completedAllEight) {
+      this.sound.playUpgradeHolyChord(true);
+      this.ui.showToast('【整活大师】达成! 解锁 +15% 永久全局金币 & 墨镜整活鸭皇!', 'success');
+      this.pushChat({
+        sender: '全服金榜',
+        senderColor: '#facc15',
+        text: '【整活大师】达成! 解锁 +15% 永久全局金币 & 墨镜整活鸭皇!',
+        kind: 'event',
+      });
+    }
+
+    this.checkAchievementsAndNotify();
+    this.syncSnowballModifiers();
+    this.syncPlayerBaseVisual();
+    this.saveManager.save(this.save);
+    this.pushSnapshotNow();
+  }
+
+  private updateEasterEggStunt(dt: number): void {
+    const stunt = this.activeEggStunt;
+    if (!stunt) return;
+
+    stunt.elapsed += dt;
+    const t = Math.min(1, stunt.elapsed / stunt.duration);
+
+    if (stunt.kind === 'cannon') {
+      this.snowball.position.x = THREE.MathUtils.lerp(stunt.startX, stunt.endX, t);
+      this.snowball.position.z = THREE.MathUtils.lerp(stunt.startZ, stunt.endZ, t);
+      const arcY = 4 * 32 * t * (1 - t);
+      this.snowball.setForcedVerticalOffset(arcY);
+      this.playerSnowballMesh.spinGroup.rotation.x -= dt * 8.5;
+      if (Math.random() < 0.65) {
+        this.particles.emitRollTrail(
+          this.snowball.getWorldCenterPosition(),
+          this.snowball.getState().radius,
+          'w1',
+          true,
+          1.8
+        );
+      }
+      if (t >= 1) {
+        this.activeEggStunt = null;
+        this.snowball.setForcedVerticalOffset(null);
+        this.particles.emitBounceShockwave({ x: stunt.endX, y: 0.4, z: stunt.endZ }, 16);
+        this.juice.triggerShake('bounce_land');
+      }
+    } else {
+      const hoverY = Math.sin(t * Math.PI) * 11;
+      this.snowball.setForcedVerticalOffset(hoverY);
+      this.playerSnowballMesh.spinGroup.rotation.y += dt * 12;
+      if (t >= 1) {
+        this.activeEggStunt = null;
+        this.snowball.setForcedVerticalOffset(null);
+        this.snowball.applyTempBoost(1.6, 4.0);
+        this.particles.showPopup('外星退货喷射 +60%!', this.snowball.getWorldCenterPosition(), '#22d3ee', true, 1.2);
+      }
+    }
   }
 
   private pushChat(msg: Omit<ChatMessage, 'id' | 'timestamp'>): void {
@@ -1665,6 +1833,9 @@ export class GameEngine {
     for (const gate of this.unifiedWorld.worldUnlockGates.values()) {
       targets.push(gate.root);
     }
+    for (const eggRoot of this.unifiedWorld.easterEggHandles.values()) {
+      targets.push(eggRoot);
+    }
     targets.push(this.unifiedWorld.bossHandle.root, this.unifiedWorld.top3Podium.root);
 
     const hits = this.raycaster.intersectObjects(targets, true);
@@ -1672,6 +1843,21 @@ export class GameEngine {
       let cur: THREE.Object3D | null = hit.object;
       while (cur) {
         const kind = cur.userData?.interactiveKind as string | undefined;
+        if (kind === 'easter_egg' && typeof cur.userData?.easterEggId === 'string') {
+          const eggId = cur.userData.easterEggId as EasterEggId;
+          const cfg = getEasterEggConfig(eggId);
+          const dist = Math.hypot(
+            this.snowball.position.x - cfg.position.x,
+            this.snowball.position.z - cfg.position.z
+          );
+          if (dist <= 28) {
+            this.triggerEasterEgg(eggId, true);
+          } else {
+            this.sound.playUiClick();
+            this.ui.showToast(`再靠近一点 (${Math.round(dist)}m) 即可整活【${cfg.title}】！`, 'info');
+          }
+          return;
+        }
         if (kind === 'thief_bear') {
           this.uiCallbacks.onClickThiefBear();
           return;
@@ -1740,6 +1926,13 @@ export class GameEngine {
     this.elapsedSessionSec += dt;
     this.stationProximityCooldown = Math.max(0, this.stationProximityCooldown - dt);
     this.input.update(dt);
+    this.easterEggs.tick();
+
+    const isBigHead = this.easterEggs.getBigHeadRemainingSec() > 0;
+    if (isBigHead !== this.lastBigHeadActive) {
+      this.lastBigHeadActive = isBigHead;
+      setBigHeadMode(this.playerAvatar, isBigHead);
+    }
 
     // 2. 更新正式版 LiveOps 在线计时、到期药水转化提示、首充延迟触发与农场/事件系统
     const liveTick = this.liveops.tick(dt, this.hasEnteredGame);
@@ -1766,34 +1959,53 @@ export class GameEngine {
     this.events.update(dt, { aiParticipantsCount: 4 });
     this.syncSnowballModifiers();
 
-    // 3. 更新玩家假物理滚球 + 拖尾粒子（支持 Pass D / D3 彩虹拖尾 + Fever 火焰）
+    // 3. 更新玩家假物理滚球（或烟囱大炮/UFO 整活特技）+ 拖尾粒子
     const hasRainbowTrail =
       this.economy.hasPass('pass_d') || this.save.calendar.unlockedRainbowTrail;
     const preZoneId = getWorldIdForPosition(this.snowball.position.x, this.snowball.position.z);
     this.prevBallPos.copy(this.snowball.position);
-    this.snowball.update(
-      dt,
-      this.input,
-      (isGolden, worldId) => WorldBuilder.createFoodMesh(worldId, isGolden),
-      (worldPos, speed) => {
-        this.particles.emitRollTrail(
-          worldPos,
-          this.snowball.getState().radius,
-          preZoneId,
-          hasRainbowTrail,
-          Math.min(2, speed / 18)
-        );
-      }
-    );
+    if (this.activeEggStunt) {
+      this.updateEasterEggStunt(dt);
+    } else {
+      this.snowball.update(
+        dt,
+        this.input,
+        (isGolden, worldId) => WorldBuilder.createFoodMesh(worldId, isGolden),
+        (worldPos, speed) => {
+          this.particles.emitRollTrail(
+            worldPos,
+            this.snowball.getState().radius,
+            preZoneId,
+            hasRainbowTrail,
+            Math.min(2, speed / 18)
+          );
+        }
+      );
+    }
 
-    // 实时判定当前所处区域并无缝切换天空/雾效/BGM + 裁剪遥远主题区 Mesh + 同步同区活跃玩家
+    // 实时判定当前所处区域并无缝切换天空/雾效/BGM + 同步同区活跃玩家
     const activeWorldId = getWorldIdForPosition(this.snowball.position.x, this.snowball.position.z);
     if (this.worldManager.setActiveZoneWithoutTeleport(activeWorldId)) {
       this.save.currentWorld = activeWorldId;
       this.sound.setBgmWorld(activeWorldId);
       this.aiAgents.onPlayerWorldChanged(activeWorldId);
     }
-    this.worldManager.update(dt, this.snowball.position);
+
+    // 滚球靠近 8 大病毒式整活彩蛋自动触发判定（0-GC 坐标平方距离 + 本地防抖）
+    if (this.hasEnteredGame && !this.activeEggStunt) {
+      const nowEggMs = Date.now();
+      for (const eggCfg of EASTER_EGG_CONFIGS) {
+        const debounceUntil = this.eggProximityUntil[eggCfg.id] ?? 0;
+        if (nowEggMs < debounceUntil) continue;
+        const dx = this.snowball.position.x - eggCfg.position.x;
+        const dz = this.snowball.position.z - eggCfg.position.z;
+        if (dx * dx + dz * dz <= eggCfg.triggerRadius * eggCfg.triggerRadius) {
+          this.eggProximityUntil[eggCfg.id] = nowEggMs + 1500;
+          this.triggerEasterEgg(eggCfg.id, false);
+          break;
+        }
+      }
+    }
 
     const sbState = this.snowball.getState();
     this.playerSnowballMesh.setFeverVisual(sbState.fever.active);
@@ -1882,9 +2094,10 @@ export class GameEngine {
     }
     const backOffset = sbState.radius + 1.35;
     const yawAngle = this.playerAvatar.rotation.y;
+    const avatarY = this.snowball.getActiveVerticalOffset();
     this.playerAvatar.position.set(
       this.snowball.position.x - Math.sin(yawAngle) * backOffset,
-      0,
+      avatarY,
       this.snowball.position.z - Math.cos(yawAngle) * backOffset
     );
     animateAvatar(this.playerAvatar, dt, {
@@ -2035,6 +2248,9 @@ export class GameEngine {
     this.juice.setSprintFov(sbState.boostRemainingSec > 0 || sbState.fever.active, 10);
     this.juice.applyToCamera(this.camera, 62);
 
+    // 同步 3-Stop 渐变天空穹顶（跟随相机坐标）、云朵、天象、阴影与远端区域裁剪
+    this.worldManager.update(dt, this.snowball.position, this.camera.position);
+
     // 11. 推送节流 UI 状态快照
     this.ui.update(this.buildSnapshot(activeEvents, sbState));
 
@@ -2140,11 +2356,86 @@ export class GameEngine {
       playerName: this.save.playerName || 'Snowballer',
       avatarPresetId: this.save.avatarPresetId ?? 'classic_santa',
       liveops: this.liveops.getSnapshot(continentProgressPct, continentRadar),
+      easterEggs: this.easterEggs.getSnapshot(),
+    };
+  }
+
+  private mountDebugHandle(): void {
+    const win = window as unknown as {
+      __gameDebug?: {
+        teleportToWorld: (worldId: WorldId) => void;
+        teleportToPos: (x: number, z: number) => void;
+        triggerEasterEgg: (eggId: EasterEggId) => void;
+        getEasterEggStatus: () => ReturnType<EasterEggManager['getSnapshot']>;
+        dismissTutorial: () => void;
+      };
+    };
+
+    win.__gameDebug = {
+      teleportToWorld: (worldId: WorldId) => {
+        if (!this.hasEnteredGame) {
+          this.hasEnteredGame = true;
+          this.input.setEnabled(true);
+        }
+        if (worldId !== 'plaza' && !this.save.unlockedWorlds.includes(worldId)) {
+          this.save.unlockedWorlds.push(worldId);
+          this.syncSnowballModifiers();
+          this.syncWorldGatesVisual();
+        }
+        this.switchWorldInternal(worldId);
+        this.worldManager.update(0.016, this.snowball.position, this.camera.position);
+        this.pushSnapshotNow();
+      },
+      teleportToPos: (x: number, z: number) => {
+        if (!this.hasEnteredGame) {
+          this.hasEnteredGame = true;
+          this.input.setEnabled(true);
+        }
+        const targetZone = getWorldIdForPosition(x, z);
+        if (targetZone !== 'plaza' && !this.save.unlockedWorlds.includes(targetZone)) {
+          this.save.unlockedWorlds.push(targetZone);
+          this.syncSnowballModifiers();
+          this.syncWorldGatesVisual();
+        }
+        this.snowball.position.set(x, 0, z);
+        this.snowball.setForcedVerticalOffset(null);
+        this.snowball.refreshBallSkin();
+        this.prevBallPos.copy(this.snowball.position);
+        this.worldManager.setActiveZoneWithoutTeleport(targetZone);
+        this.save.currentWorld = targetZone;
+        const angles = this.input.getCameraAngles();
+        const centerPos = this.snowball.getWorldCenterPosition();
+        this.camLookTarget.set(centerPos.x, centerPos.y + 0.8, centerPos.z);
+        this.camera.position.set(
+          this.camLookTarget.x + Math.sin(angles.yaw) * Math.cos(angles.pitch) * angles.distance,
+          this.camLookTarget.y + Math.sin(angles.pitch) * angles.distance,
+          this.camLookTarget.z + Math.cos(angles.yaw) * Math.cos(angles.pitch) * angles.distance
+        );
+        this.camera.lookAt(this.camLookTarget);
+        this.worldManager.update(0.016, this.snowball.position, this.camera.position);
+        this.pushSnapshotNow();
+      },
+      triggerEasterEgg: (eggId: EasterEggId) => {
+        if (!this.hasEnteredGame) {
+          this.hasEnteredGame = true;
+          this.input.setEnabled(true);
+        }
+        this.triggerEasterEgg(eggId, true);
+      },
+      getEasterEggStatus: () => this.easterEggs.getSnapshot(),
+      dismissTutorial: () => {
+        this.save.firstPopCompleted = true;
+        const skipBtn = this.uiRoot.querySelector('.tutorial-skip-btn') as HTMLButtonElement | null;
+        skipBtn?.click();
+        this.pushSnapshotNow();
+      },
     };
   }
 
   public dispose(): void {
     this.disposed = true;
+    const win = window as unknown as { __gameDebug?: unknown };
+    delete win.__gameDebug;
     cancelAnimationFrame(this.rafId);
     window.removeEventListener('resize', this.onResizeBound);
     window.removeEventListener('beforeunload', this.onBeforeUnloadBound);

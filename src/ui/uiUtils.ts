@@ -52,6 +52,9 @@ export function stripEmoji(str: string): string {
 }
 
 export function getPetPortraitHtml(speciesId: string): string {
+  if (speciesId === 'secret_sunglasses_duck') {
+    return UI_ICONS.duck;
+  }
   const sp = getPetSpecies(speciesId);
   return getPetSvg(sp.skeleton, sp.colors.primary, sp.colors.secondary, sp.colors.accent);
 }

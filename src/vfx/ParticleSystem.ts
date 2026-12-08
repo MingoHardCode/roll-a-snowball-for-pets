@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import type {
+  EasterEggId,
   FloatingPopupEvent,
   ParticlesQuality,
   ServerEventId,
@@ -74,6 +75,16 @@ const SHARD_POOL_SIZE = 320;
 const COIN_POOL_SIZE = 160;
 const POPUP_POOL_SIZE = 26;
 const AURORA_BEAM_COUNT = 10;
+const MAX_SCHEDULED_FIREWORKS = 24;
+
+interface ScheduledFireworkShot {
+  active: boolean;
+  delayRemaining: number;
+  x: number;
+  y: number;
+  z: number;
+  count: number;
+}
 
 const RAINBOW_HEX: readonly number[] = [
   0xff4d6d,
@@ -156,6 +167,8 @@ export class ParticleSystem {
   private serverRainAccumulator = 0;
   private weatherAccumulator = 0;
   private w4SkyFireworkTimer = 0;
+  private readonly scheduledFireworks: ScheduledFireworkShot[] = [];
+  private fireworkCursor = 0;
 
   // 零分配复用临时对象
   private readonly _matrix = new THREE.Matrix4();
@@ -257,6 +270,17 @@ export class ParticleSystem {
         angle,
         radius,
         phase: i * 0.72,
+      });
+    }
+
+    for (let i = 0; i < MAX_SCHEDULED_FIREWORKS; i++) {
+      this.scheduledFireworks.push({
+        active: false,
+        delayRemaining: 0,
+        x: 0,
+        y: 0,
+        z: 0,
+        count: 20,
       });
     }
 
@@ -1409,6 +1433,180 @@ export class ParticleSystem {
   }
 
   /**
+   * 漫天高饱和五彩纸屑大喷发（彩蛋 / 庆典专属）
+   */
+  public emitConfettiExplosion(pos: Vec3, intensity = 1.0): void {
+    const count = this.scaledCount(Math.round(38 * Math.max(0.5, intensity)), 12);
+    for (let i = 0; i < count; i++) {
+      const theta = Math.random() * Math.PI * 2;
+      const horiz = (4.0 + Math.random() * 9.0) * intensity;
+      this.spawnParticle('shard', {
+        x: pos.x + (Math.random() - 0.5) * 1.4,
+        y: pos.y + 1.2 + Math.random() * 1.2,
+        z: pos.z + (Math.random() - 0.5) * 1.4,
+        vx: Math.cos(theta) * horiz,
+        vy: (8.0 + Math.random() * 8.0) * intensity,
+        vz: Math.sin(theta) * horiz,
+        colorHex: PINATA_HEX[i % PINATA_HEX.length],
+        scaleStart: 0.78 + Math.random() * 0.3,
+        scaleEnd: 0.14,
+        maxLife: 1.35 + Math.random() * 0.55,
+        gravity: 6.5,
+        drag: 0.93,
+        bounce: 0.15,
+        ax: 1.65,
+        ay: 0.2,
+        az: 1.0,
+      });
+    }
+  }
+
+  /**
+   * 清凉大水花四溅爆发（墨镜巨鸭皇 / 海岛香蕉滑倒）
+   */
+  public emitWaterSplashBurst(pos: Vec3, intensity = 1.0): void {
+    const count = this.scaledCount(Math.round(32 * Math.max(0.5, intensity)), 10);
+    for (let i = 0; i < count; i++) {
+      const angle = (i / count) * Math.PI * 2 + Math.random() * 0.3;
+      const horiz = (4.5 + Math.random() * 7.5) * intensity;
+      this.spawnParticle('sphere', {
+        x: pos.x + Math.cos(angle) * 0.6,
+        y: pos.y + 0.6,
+        z: pos.z + Math.sin(angle) * 0.6,
+        vx: Math.cos(angle) * horiz,
+        vy: (7.0 + Math.random() * 6.5) * intensity,
+        vz: Math.sin(angle) * horiz,
+        colorHex: i % 3 === 0 ? 0xffffff : i % 3 === 1 ? 0x38bdf8 : 0x67e8f9,
+        scaleStart: 0.68 + Math.random() * 0.28,
+        scaleEnd: 0.05,
+        maxLife: 0.85 + Math.random() * 0.35,
+        gravity: 19,
+        bounce: 0.35,
+      });
+    }
+  }
+
+  /**
+   * 十连发烟花（0-GC 内部定时器序列，自动在周围高空连爆 10 朵双色礼花）
+   */
+  public emitTenShotFireworks(centerPos: Vec3): void {
+    const shotShardCount = this.scaledCount(24, 10);
+    // 第 1 发立即在中上方爆开
+    this.emitSkyFireworkRing(
+      { x: centerPos.x, y: centerPos.y + 18, z: centerPos.z },
+      shotShardCount
+    );
+    // 第 2~10 发排入定长零分配序列
+    for (let i = 1; i < 10; i++) {
+      const slot = this.scheduledFireworks[this.fireworkCursor];
+      this.fireworkCursor = (this.fireworkCursor + 1) % MAX_SCHEDULED_FIREWORKS;
+      const angle = (i / 9) * Math.PI * 2 + Math.random() * 0.5;
+      const dist = 8 + Math.random() * 18;
+      slot.active = true;
+      slot.delayRemaining = i * 0.16;
+      slot.x = centerPos.x + Math.cos(angle) * dist;
+      slot.y = centerPos.y + 16 + Math.random() * 16;
+      slot.z = centerPos.z + Math.sin(angle) * dist;
+      slot.count = shotShardCount;
+    }
+  }
+
+  /**
+   * 霓虹蹦迪舞池光环爆发（DJ 雪怪彩蛋专属）
+   */
+  public emitDiscoDanceFloorBurst(pos: Vec3): void {
+    const ringCount = this.scaledCount(36, 14);
+    for (let i = 0; i < ringCount; i++) {
+      const angle = (i / ringCount) * Math.PI * 2;
+      const radius = i % 2 === 0 ? 4.2 : 2.4;
+      this.spawnParticle(i % 2 === 0 ? 'shard' : 'sphere', {
+        x: pos.x + Math.cos(angle) * radius,
+        y: pos.y + 0.45,
+        z: pos.z + Math.sin(angle) * radius,
+        vx: Math.cos(angle) * 4.5,
+        vy: 5.5 + (i % 3) * 2.2,
+        vz: Math.sin(angle) * 4.5,
+        colorHex: RAINBOW_HEX[i % RAINBOW_HEX.length],
+        scaleStart: 0.78,
+        scaleEnd: 0.04,
+        maxLife: 1.05 + Math.random() * 0.35,
+        gravity: 6,
+      });
+    }
+    this.emitConfettiExplosion(pos, 0.9);
+  }
+
+  /**
+   * 外星飞碟 UFO 牵引光束悬浮青紫光粒
+   */
+  public emitUfoAbductionBeam(pos: Vec3): void {
+    const count = this.scaledCount(38, 14);
+    for (let i = 0; i < count; i++) {
+      const angle = (i / count) * Math.PI * 4;
+      const radius = 0.8 + (i / count) * 3.0;
+      this.spawnParticle(i % 2 === 0 ? 'sphere' : 'shard', {
+        x: pos.x + Math.cos(angle) * radius,
+        y: pos.y + 0.5 + (i / count) * 10,
+        z: pos.z + Math.sin(angle) * radius,
+        vx: -Math.sin(angle) * 3.2,
+        vy: 6.5 + Math.random() * 4.5,
+        vz: Math.cos(angle) * 3.2,
+        colorHex: i % 3 === 0 ? 0x22d3ee : i % 3 === 1 ? 0xa855f7 : 0x34d399,
+        scaleStart: 0.65,
+        scaleEnd: 0.04,
+        maxLife: 1.15 + Math.random() * 0.35,
+        gravity: -2.2,
+        drag: 0.96,
+      });
+    }
+  }
+
+  /**
+   * 按彩蛋 ID 统一触发对应爆发粒子与 3D 搞笑跳字
+   */
+  public triggerEasterEggParticles(eggId: EasterEggId, pos: Vec3): void {
+    switch (eggId) {
+      case 'egg_do_not_press':
+        this.emitConfettiExplosion(pos, 1.35);
+        this.showPopup('警报! 全员大头整活!', pos, '#ef4444', true, 1.35);
+        break;
+      case 'egg_dj_yeti':
+        this.emitDiscoDanceFloorBurst(pos);
+        this.showPopup('DROP THE BEAT!!', pos, '#c084fc', true, 1.3);
+        break;
+      case 'egg_giant_duck':
+        this.emitWaterSplashBurst(pos, 1.3);
+        this.emitDiscoveryBurst(pos, '#facc15');
+        this.showPopup('嘎嘎嘎! 鸭皇驾到!', pos, '#facc15', true, 1.35);
+        break;
+      case 'egg_chimney_cannon':
+        this.emitFireworkLauncherBurst(pos);
+        this.emitConfettiExplosion({ x: pos.x, y: pos.y + 8, z: pos.z }, 1.05);
+        this.showPopup('咻砰! 雪球炸弹!', pos, '#fb923c', true, 1.35);
+        break;
+      case 'egg_banana_slip':
+        this.emitConfettiExplosion(pos, 1.25);
+        this.emitWaterSplashBurst(pos, 1.05);
+        this.showPopup('滑溜 720 度!!', pos, '#facc15', true, 1.3);
+        break;
+      case 'egg_ufo_abduct':
+        this.emitUfoAbductionBeam(pos);
+        this.showPopup('UFO 紧急退货!!', pos, '#22d3ee', true, 1.35);
+        break;
+      case 'egg_fortune_gong':
+        this.emitTenShotFireworks(pos);
+        this.emitGoldCoinFountain(pos, 32, 1.5);
+        this.showPopup('一鸣惊人! 十连烟花!', pos, '#fbbf24', true, 1.45);
+        break;
+      case 'egg_developer_bench':
+        this.emitConfettiExplosion(pos, 1.15);
+        this.emitCoinFountain(pos, 18, 1.2);
+        this.showPopup('抓包策划! 拿封口费!', pos, '#34d399', true, 1.3);
+        break;
+    }
+  }
+
+  /**
    * 任务领奖 / 签到 / 成就解锁欢庆光效
    */
   public emitQuestOrAchievementBurst(pos: Vec3): void {
@@ -1589,6 +1787,17 @@ export class ParticleSystem {
       this.feverFountainCooldown = Math.max(0, this.feverFountainCooldown - safeDt);
     }
 
+    // 处理十连发烟花定长序列
+    for (let i = 0; i < this.scheduledFireworks.length; i++) {
+      const shot = this.scheduledFireworks[i];
+      if (!shot.active) continue;
+      shot.delayRemaining -= safeDt;
+      if (shot.delayRemaining <= 0) {
+        shot.active = false;
+        this.emitSkyFireworkRing({ x: shot.x, y: shot.y, z: shot.z }, shot.count);
+      }
+    }
+
     this.updatePool(this.spheres, this.sphereMesh, safeDt);
     this.updatePool(this.shards, this.shardMesh, safeDt);
     this.updatePool(this.coins, this.coinMesh, safeDt);
@@ -1733,6 +1942,9 @@ export class ParticleSystem {
     for (let i = 0; i < this.spheres.length; i++) this.spheres[i].active = false;
     for (let i = 0; i < this.shards.length; i++) this.shards[i].active = false;
     for (let i = 0; i < this.coins.length; i++) this.coins[i].active = false;
+    for (let i = 0; i < this.scheduledFireworks.length; i++) {
+      this.scheduledFireworks[i].active = false;
+    }
     for (let i = 0; i < this.popups.length; i++) {
       this.popups[i].active = false;
       this.popups[i].sprite.visible = false;

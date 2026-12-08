@@ -1,8 +1,11 @@
 import { TITLE_CONFIGS } from '../config/achievements';
-import type { GameStateSnapshot, TitleId, UIActionCallbacks } from '../shared/types';
-import { escapeHtml, formatCompactNumber, safeText, UI_ICONS } from './uiUtils';
+import { EASTER_EGG_CONFIGS } from '../config/easterEggs';
+import { getPetSpecies } from '../config/pets';
+import { getWorldConfig } from '../config/worlds';
+import type { GameStateSnapshot, PlayableWorldId, TitleId, UIActionCallbacks } from '../shared/types';
+import { escapeHtml, formatCompactNumber, formatCountdown, getPetPortraitHtml, safeText, UI_ICONS } from './uiUtils';
 
-type QuestsTab = 'quests' | 'achievements';
+type QuestsTab = 'quests' | 'achievements' | 'easter_eggs';
 
 export class QuestsModal {
   private activeTab: QuestsTab = 'quests';
@@ -25,18 +28,25 @@ export class QuestsModal {
     const aSig = snapshot.achievements
       .map((a) => `${a.config.id}:${Math.floor(a.currentValue)}:${a.unlocked ? 1 : 0}`)
       .join(',');
+    const discoveredEggs = snapshot.easterEggs?.discoveredIds ?? [];
+    const bigHeadSec = Math.ceil(snapshot.easterEggs?.bigHeadRemainingSec ?? 0);
 
     const sig = [
       this.activeTab,
       snapshot.save.equippedTitle,
       snapshot.save.unlockedTitleIds.join(','),
       snapshot.claimableQuestCount,
+      discoveredEggs.join(','),
+      bigHeadSec,
+      snapshot.save.unlockedWorlds.join(','),
       qSig,
       aSig,
     ].join('|');
 
     if (!force && sig === this.lastSig) return;
     this.lastSig = sig;
+
+    const totalEggs = snapshot.easterEggs?.totalCount ?? EASTER_EGG_CONFIGS.length;
 
     const tabsHtml = `
       <div class="modal-tabs">
@@ -46,19 +56,26 @@ export class QuestsModal {
         <button type="button" class="modal-tab ${this.activeTab === 'achievements' ? 'is-active' : ''}" data-q-tab="achievements">
           ${UI_ICONS.trophy} 成就 & 炫耀称号 (+${snapshot.achievementGlobalBonusPct}%)
         </button>
+        <button type="button" class="modal-tab ${this.activeTab === 'easter_eggs' ? 'is-active' : ''}" data-q-tab="easter_eggs">
+          ${UI_ICONS.egg} 搞笑彩蛋 (${discoveredEggs.length}/${totalEggs})
+        </button>
       </div>
     `;
 
-    const bodyHtml =
-      this.activeTab === 'quests'
-        ? this.renderQuestsTab(snapshot)
-        : this.renderAchievementsTab(snapshot);
+    let bodyHtml = '';
+    if (this.activeTab === 'quests') {
+      bodyHtml = this.renderQuestsTab(snapshot);
+    } else if (this.activeTab === 'achievements') {
+      bodyHtml = this.renderAchievementsTab(snapshot);
+    } else {
+      bodyHtml = this.renderEasterEggsTab(snapshot);
+    }
 
     containerEl.innerHTML = `
       <div class="modal-header modal-header--orange">
         <div>
-          <h2 class="modal-title rbx-stroke-sm">${UI_ICONS.quest} 成长任务与荣耀称号系统</h2>
-          <div class="modal-subtitle">完成递进目标赢海量 Coins、免费 R$ 券与永久全局加成称号</div>
+          <h2 class="modal-title rbx-stroke-sm">${UI_ICONS.quest} 成长任务 · 称号与搞笑彩蛋</h2>
+          <div class="modal-subtitle">完成目标、解锁炫耀称号，并集齐 8 大整活彩蛋抱走墨镜鸭皇</div>
         </div>
         <button type="button" class="modal-close-btn" data-close="1">${UI_ICONS.closeX}</button>
       </div>
@@ -196,6 +213,75 @@ export class QuestsModal {
     `;
   }
 
+  private renderEasterEggsTab(snapshot: GameStateSnapshot): string {
+    const discoveredIds = snapshot.easterEggs?.discoveredIds ?? [];
+    const totalCount = snapshot.easterEggs?.totalCount ?? EASTER_EGG_CONFIGS.length;
+    const bigHeadSec = snapshot.easterEggs?.bigHeadRemainingSec ?? 0;
+    const duckSpecies = getPetSpecies('secret_sunglasses_duck');
+    const allFound = discoveredIds.length >= totalCount;
+
+    const cardsHtml = EASTER_EGG_CONFIGS.map((egg) => {
+      const found = discoveredIds.includes(egg.id);
+      const worldCfg = getWorldConfig(egg.worldId);
+      const worldUnlocked = snapshot.save.unlockedWorlds.includes(egg.worldId);
+
+      return `
+        <div class="rbx-card ${found ? 'is-equipped' : ''}">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap;">
+            <span class="rbx-tag" style="background:${escapeHtml(egg.accentColor)};color:#1e293b;">
+              #${egg.order} ${escapeHtml(egg.worldId.toUpperCase())} · ${safeText(worldCfg.name)}
+            </span>
+            <span class="rbx-tag" style="background:${found ? '#bbf7d0' : '#e2e8f0'};color:${found ? '#166534' : '#334155'};">
+              ${found ? '已触发' : '未发现'}
+            </span>
+          </div>
+          <div style="font-size:14px;font-weight:900;color:#075985;">${safeText(egg.title)}</div>
+          <div style="font-size:12px;color:#475569;line-height:1.35;">
+            线索：${safeText(egg.hint)}（坐标 x=${egg.position.x}, z=${egg.position.z}）
+          </div>
+          ${
+            found
+              ? `<div style="font-size:11px;font-weight:800;color:#92400e;">整活台词：${safeText(egg.punchline)}</div>`
+              : ''
+          }
+          <div style="font-size:11px;font-weight:900;color:#166534;">奖励：${safeText(egg.rewardSummary)}</div>
+          <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:auto;">
+            <button
+              type="button"
+              class="rbx-btn rbx-btn--sm ${worldUnlocked ? 'rbx-btn--blue' : 'rbx-btn--dark'}"
+              data-goto-egg-world="${egg.worldId}"
+              ${worldUnlocked ? '' : 'disabled'}
+            >
+              ${worldUnlocked ? `传送 ${egg.worldId.toUpperCase()} 寻宝` : `需先解锁 ${egg.worldId.toUpperCase()}`}
+            </button>
+          </div>
+        </div>
+      `;
+    }).join('');
+
+    return `
+      <div class="rbx-section-bar" style="background:#fffbeb;border-color:#d97706;">
+        <div style="display:flex;align-items:center;gap:10px;">
+          <div class="pet-avatar" style="background:#fef9c3;border-color:#d97706;">
+            ${getPetPortraitHtml(duckSpecies.id)}
+          </div>
+          <div>
+            <div style="font-size:14px;font-weight:900;color:#92400e;display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+              ${UI_ICONS.sparkleStar}
+              <span>8/8 全彩蛋终极大奖：【${safeText(duckSpecies.displayName)}】 + 称号【整活大师】(+15% 全局金币)</span>
+            </div>
+            <div style="font-size:11px;color:#475569;margin-top:2px;">
+              已发现 <b>${discoveredIds.length} / ${totalCount}</b> 个整活彩蛋${
+                bigHeadSec > 0 ? ` · 当前大头整活模式剩余 ${formatCountdown(bigHeadSec)}` : ''
+              }${allFound ? ' · 已集齐全部彩蛋!' : ' · 撞入或直接点击 3D 场景中的搞怪道具即可触发!'}
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="card-grid card-grid--two-col">${cardsHtml}</div>
+    `;
+  }
+
   private bindEvents(containerEl: HTMLElement): void {
     containerEl.querySelector('[data-close]')?.addEventListener('click', () => this.onCloseModal());
 
@@ -232,6 +318,17 @@ export class QuestsModal {
         if (tid) {
           this.callbacks.onEquipTitle(tid);
           this.onToast('炫耀称号已更换！全房排行榜与领奖台实时可见！', 'success');
+        }
+      });
+    });
+
+    containerEl.querySelectorAll<HTMLElement>('[data-goto-egg-world]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const wid = btn.dataset.gotoEggWorld as PlayableWorldId;
+        if (wid) {
+          this.callbacks.onSwitchWorld(wid);
+          this.onCloseModal();
+          this.onToast(`已传送至 ${wid.toUpperCase()}！快去找搞笑彩蛋互动吧！`, 'info');
         }
       });
     });

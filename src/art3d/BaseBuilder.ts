@@ -79,6 +79,17 @@ function applyRarityBeamVisual(
 // 工具：动态文字看板纹理（零外部资源，超清 Roblox 描边风格）
 // ============================================================================
 
+function getDarkReadableAccent(hex: string): string {
+  const lower = hex.toLowerCase();
+  if (lower === '#4ade80' || lower === '#22c55e') return '#15803d';
+  if (lower === '#facc15' || lower === '#fde047' || lower === '#f59e0b' || lower === '#fb923c') {
+    return '#b45309';
+  }
+  if (lower === '#f43f5e' || lower === '#fb7185' || lower === '#ef4444') return '#be123c';
+  if (lower === '#a855f7' || lower === '#c084fc' || lower === '#e879f9') return '#7e22ce';
+  return '#0369a1';
+}
+
 function drawSignTexture(
   canvas: HTMLCanvasElement,
   title: string,
@@ -91,26 +102,104 @@ function drawSignTexture(
   const h = canvas.height;
   ctx.clearRect(0, 0, w, h);
 
-  // 圆角底板
-  ctx.fillStyle = isHolo ? 'rgba(15, 23, 42, 0.86)' : 'rgba(30, 27, 75, 0.9)';
+  // Modern Toy-Box 奶白/冰白糖果卡片底板（全面淘汰暗黑底板）
+  ctx.fillStyle = isHolo ? '#f0f9ff' : '#fffdf7';
   ctx.beginPath();
-  ctx.roundRect(10, 10, w - 20, h - 20, 24);
+  ctx.roundRect(10, 10, w - 20, h - 20, 26);
   ctx.fill();
+
+  // 顶部糖果彩带
+  ctx.save();
+  ctx.beginPath();
+  ctx.roundRect(10, 10, w - 20, h - 20, 26);
+  ctx.clip();
+  ctx.fillStyle = accentColor;
+  ctx.fillRect(10, 10, w - 20, 16);
+  ctx.restore();
 
   ctx.lineWidth = 8;
   ctx.strokeStyle = accentColor;
+  ctx.beginPath();
+  ctx.roundRect(10, 10, w - 20, h - 20, 26);
   ctx.stroke();
 
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
 
   ctx.font = 'bold 34px "Segoe UI", "Microsoft YaHei", sans-serif';
-  ctx.fillStyle = '#ffffff';
-  ctx.fillText(title, w / 2, h * 0.38, w - 48);
+  ctx.fillStyle = '#0f172a';
+  ctx.fillText(title, w / 2, h * 0.43, w - 48);
 
   ctx.font = 'bold 24px "Segoe UI", "Microsoft YaHei", sans-serif';
-  ctx.fillStyle = accentColor;
-  ctx.fillText(subtitle, w / 2, h * 0.68, w - 48);
+  ctx.fillStyle = getDarkReadableAccent(accentColor);
+  ctx.fillText(subtitle, w / 2, h * 0.72, w - 48);
+}
+
+const yardFloorTexCache = new Map<PlayableWorldId, THREE.CanvasTexture>();
+function getBaseYardTexture(worldId: PlayableWorldId): THREE.CanvasTexture {
+  const cached = yardFloorTexCache.get(worldId);
+  if (cached) return cached;
+
+  const canvas = document.createElement('canvas');
+  canvas.width = 256;
+  canvas.height = 256;
+  const ctx = canvas.getContext('2d')!;
+
+  const bg =
+    worldId === 'w1'
+      ? '#f8fbff'
+      : worldId === 'w2'
+        ? '#fef3c7'
+        : worldId === 'w3'
+          ? '#ede9fe'
+          : '#fee2e2';
+  const seam =
+    worldId === 'w1'
+      ? '#bae6fd'
+      : worldId === 'w2'
+        ? '#fde68a'
+        : worldId === 'w3'
+          ? '#c4b5fd'
+          : '#fca5a5';
+  const runner =
+    worldId === 'w1'
+      ? '#dc2626'
+      : worldId === 'w2'
+        ? '#0ea5e9'
+        : worldId === 'w3'
+          ? '#7c3aed'
+          : '#b91c1c';
+
+  ctx.fillStyle = bg;
+  ctx.fillRect(0, 0, 256, 256);
+
+  // 糖果石砖网格线
+  ctx.strokeStyle = seam;
+  ctx.lineWidth = 3;
+  for (let i = 0; i <= 256; i += 64) {
+    ctx.beginPath();
+    ctx.moveTo(i, 0);
+    ctx.lineTo(i, 256);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(0, i);
+    ctx.lineTo(256, i);
+    ctx.stroke();
+  }
+
+  // 中轴迎宾红金地毯纹理条
+  ctx.fillStyle = runner;
+  ctx.fillRect(96, 0, 64, 256);
+  ctx.fillStyle = '#facc15';
+  ctx.fillRect(92, 0, 5, 256);
+  ctx.fillRect(159, 0, 5, 256);
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  yardFloorTexCache.set(worldId, tex);
+  return tex;
 }
 
 function createTextBoard(
@@ -270,11 +359,30 @@ export class BasePlotHandle {
 
     const yardFloor = new THREE.Mesh(
       new THREE.BoxGeometry(28, 0.22, 32),
-      new THREE.MeshStandardMaterial({ color: floorColor, roughness: 0.72 })
+      new THREE.MeshStandardMaterial({
+        map: getBaseYardTexture(worldId),
+        color: '#ffffff',
+        roughness: 0.65,
+      })
     );
     yardFloor.position.set(0, 0.11, -3);
     yardFloor.receiveShadow = true;
     this.root.add(yardFloor);
+
+    // 入口积雪迎宾木栈道台阶（z = -19.5）
+    const woodMat = new THREE.MeshStandardMaterial({ color: '#b45309', roughness: 0.72 });
+    const frostMat = new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.68 });
+    for (let s = 0; s < 3; s++) {
+      const plank = new THREE.Mesh(new THREE.BoxGeometry(8.8, 0.14, 0.8), woodMat);
+      plank.position.set(0, 0.12 - s * 0.03, -19.3 - s * 0.85);
+      plank.receiveShadow = true;
+      this.root.add(plank);
+    }
+    for (const side of [-1, 1] as const) {
+      const snowEdge = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.2, 2.7), frostMat);
+      snowEdge.position.set(side * 4.7, 0.14, -20.1);
+      this.root.add(snowEdge);
+    }
 
     const trimMat = new THREE.MeshStandardMaterial({
       color: trimColor,
@@ -322,9 +430,15 @@ export class BasePlotHandle {
       plot.pinataPadOffset.z
     );
     const padBase = new THREE.Mesh(
-      new THREE.CylinderGeometry(4.4, 4.8, 0.35, 24),
-      new THREE.MeshStandardMaterial({ color: '#1e293b', roughness: 0.4 })
+      new THREE.CylinderGeometry(4.4, 4.85, 0.36, 24),
+      new THREE.MeshStandardMaterial({ color: '#f8fafc', roughness: 0.28 })
     );
+    const padCandyTrim = new THREE.Mesh(
+      new THREE.TorusGeometry(4.62, 0.16, 8, 28),
+      new THREE.MeshStandardMaterial({ color: '#ef4444', emissive: '#dc2626', emissiveIntensity: 0.2 })
+    );
+    padCandyTrim.rotation.x = Math.PI / 2;
+    padCandyTrim.position.y = -0.06;
     const padInnerMat = new THREE.MeshStandardMaterial({
       color: '#facc15',
       emissive: '#f59e0b',
@@ -341,7 +455,7 @@ export class BasePlotHandle {
     this.padRing = new THREE.Mesh(new THREE.TorusGeometry(4.35, 0.18, 8, 32), padRingMat);
     this.padRing.rotation.x = Math.PI / 2;
     this.padRing.position.y = 0.24;
-    padGroup.add(padBase, this.padInner, this.padRing);
+    padGroup.add(padBase, padCandyTrim, this.padInner, this.padRing);
     this.root.add(padGroup);
 
     // 4. 6–12 格发光宠物展台（左右双排布置，支持最多 12 只同时炫耀）
@@ -359,7 +473,13 @@ export class BasePlotHandle {
       [6.8, 1.5],
       [0, -4.5],
     ];
-    const pedMat = new THREE.MeshStandardMaterial({ color: '#334155', roughness: 0.4 });
+    const pedMat = new THREE.MeshStandardMaterial({ color: '#f8fafc', roughness: 0.28 });
+    const pedCandyCollarMat = new THREE.MeshStandardMaterial({
+      color: '#38bdf8',
+      emissive: '#0284c7',
+      emissiveIntensity: 0.2,
+      roughness: 0.3,
+    });
     const glowDiscMat = new THREE.MeshStandardMaterial({
       color: '#22d3ee',
       emissive: '#38bdf8',
@@ -373,6 +493,9 @@ export class BasePlotHandle {
       ped.position.set(px, 0.4, pz);
       const base = new THREE.Mesh(new THREE.CylinderGeometry(1.15, 1.35, 0.45, 12), pedMat);
       base.position.y = 0.22;
+      const collar = new THREE.Mesh(new THREE.TorusGeometry(1.26, 0.08, 6, 16), pedCandyCollarMat);
+      collar.rotation.x = Math.PI / 2;
+      collar.position.y = 0.1;
       const top = new THREE.Mesh(new THREE.CylinderGeometry(1.05, 1.05, 0.1, 12), glowDiscMat);
       top.position.y = 0.46;
       const anchor = new THREE.Group();
@@ -392,7 +515,7 @@ export class BasePlotHandle {
       beam.visible = false;
       const baseShadow = createContactShadow(1.5, -0.16);
       const topShadow = createContactShadow(0.85, 0.525);
-      ped.add(baseShadow, base, top, topShadow, anchor, beam);
+      ped.add(baseShadow, base, collar, top, topShadow, anchor, beam);
       ped.visible = i < 6; // 默认先亮起 6 格，解锁更多槽位自动亮起至 12 格
       this.root.add(ped);
       this.pedestals.push(ped);
@@ -1073,7 +1196,23 @@ export class BasePlotHandle {
       const winR = new THREE.Mesh(new THREE.BoxGeometry(1.6, 1.6, 0.25), winMat);
       winR.position.set(2.8, 3.0, -3.25);
 
-      cabin.add(body, roof, chimney, door, winL, winR);
+      // 圣诞花环 + 门廊礼盒 + 烟囱白雪球烟
+      const hollyMat = new THREE.MeshStandardMaterial({ color: '#16a34a', roughness: 0.55 });
+      const wreath = new THREE.Mesh(new THREE.TorusGeometry(0.65, 0.18, 6, 14), hollyMat);
+      wreath.position.set(0, 3.7, -3.35);
+      const wreathBow = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.35, 0.22), brickMat);
+      wreathBow.position.set(0, 4.3, -3.45);
+      const porchGift = new THREE.Mesh(
+        new THREE.BoxGeometry(1.1, 1.0, 1.1),
+        new THREE.MeshStandardMaterial({ color: '#facc15', roughness: 0.35 })
+      );
+      porchGift.position.set(2.4, 0.5, -3.8);
+      const puff1 = new THREE.Mesh(new THREE.SphereGeometry(0.6, 8, 6), roofMat);
+      puff1.position.set(3.2, 9.2, 1.2);
+      const puff2 = new THREE.Mesh(new THREE.SphereGeometry(0.42, 8, 6), roofMat);
+      puff2.position.set(3.5, 10.2, 1.4);
+
+      cabin.add(body, roof, chimney, door, winL, winR, wreath, wreathBow, porchGift, puff1, puff2);
     } else if (worldId === 'w2') {
       const bambooMat = new THREE.MeshStandardMaterial({ color: '#d97706', roughness: 0.7 });
       const thatchMat = new THREE.MeshStandardMaterial({ color: '#fde047', roughness: 0.8 });
@@ -1373,7 +1512,7 @@ export class BasePlotHandle {
   } {
     const pad = new THREE.Mesh(
       new THREE.CylinderGeometry(2.3, 2.6, 0.3, 18),
-      new THREE.MeshStandardMaterial({ color: '#0f172a', roughness: 0.4 })
+      new THREE.MeshStandardMaterial({ color: '#f8fafc', roughness: 0.28 })
     );
     pad.position.y = 0.15;
     const ring = new THREE.Mesh(
@@ -1385,7 +1524,7 @@ export class BasePlotHandle {
 
     const pedestal = new THREE.Mesh(
       new THREE.CylinderGeometry(0.8, 1.0, 1.1, 10),
-      new THREE.MeshStandardMaterial({ color: '#1e3a8a', roughness: 0.35 })
+      new THREE.MeshStandardMaterial({ color: '#0284c7', roughness: 0.3 })
     );
     pedestal.position.y = 0.7;
 
@@ -1418,7 +1557,7 @@ export class BasePlotHandle {
   } {
     const pad = new THREE.Mesh(
       new THREE.CylinderGeometry(2.3, 2.6, 0.3, 18),
-      new THREE.MeshStandardMaterial({ color: '#0f172a', roughness: 0.4 })
+      new THREE.MeshStandardMaterial({ color: '#f8fafc', roughness: 0.28 })
     );
     pad.position.y = 0.15;
     const ring = new THREE.Mesh(
@@ -1430,7 +1569,7 @@ export class BasePlotHandle {
 
     const pedestal = new THREE.Mesh(
       new THREE.CylinderGeometry(0.8, 1.0, 1.1, 10),
-      new THREE.MeshStandardMaterial({ color: '#78350f', roughness: 0.5 })
+      new THREE.MeshStandardMaterial({ color: '#b45309', roughness: 0.42 })
     );
     pedestal.position.y = 0.7;
 
@@ -1469,7 +1608,7 @@ export class BasePlotHandle {
   } {
     const base = new THREE.Mesh(
       new THREE.CylinderGeometry(2.6, 3.1, 0.65, 20),
-      new THREE.MeshStandardMaterial({ color: '#1e293b', roughness: 0.35 })
+      new THREE.MeshStandardMaterial({ color: '#fffbeb', roughness: 0.28 })
     );
     base.position.y = 0.32;
     const topDisc = new THREE.Mesh(

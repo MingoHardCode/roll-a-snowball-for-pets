@@ -23,6 +23,7 @@ try {
         export * from './src/config/calendar.ts';
         export * from './src/config/achievements.ts';
         export * from './src/config/liveops.ts';
+        export * from './src/config/easterEggs.ts';
         export * from './src/core/SaveManager.ts';
       `,
       resolveDir: ROOT,
@@ -46,6 +47,7 @@ try {
     CalendarManager,
     AchievementManager,
     LiveOpsManager,
+    EasterEggManager,
     SaveManager,
     createDefaultSaveData,
     calculateOfflinePinata,
@@ -69,6 +71,8 @@ try {
     CALENDAR_DAYS_CONFIG,
     CALENDAR_CATCH_UP_COST_ROBUX,
     ACHIEVEMENT_LIST,
+    TITLE_CONFIGS,
+    EASTER_EGG_CONFIGS,
     DEFAULT_GAME_SETTINGS,
     getSizeTierForExp,
     FREE_SPIN_COOLDOWN_SEC,
@@ -119,15 +123,22 @@ try {
   // ==========================================================================
   // 测试 1：4 世界产值阶梯 (1x / 6x / 48x / 300x)、42 只全图鉴与解锁门槛
   // ==========================================================================
-  runTest('1. W1 -> W2 -> W3 -> W4 产值阶梯 (1x/6x/48x/300x)、43 图鉴与解锁门槛校验', () => {
+  runTest('1. W1 -> W2 -> W3 -> W4 产值阶梯 (1x/6x/48x/300x)、44 图鉴与解锁门槛校验', () => {
     assert.equal(
       PET_SPECIES_LIST.length,
-      43,
-      '全图鉴应包含 40 只4世界宠 + 首充金铃神鹿 + 签到星云冰龙 + 60m在线姜饼翼龙 = 43 只'
+      44,
+      '全图鉴应包含 40 只4世界宠 + 首充金铃神鹿 + 签到星云冰龙 + 60m姜饼翼龙 + 彩蛋墨镜整活鸭皇 = 44 只'
     );
     assert.equal(CORE_CODEX_SPECIES.length, 40, '核心可捕获图鉴应为 40 只（4 世界 × 10 骨架）');
     const gingerDragon = PET_SPECIES_LIST.find((p) => p.id === 'playtime_ginger_dragon');
     assert.ok(gingerDragon && gingerDragon.isSpecial && gingerDragon.baseCoinsPerSec === 2400);
+    const duckBoss = PET_SPECIES_LIST.find((p) => p.id === 'secret_sunglasses_duck');
+    assert.ok(
+      duckBoss &&
+        duckBoss.isSpecial &&
+        duckBoss.baseCoinsPerSec === 3600 &&
+        duckBoss.accessory === 'surf_sunglasses'
+    );
 
     const w1List = getSpeciesByWorld('w1', false);
     const w2List = getSpeciesByWorld('w2', false);
@@ -639,7 +650,7 @@ try {
   // ==========================================================================
   runTest('10. 成就全局金币乘区、称号穿戴与系统设置校验', () => {
     const { save, economy, quests, achievements } = createContext();
-    assert.equal(ACHIEVEMENT_LIST.length, 8);
+    assert.equal(ACHIEVEMENT_LIST.length, 9);
 
     // 未解锁称号不能穿戴
     assert.equal(achievements.equipTitle('title_bear_hunter'), false);
@@ -1038,7 +1049,120 @@ try {
     assert.ok(snap.spinTickets >= 4);
   });
 
-  console.log(`\n🎉 全部自动化校验通过：${passedCount} / ${passedCount} 项对外正式版全系统闭环测试全绿！`);
+  // ==========================================================================
+  // 测试 16：彩蛋首发现幂等性、独立冷却、15s 大头模式与第 44 宠
+  // ==========================================================================
+  runTest('16. 彩蛋首发现幂等性、冷却防刷、15s 大头倒计时与巨鸭皇第 44 宠', () => {
+    assert.equal(EASTER_EGG_CONFIGS.length, 8);
+    assert.equal(CORE_CODEX_SPECIES.length, 40);
+
+    const t0 = Date.now();
+    const { save, economy, pets, achievements } = createContext(t0);
+    const liveOps = new LiveOpsManager(save, economy, pets);
+    const eggMgr = new EasterEggManager(save, economy, pets, liveOps, achievements);
+
+    // 红按钮首发现：+800 金币、+1 券、15s 大头模式，并在冷却内拦截重复触发
+    const r1 = eggMgr.triggerEgg('egg_do_not_press', 1, t0);
+    assert.equal(r1.ok, true);
+    assert.equal(r1.isFirstDiscovery, true);
+    assert.equal(r1.coinsAwarded, 800);
+    assert.equal(r1.spinTicketsAwarded, 1);
+    assert.equal(r1.bigHeadDurationSec, 15);
+    assert.deepEqual(save.discoveredEasterEggIds, ['egg_do_not_press']);
+    assert.ok(eggMgr.getBigHeadRemainingSec(t0 + 5_000) >= 9.9);
+    assert.equal(eggMgr.getBigHeadRemainingSec(t0 + 16_000), 0);
+
+    const coinsBeforeCd = economy.getCoins();
+    const cdHit = eggMgr.triggerEgg('egg_do_not_press', 1, t0 + 5_000);
+    assert.equal(cdHit.ok, false);
+    assert.equal(cdHit.reason, 'cooldown');
+    assert.equal(economy.getCoins(), coinsBeforeCd, '冷却内二次触发不得重复发币');
+
+    // 冷却结束后重复触发改发 repeatCoins (200) 且不重复写入 discoveredIds
+    const repeatHit = eggMgr.triggerEgg('egg_do_not_press', 1, t0 + 19_000);
+    assert.equal(repeatHit.ok, true);
+    assert.equal(repeatHit.isFirstDiscovery, false);
+    assert.equal(repeatHit.coinsAwarded, 200);
+    assert.equal(save.discoveredEasterEggIds.length, 1);
+
+    // 墨镜巨鸭皇首发现赠送第 44 只绝版神兽，冷却后按世界倍率发 repeatCoins
+    const duckRes = eggMgr.triggerEgg('egg_giant_duck', 1, t0);
+    assert.equal(duckRes.ok, true);
+    assert.equal(duckRes.speciesGranted, 'secret_sunglasses_duck');
+    assert.ok(save.pets.some((p) => p.speciesId === 'secret_sunglasses_duck'));
+    const duckRepeatW2 = eggMgr.triggerEgg('egg_giant_duck', 6, t0 + 25_000);
+    assert.equal(duckRepeatW2.coinsAwarded, 1500 * 6);
+  });
+
+  // ==========================================================================
+  // 测试 17：集齐 8/8 彩蛋全奖、+15% 全局金币成就与【整活大师】称号
+  // ==========================================================================
+  runTest('17. 集齐 8/8 彩蛋自动解锁 ach_prank_master (+15%) 与【整活大师】称号', () => {
+    assert.equal(TITLE_CONFIGS.title_prank_master.label, '整活大师');
+    assert.ok(ACHIEVEMENT_LIST.some((a) => a.id === 'ach_prank_master' && a.globalCoinsBonusPct === 0.15));
+
+    const t0 = Date.now();
+    const { save, economy, pets, achievements } = createContext(t0);
+    const liveOps = new LiveOpsManager(save, economy, pets);
+    const eggMgr = new EasterEggManager(save, economy, pets, liveOps, achievements);
+
+    let lastRes = null;
+    for (const cfg of EASTER_EGG_CONFIGS) {
+      lastRes = eggMgr.triggerEgg(cfg.id, 1, t0);
+      assert.equal(lastRes.ok, true);
+    }
+
+    assert.equal(save.discoveredEasterEggIds.length, 8);
+    assert.equal(eggMgr.getDiscoveredIds().length, 8);
+    assert.equal(lastRes.completedAllEight, true);
+    assert.equal(achievements.getMetricValue('easter_egg_count'), 8);
+    assert.ok(save.unlockedAchievementIds.includes('ach_prank_master'));
+    assert.ok(save.unlockedTitleIds.includes('title_prank_master'));
+    assert.equal(achievements.equipTitle('title_prank_master'), true);
+    assert.equal(achievements.getEquippedTitle(), 'title_prank_master');
+    assert.ok(economy.getGlobalMultiplierBreakdown().achievementMultiplier >= 1.15);
+    assert.equal(CORE_CODEX_SPECIES.length, 40, '集齐彩蛋与第 44 宠后核心图鉴必须严格保持 40 只');
+  });
+
+  // ==========================================================================
+  // 测试 18：彩蛋旧版存档向后兼容迁移与无效/重复 ID 清洗
+  // ==========================================================================
+  runTest('18. 彩蛋旧版存档兼容迁移与无效/重复 discoveredEasterEggIds 清洗', () => {
+    const t0 = Date.now();
+    // 1) 完全缺失 discoveredEasterEggIds 的旧存档
+    const saveMgrMissing = new SaveManager('qa_egg_missing_key');
+    globalThis.localStorage.setItem(
+      'qa_egg_missing_key',
+      JSON.stringify({ version: 1, coins: 250 })
+    );
+    const migratedMissing = saveMgrMissing.load(t0);
+    assert.deepEqual(migratedMissing.discoveredEasterEggIds, []);
+
+    // 2) 包含重复项与无效假 ID 的脏存档经 SaveManager 与 EasterEggManager 清洗
+    const saveMgrDirty = new SaveManager('qa_egg_dirty_key');
+    globalThis.localStorage.setItem(
+      'qa_egg_dirty_key',
+      JSON.stringify({
+        version: 1,
+        coins: 100,
+        discoveredEasterEggIds: ['egg_do_not_press', 'egg_do_not_press', 'invalid_egg', 'egg_fortune_gong'],
+      })
+    );
+    const migratedDirty = saveMgrDirty.load(t0);
+    assert.deepEqual(migratedDirty.discoveredEasterEggIds, ['egg_do_not_press', 'egg_fortune_gong']);
+
+    // 直接构造脏 save 进入 EasterEggManager 也必须去重过滤
+    migratedDirty.discoveredEasterEggIds.push('fake_id_xyz', 'egg_do_not_press');
+    const econ = new EconomyManager(migratedDirty);
+    const petMgr = new PetManager(migratedDirty, econ);
+    const liveOps = new LiveOpsManager(migratedDirty, econ, petMgr);
+    const qMgr = new QuestManager(migratedDirty, econ, petMgr);
+    const aMgr = new AchievementManager(migratedDirty, qMgr);
+    const eggMgr = new EasterEggManager(migratedDirty, econ, petMgr, liveOps, aMgr);
+    assert.deepEqual(eggMgr.getDiscoveredIds(), ['egg_do_not_press', 'egg_fortune_gong']);
+  });
+
+  console.log(`\n🎉 全部自动化校验通过：${passedCount} / ${passedCount} 项对外正式版 + 彩蛋全系统闭环测试全绿！`);
 } finally {
   fs.rmSync(TMP_DIR, { recursive: true, force: true });
 }

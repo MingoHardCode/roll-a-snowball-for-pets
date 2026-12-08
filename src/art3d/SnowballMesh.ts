@@ -79,6 +79,116 @@ function getNebulaTexture(): THREE.CanvasTexture {
   return tex;
 }
 
+let cachedSnowCrystalTex: THREE.CanvasTexture | null = null;
+function getSnowCrystalTexture(): THREE.CanvasTexture {
+  if (cachedSnowCrystalTex) return cachedSnowCrystalTex;
+  const canvas = document.createElement('canvas');
+  canvas.width = 256;
+  canvas.height = 256;
+  const ctx = canvas.getContext('2d')!;
+  const grad = ctx.createLinearGradient(0, 0, 0, 256);
+  grad.addColorStop(0, '#ffffff');
+  grad.addColorStop(0.55, '#f0f9ff');
+  grad.addColorStop(1, '#dbeafe');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, 256, 256);
+
+  // 晶莹雪花碎钻光斑与柔和冰蓝雪纹
+  for (let i = 0; i < 65; i++) {
+    const x = ((i * 73 + 19) % 256);
+    const y = ((i * 137 + 41) % 256);
+    const r = 4 + (i % 6) * 2.2;
+    ctx.fillStyle = i % 3 === 0 ? 'rgba(255, 255, 255, 0.92)' : 'rgba(186, 230, 253, 0.42)';
+    ctx.beginPath();
+    ctx.arc(x, y, r, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  cachedSnowCrystalTex = tex;
+  return tex;
+}
+
+let cachedCyberHexTex: THREE.CanvasTexture | null = null;
+function getCyberHexTexture(): THREE.CanvasTexture {
+  if (cachedCyberHexTex) return cachedCyberHexTex;
+  const canvas = document.createElement('canvas');
+  canvas.width = 256;
+  canvas.height = 256;
+  const ctx = canvas.getContext('2d')!;
+  const grad = ctx.createLinearGradient(0, 0, 256, 256);
+  grad.addColorStop(0, '#1e1b4b');
+  grad.addColorStop(0.5, '#581c87');
+  grad.addColorStop(1, '#0e7490');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, 256, 256);
+
+  ctx.strokeStyle = 'rgba(34, 211, 238, 0.52)';
+  ctx.lineWidth = 3;
+  const step = 32;
+  for (let y = 0; y < 256; y += step) {
+    ctx.beginPath();
+    ctx.moveTo(0, y);
+    ctx.lineTo(256, y);
+    ctx.stroke();
+  }
+  for (let x = 0; x < 256; x += step) {
+    ctx.beginPath();
+    ctx.moveTo(x, 0);
+    ctx.lineTo(x, 256);
+    ctx.stroke();
+  }
+  ctx.fillStyle = 'rgba(232, 121, 249, 0.72)';
+  for (let x = 16; x < 256; x += 64) {
+    for (let y = 16; y < 256; y += 64) {
+      ctx.beginPath();
+      ctx.arc(x, y, 4, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  cachedCyberHexTex = tex;
+  return tex;
+}
+
+let cachedNewYearGoldTex: THREE.CanvasTexture | null = null;
+function getNewYearGoldTexture(): THREE.CanvasTexture {
+  if (cachedNewYearGoldTex) return cachedNewYearGoldTex;
+  const canvas = document.createElement('canvas');
+  canvas.width = 256;
+  canvas.height = 256;
+  const ctx = canvas.getContext('2d')!;
+  const grad = ctx.createLinearGradient(0, 0, 256, 256);
+  grad.addColorStop(0, '#fde047');
+  grad.addColorStop(0.5, '#f59e0b');
+  grad.addColorStop(1, '#fbbf24');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, 256, 256);
+
+  ctx.strokeStyle = 'rgba(220, 38, 38, 0.55)';
+  ctx.lineWidth = 4;
+  for (let x = 32; x < 256; x += 64) {
+    for (let y = 32; y < 256; y += 64) {
+      ctx.beginPath();
+      ctx.arc(x, y, 20, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.fillStyle = 'rgba(255, 251, 235, 0.45)';
+      ctx.fillRect(x - 6, y - 6, 12, 12);
+    }
+  }
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  cachedNewYearGoldTex = tex;
+  return tex;
+}
+
 function createFluffySnowGeometry(): THREE.BufferGeometry {
   const geo = new THREE.IcosahedronGeometry(1, 2);
   const pos = geo.attributes.position;
@@ -451,11 +561,12 @@ export class SnowballMesh {
     if (this.skinId === 'snow_white') {
       const snowGeo = createFluffySnowGeometry();
       const snowMat = new THREE.MeshStandardMaterial({
-        color: '#f8fafc',
-        roughness: 0.72,
-        metalness: 0.04,
-        emissive: '#dbeafe',
-        emissiveIntensity: 0.14,
+        map: getSnowCrystalTexture(),
+        color: '#ffffff',
+        roughness: 0.62,
+        metalness: 0.05,
+        emissive: '#e0f2fe',
+        emissiveIntensity: 0.16,
       });
       snowMat.userData.baseOpacity = 1;
       this.opacityMaterials.push(snowMat);
@@ -558,13 +669,13 @@ export class SnowballMesh {
       this.skinGroup.add(this.coreMesh);
 
       const shellMat = new THREE.MeshStandardMaterial({
-        map: getNebulaTexture(),
+        map: getCyberHexTexture(),
         emissive: '#7c3aed',
-        emissiveIntensity: 0.48,
+        emissiveIntensity: 0.55,
         transparent: true,
-        opacity: 0.72,
+        opacity: 0.76,
         roughness: 0.12,
-        metalness: 0.3,
+        metalness: 0.35,
       });
       shellMat.userData.baseOpacity = 0.72;
       this.opacityMaterials.push(shellMat);
@@ -608,11 +719,12 @@ export class SnowballMesh {
     } else if (this.skinId === 'newyear_gold_firework') {
       // W4 跨年烟花金元宝 / 烟花迪斯科球
       const goldCoreMat = new THREE.MeshStandardMaterial({
-        color: '#facc15',
+        map: getNewYearGoldTexture(),
+        color: '#fde047',
         emissive: '#f59e0b',
-        emissiveIntensity: 0.65,
-        metalness: 0.85,
-        roughness: 0.16,
+        emissiveIntensity: 0.55,
+        metalness: 0.72,
+        roughness: 0.18,
         flatShading: true,
       });
       goldCoreMat.userData.baseOpacity = 1;

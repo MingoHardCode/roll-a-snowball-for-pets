@@ -7,3 +7,4 @@ export * from './QuestManager';
 export * from './CalendarManager';
 export * from './AchievementManager';
 export * from './LiveOpsManager';
+export * from './EasterEggManager';

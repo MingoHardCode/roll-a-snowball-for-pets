@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import type { Vec3, WorldConfig, WorldId } from '../shared/types';
 import { HOME_BASE_PLOTS, WORLDS_CONFIG } from '../config/worlds';
+import { createSkyDome, type SkyDomeHandle } from '../art3d';
 
 export interface WorldSwitchResult {
   worldId: WorldId;
@@ -26,6 +27,7 @@ export class WorldManager {
   private readonly fog: THREE.Fog;
 
   private unifiedContinent: UnifiedContinentAdapter | null = null;
+  private readonly skyDome: SkyDomeHandle;
   private readonly worldGroups = new Map<WorldId, THREE.Group>();
   private activeWorldId: WorldId = 'w1';
 
@@ -34,6 +36,14 @@ export class WorldManager {
   private readonly transitionDuration = 0.55;
   private readonly fromBgColor = new THREE.Color();
   private readonly toBgColor = new THREE.Color();
+  private readonly fromSkyBottomColor = new THREE.Color();
+  private readonly toSkyBottomColor = new THREE.Color();
+  private readonly curSkyTopColor = new THREE.Color();
+  private readonly curSkyMidColor = new THREE.Color();
+  private readonly curSkyBottomColor = new THREE.Color();
+  private cachedTopHex = '#0ea5e9';
+  private cachedMidHex = '#7dd3fc';
+  private cachedBottomHex = '#e0f2fe';
   private readonly fromFogColor = new THREE.Color();
   private readonly toFogColor = new THREE.Color();
   private fromFogNear = 120;
@@ -77,6 +87,9 @@ export class WorldManager {
     );
     this.scene.fog = this.fog;
     this.scene.background = new THREE.Color(initialCfg.lighting.skyTopColor);
+
+    this.skyDome = createSkyDome();
+    this.scene.add(this.skyDome.root);
 
     this.applyLightingImmediate('w1');
   }
@@ -177,6 +190,13 @@ export class WorldManager {
     this.sunLight.position
       .copy(this.sunFocusPos)
       .addScaledVector(this.currentSunDir, 160);
+
+    this.curSkyTopColor.set(l.skyTopColor);
+    this.curSkyBottomColor.set(l.skyBottomColor);
+    this.curSkyMidColor.lerpColors(this.curSkyTopColor, this.curSkyBottomColor, 0.52);
+    this.cachedTopHex = `#${this.curSkyTopColor.getHexString()}`;
+    this.cachedMidHex = `#${this.curSkyMidColor.getHexString()}`;
+    this.cachedBottomHex = `#${this.curSkyBottomColor.getHexString()}`;
     this.transitionProgress = 1;
   }
 
@@ -190,6 +210,8 @@ export class WorldManager {
       this.scene.background = this.fromBgColor.clone();
     }
     this.toBgColor.set(l.skyTopColor);
+    this.fromSkyBottomColor.copy(this.curSkyBottomColor);
+    this.toSkyBottomColor.set(l.skyBottomColor);
 
     this.fromFogColor.copy(this.fog.color);
     this.toFogColor.set(l.fogColor);
@@ -216,13 +238,13 @@ export class WorldManager {
     this.transitionProgress = 0;
   }
 
-  public update(dt: number, playerPos?: Vec3): void {
+  public update(dt: number, playerPos?: Vec3, cameraPos?: THREE.Vector3): void {
     if (playerPos) {
       this.sunFocusPos.set(playerPos.x, 0, playerPos.z);
       this.unifiedContinent?.updateVisibilityForZ(playerPos.z);
     }
 
-    // 1. 更新光照/雾效平滑插值
+    // 1. 更新光照/雾效/天空三段渐变平滑插值
     if (this.transitionProgress < 1) {
       this.transitionProgress = Math.min(1, this.transitionProgress + dt / this.transitionDuration);
       const t = 1 - Math.pow(1 - this.transitionProgress, 3); // easeOutCubic
@@ -230,6 +252,13 @@ export class WorldManager {
       if (this.scene.background instanceof THREE.Color) {
         this.scene.background.lerpColors(this.fromBgColor, this.toBgColor, t);
       }
+      this.curSkyTopColor.lerpColors(this.fromBgColor, this.toBgColor, t);
+      this.curSkyBottomColor.lerpColors(this.fromSkyBottomColor, this.toSkyBottomColor, t);
+      this.curSkyMidColor.lerpColors(this.curSkyTopColor, this.curSkyBottomColor, 0.52);
+      this.cachedTopHex = `#${this.curSkyTopColor.getHexString()}`;
+      this.cachedMidHex = `#${this.curSkyMidColor.getHexString()}`;
+      this.cachedBottomHex = `#${this.curSkyBottomColor.getHexString()}`;
+
       this.fog.color.lerpColors(this.fromFogColor, this.toFogColor, t);
       this.fog.near = THREE.MathUtils.lerp(this.fromFogNear, this.toFogNear, t);
       this.fog.far = THREE.MathUtils.lerp(this.fromFogFar, this.toFogFar, t);
@@ -258,6 +287,16 @@ export class WorldManager {
     this.sunLight.position
       .copy(this.sunFocusPos)
       .addScaledVector(this.currentSunDir, 160);
+
+    // 更新 3-Stop 渐变天空穹顶、飘浮云朵与生态天象（跟随相机锚定，0-GC）
+    this.skyDome.update(
+      dt,
+      cameraPos ?? this.sunFocusPos,
+      this.cachedTopHex,
+      this.cachedMidHex,
+      this.cachedBottomHex,
+      this.activeWorldId
+    );
 
     // 2. 更新 W2 90 秒潮汐周期
     const w2TideCycle = WORLDS_CONFIG.w2.mechanics.tideCycleSeconds;

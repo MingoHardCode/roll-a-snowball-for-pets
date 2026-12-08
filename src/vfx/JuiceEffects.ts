@@ -11,6 +11,9 @@ export type ShakePreset =
   | 'firework_launch'
   | 'fever_trigger'
   | 'colossus_arrival'
+  | 'cannon_launch'
+  | 'gong_boom'
+  | 'disco_drop'
   | 'stick_rare';
 
 interface ActiveSquash {
@@ -26,10 +29,13 @@ interface ActiveSquash {
 const SHAKE_PRESET_TRAUMA: Record<ShakePreset, number> = {
   stick_rare: 0.22,
   bounce_land: 0.34,
+  disco_drop: 0.36,
   fever_trigger: 0.38,
   firework_launch: 0.44,
   ice_break: 0.48,
+  cannon_launch: 0.54,
   colossus_arrival: 0.55,
+  gong_boom: 0.62,
   crystal_shatter: 0.64,
   boss_hit: 0.38,
   pinata_pop: 0.58,

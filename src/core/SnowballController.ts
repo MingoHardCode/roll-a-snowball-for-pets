@@ -166,6 +166,7 @@ export class SnowballController {
   private velocityX = 0;
   private velocityZ = 0;
   private verticalOffset = 0;
+  private forcedVerticalOffset: number | null = null;
   private verticalVelocity = 0;
   private pendingBouncePad: BouncePadConfig | null = null;
 
@@ -410,9 +411,31 @@ export class SnowballController {
     return true;
   }
 
+  public addDiameterBonus(gain: number): void {
+    if (gain > 0) {
+      this.diameter = Math.min(45, this.diameter + gain);
+    }
+  }
+
+  public applyTempBoost(multiplier: number, durationSec: number): void {
+    this.boostMultiplier = Math.max(this.boostMultiplier, multiplier);
+    this.boostRemainingSec = Math.max(this.boostRemainingSec, durationSec);
+  }
+
+  public setForcedVerticalOffset(y: number | null): void {
+    this.forcedVerticalOffset = y;
+    this.syncBallTransform();
+  }
+
+  public getActiveVerticalOffset(): number {
+    return this.forcedVerticalOffset !== null
+      ? Math.max(this.verticalOffset, this.forcedVerticalOffset)
+      : this.verticalOffset;
+  }
+
   public getWorldCenterPosition(): THREE.Vector3 {
     const r = this.visualDiameter * 0.5;
-    return new THREE.Vector3(this.position.x, r + this.verticalOffset, this.position.z);
+    return new THREE.Vector3(this.position.x, r + this.getActiveVerticalOffset(), this.position.z);
   }
 
   public getFeverState(): FeverState {
@@ -1281,7 +1304,7 @@ export class SnowballController {
   }
 
   private syncBallTransform(): void {
-    this.ballVisual.root.position.set(this.position.x, this.verticalOffset, this.position.z);
+    this.ballVisual.root.position.set(this.position.x, this.getActiveVerticalOffset(), this.position.z);
     this.ballVisual.setDiameter(this.visualDiameter);
   }
 }

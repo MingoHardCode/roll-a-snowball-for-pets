@@ -30,6 +30,8 @@ interface PetRigData {
   headGroup: THREE.Group;
   dizzyGroup: THREE.Group;
   tailGroup?: THREE.Group;
+  duckBillPivot?: THREE.Group;
+  isDuckBoss?: boolean;
   wings: Array<{ pivot: THREE.Object3D; side: -1 | 1; baseRotZ: number }>;
   limbs: LimbRig[];
   rgbBulbs: THREE.Mesh[];
@@ -56,14 +58,14 @@ const sharedGeos = {
 
 const eyeMat = new THREE.MeshStandardMaterial({
   color: '#0f172a',
-  roughness: 0.2,
-  metalness: 0.1,
+  roughness: 0.08,
+  metalness: 0.22,
 });
 const eyeHighlightMat = new THREE.MeshStandardMaterial({
   color: '#ffffff',
   emissive: '#ffffff',
-  emissiveIntensity: 0.75,
-  roughness: 0.1,
+  emissiveIntensity: 0.95,
+  roughness: 0.06,
 });
 const dizzyStarMat = new THREE.MeshStandardMaterial({
   color: '#fde047',
@@ -544,7 +546,14 @@ function buildSkeletonParts(
   headGroup: THREE.Group,
   limbs: LimbRig[],
   wings: Array<{ pivot: THREE.Object3D; side: -1 | 1; baseRotZ: number }>
-): { tailGroup?: THREE.Group; headTopY: number; headZ: number; neckY: number; neckZ: number } {
+): {
+  tailGroup?: THREE.Group;
+  duckBillPivot?: THREE.Group;
+  headTopY: number;
+  headZ: number;
+  neckY: number;
+  neckZ: number;
+} {
   const c = species.colors;
   const primaryMat = makeMat(c.primary, mutation, c.emissive);
   const secondaryMat = makeMat(c.secondary, mutation, c.emissive);
@@ -552,10 +561,102 @@ function buildSkeletonParts(
   const bellyMat = makeMat(c.belly ?? '#ffffff', mutation);
 
   let tailGroup: THREE.Group | undefined;
+  let duckBillPivot: THREE.Group | undefined;
   let headTopY = 0.72;
   let headZ = 0.2;
   let neckY = 0.4;
   let neckZ = 0.15;
+
+  // 第 44 只彩蛋专属：墨镜整活鸭皇（Boss Shades Duck）
+  if (species.id === 'secret_sunglasses_duck') {
+    const goldMat = makeMat('#facc15', mutation, '#f59e0b', 0.2);
+    const lensMat = makeMat('#0f172a', mutation, undefined, 0.08);
+    const shineMat = new THREE.MeshStandardMaterial({
+      color: '#ffffff',
+      emissive: '#ffffff',
+      emissiveIntensity: 0.85,
+      roughness: 0.1,
+    });
+
+    const torso = makePart(sharedGeos.smoothSphere, primaryMat, 0.78, 0.68, 0.84, 0, 0.44, -0.02);
+    const belly = makePart(sharedGeos.smoothSphere, bellyMat, 0.6, 0.52, 0.42, 0, 0.4, 0.22);
+    bodyGroup.add(torso, belly);
+
+    // 炫耀黄金大粗链 + 金币吊坠
+    const chain = makePart(sharedGeos.torus, goldMat, 0.6, 0.6, 0.65, 0, 0.68, 0.06, Math.PI / 2.2, 0, 0);
+    const medal = makePart(sharedGeos.cylinder, goldMat, 0.22, 0.07, 0.22, 0, 0.56, 0.38, Math.PI / 2, 0, 0);
+    bodyGroup.add(chain, medal);
+
+    // 翘屁股鸭尾
+    tailGroup = new THREE.Group();
+    tailGroup.position.set(0, 0.52, -0.44);
+    tailGroup.add(makePart(sharedGeos.cone, primaryMat, 0.24, 0.38, 0.24, 0, 0.1, -0.1, -0.95, 0, 0));
+    bodyGroup.add(tailGroup);
+
+    // 鸭皇大脑袋 + 扁平大鸭嘴（上下开合嘎嘎叫）+ 皇冠 + 大号墨镜
+    headGroup.position.set(0, 0.88, 0.12);
+    const head = makePart(sharedGeos.smoothSphere, primaryMat, 0.58, 0.52, 0.56);
+    const upperBill = makePart(sharedGeos.box, secondaryMat, 0.44, 0.1, 0.34, 0, -0.04, 0.34);
+    duckBillPivot = new THREE.Group();
+    duckBillPivot.position.set(0, -0.1, 0.22);
+    const lowerBill = makePart(sharedGeos.box, secondaryMat, 0.38, 0.08, 0.28, 0, -0.02, 0.12);
+    duckBillPivot.add(lowerBill);
+
+    // 皇冠底座
+    const crownBase = makePart(sharedGeos.cylinder, goldMat, 0.34, 0.12, 0.34, 0, 0.32, 0);
+    headGroup.add(head, upperBill, duckBillPivot, crownBase);
+    for (let i = 0; i < 4; i++) {
+      const ang = (i / 4) * Math.PI * 2 + Math.PI / 4;
+      headGroup.add(
+        makePart(
+          sharedGeos.cone,
+          goldMat,
+          0.1,
+          0.18,
+          0.1,
+          Math.cos(ang) * 0.12,
+          0.44,
+          Math.sin(ang) * 0.12
+        )
+      );
+    }
+
+    // 鸭皇霸气黑超双镜框 + 斜向高光
+    const bridge = makePart(sharedGeos.box, goldMat, 0.54, 0.05, 0.06, 0, 0.08, 0.28);
+    headGroup.add(bridge);
+    for (const s of [-1, 1] as const) {
+      const lens = makePart(sharedGeos.box, lensMat, 0.22, 0.15, 0.08, s * 0.15, 0.07, 0.3);
+      const shine = makePart(sharedGeos.box, shineMat, 0.04, 0.12, 0.02, s * 0.13, 0.08, 0.345, 0, 0, 0.45);
+      headGroup.add(lens, shine);
+    }
+
+    // 扇动小鸭翅 + 橙色扁脚掌
+    for (const s of [-1, 1] as const) {
+      const wingPivot = new THREE.Group();
+      wingPivot.position.set(s * 0.38, 0.54, -0.02);
+      const wing = makePart(sharedGeos.box, primaryMat, 0.12, 0.36, 0.3, s * 0.06, -0.14, 0);
+      wingPivot.add(wing);
+      wingPivot.rotation.z = s * 0.38;
+      bodyGroup.add(wingPivot);
+      wings.push({ pivot: wingPivot, side: s, baseRotZ: s * 0.38 });
+
+      const footPivot = new THREE.Group();
+      footPivot.position.set(s * 0.18, 0.12, 0.06);
+      const foot = makePart(sharedGeos.box, secondaryMat, 0.22, 0.07, 0.3, 0, -0.04, 0.07);
+      footPivot.add(foot);
+      bodyGroup.add(footPivot);
+      limbs.push({ pivot: footPivot, side: s, isFront: false, baseRotX: 0, baseRotZ: 0 });
+    }
+
+    return {
+      tailGroup,
+      duckBillPivot,
+      headTopY: 0.32,
+      headZ: 0,
+      neckY: 0.64,
+      neckZ: 0.08,
+    };
+  }
 
   switch (skeleton) {
     case 'penguin': {
@@ -1029,7 +1130,7 @@ export function createPetMesh(
   const limbs: LimbRig[] = [];
   const wings: Array<{ pivot: THREE.Object3D; side: -1 | 1; baseRotZ: number }> = [];
 
-  const { tailGroup, headTopY, headZ, neckY, neckZ } = buildSkeletonParts(
+  const { tailGroup, duckBillPivot, headTopY, headZ, neckY, neckZ } = buildSkeletonParts(
     species.skeleton,
     species,
     mutation,
@@ -1039,17 +1140,20 @@ export function createPetMesh(
     wings
   );
 
-  attachAccessory(
-    species.accessory,
-    headGroup,
-    bodyGroup,
-    species.colors.accent,
-    mutation,
-    headTopY,
-    headZ,
-    neckY,
-    neckZ
-  );
+  // 鸭皇自带霸气黑超与金皇冠，不重复叠加默认 surf_sunglasses
+  if (species.id !== 'secret_sunglasses_duck') {
+    attachAccessory(
+      species.accessory,
+      headGroup,
+      bodyGroup,
+      species.colors.accent,
+      mutation,
+      headTopY,
+      headZ,
+      neckY,
+      neckZ
+    );
+  }
 
   const { rgbBulbs, mutationHalo, auroraMats } = applyMutationDecor(root, bodyGroup, mutation);
 
@@ -1082,6 +1186,8 @@ export function createPetMesh(
     headGroup,
     dizzyGroup,
     tailGroup,
+    duckBillPivot,
+    isDuckBoss: species.id === 'secret_sunglasses_duck',
     wings,
     limbs,
     rgbBulbs,
@@ -1185,6 +1291,19 @@ export function animatePet(mesh: THREE.Object3D, dt: number, mode: PetAnimMode):
     }
     if (rig.tailGroup) {
       rig.tailGroup.rotation.y = Math.sin(t * 7) * 0.4;
+    }
+  }
+
+  // 墨镜鸭皇专属：魔性扭屁股摇摆步 + 扁嘴嘎嘎开合
+  if (rig.isDuckBoss) {
+    if (mode !== 'stuck') {
+      rig.bodyGroup.rotation.z = Math.sin(t * 6.5) * 0.14;
+      rig.headGroup.rotation.y = Math.sin(t * 3.2) * 0.24;
+    }
+    if (rig.duckBillPivot) {
+      const quackFreq = mode === 'stuck' ? 20 : 7.5;
+      const quackAmp = mode === 'stuck' ? 0.55 : 0.22;
+      rig.duckBillPivot.rotation.x = Math.max(0.02, Math.abs(Math.sin(t * quackFreq)) * quackAmp);
     }
   }
 

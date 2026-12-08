@@ -27,6 +27,7 @@ interface BlockyRig {
   shirtMat: THREE.MeshStandardMaterial;
   hatConeMat?: THREE.MeshStandardMaterial;
   nameTag: ReturnType<typeof createMutableNameTagSprite>;
+  bigHeadEnabled: boolean;
   prestigeTier: PrestigeTier;
   tier1Group: THREE.Group;
   tier2Group: THREE.Group;
@@ -73,16 +74,24 @@ function drawNameTagCanvas(
 ): void {
   const ctx = canvas.getContext('2d')!;
   ctx.clearRect(0, 0, canvas.width, canvas.height);
-  ctx.fillStyle = 'rgba(15, 23, 42, 0.72)';
+
+  // Modern Toy-Box 亮白糖果贴纸名牌（淘汰暗黑底框）
+  const borderColor =
+    accentColor.toLowerCase() === '#ffffff' ? '#0284c7' : accentColor;
+  ctx.fillStyle = '#fffdf8';
   ctx.beginPath();
-  ctx.roundRect(16, 16, 352, 64, 18);
+  ctx.roundRect(14, 14, 356, 68, 22);
   ctx.fill();
+
+  ctx.lineWidth = 6;
+  ctx.strokeStyle = borderColor;
+  ctx.stroke();
 
   ctx.font = 'bold 30px "Segoe UI", "Microsoft YaHei", sans-serif';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.fillStyle = accentColor;
-  ctx.fillText(name, 192, 48, 320);
+  ctx.fillStyle = '#0f172a';
+  ctx.fillText(name, 192, 49, 316);
 }
 
 function createMutableNameTagSprite(
@@ -367,6 +376,7 @@ export function createBlockyAvatar(options: CreateAvatarOptions = {}): THREE.Gro
     shirtMat,
     hatConeMat,
     nameTag,
+    bigHeadEnabled: false,
     prestigeTier: 0,
     tier1Group,
     tier2Group,
@@ -395,9 +405,21 @@ export function updateAvatarAppearance(
   if (rig.hatConeMat) {
     rig.hatConeMat.color.set(hatColor);
   }
-  const tagAccent = rig.prestigeTier >= 2 ? '#fde047' : '#ffffff';
+  const tagAccent = rig.prestigeTier >= 2 ? '#f59e0b' : '#0284c7';
   rig.nameTag.update(displayName, tagAccent);
   avatar.name = `avatar_${displayName || 'player'}`;
+}
+
+/**
+ * 整活大头模式（0-GC 缩放头颅至 2.35x 并上抬名牌防穿模）
+ */
+export function setBigHeadMode(avatar: THREE.Object3D, enabled: boolean): void {
+  const rig = avatar.userData.avatarRig as BlockyRig | undefined;
+  if (!rig) return;
+  if (rig.bigHeadEnabled === enabled) return;
+  rig.bigHeadEnabled = enabled;
+  rig.headGroup.scale.setScalar(enabled ? 2.35 : 1.0);
+  rig.nameTag.sprite.position.y = enabled ? 5.15 : 3.85;
 }
 
 export function setAvatarPrestige(avatar: THREE.Object3D, tier: PrestigeTier): void {
@@ -727,6 +749,10 @@ export class AvatarFactory {
     hatColor: string
   ): void {
     updateAvatarAppearance(avatar, displayName, bodyColor, hatColor);
+  }
+
+  static setBigHeadMode(avatar: THREE.Object3D, enabled: boolean): void {
+    setBigHeadMode(avatar, enabled);
   }
 
   static getPrestigeFollowerOffsets(count: number): Array<{ x: number; z: number }> {

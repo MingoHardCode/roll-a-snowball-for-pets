@@ -1,70 +1,57 @@
-# 🧪 《滚雪球粘万兽！》对外正式版（Public Launch Edition）终极 QA 验收报告 (`QA_Report.md`)
+# 🧪 《滚雪球粘万兽！》3D 美术大翻新 + 8 大整活彩蛋 QA 验收报告 (`QA_Report.md`)
 
 > **测试执行**：`@qa-tester`
-> **验收对象**：对外正式版（Public Launch Edition：Modern Toy-Box UI 零违规重塑 · 欢迎捏脸页 `StartOverlay` · 8 档在线时长礼包 + 第 43 只绝版神宠 · 8 扇区幸运大转盘 & 3 种 5 分钟药水 · 6 枚兑换码 · 4 主题远景环境 & 软接触阴影 & 3D 射线交互）
-> **当前结论**：**✅ `[qa-launch-pass]` & `[done-tutorial-ai-fix]` 对外正式版 + 新手 4 步引导 & 全图 AI 分布全绿封版放行！** — 全部 5 项门禁、UI 审计 **「三零」**（21 份 UI 文件 `0 ERROR | 0 WARN | 0 INFO`）、15/15 自动化闭环测试及 Chrome 3 视口实机渲染审计均全绿通过。
+> **验收对象**：3D 美术全面去灰盒升级（3-Stop 渐变天空穹顶 & 20 朵低模云 & 4 生态天象 · 程序化纹理地面 & Modern Toy-Box 亮白底座/牌匾 · 4 大动态巨型地标）+ 8 大病毒式整活彩蛋 + 第 44 只墨镜整活鸭皇 & `【整活大师】`
+> **当前结论**：**✅ `[qa-art-easteregg-pass]` 全维度门禁（18/18 单测 + UI 审计三零 + Chrome 4 生态与 3 视口实机渲染）全绿放行！**
 
 ---
 
-## 一、 对外正式版 Phase 4 全量门禁结果（终版全绿）
+## 一、 Phase 4 全部 CLI 门禁实测结果（终版全绿）
 
-| 验收维度 | 测试命令 / 方法 | 结果 | 关键指标 / 实测输出 |
+| 验收维度 | 测试命令 | 结果 | 关键指标 / 实测输出 |
 | :--- | :--- | :---: | :--- |
-| **1. TS 严格类型校验** | `npx.cmd tsc --noEmit` | ✅ 通过 | **0 报错 / 0 阻断** |
-| **2. Vite 生产构建** | `npm.cmd run build` | ✅ 通过 | 61 模块转换，879ms 构建完成：`dist/index.html` (`0.82 kB`)、`CSS` (`index-CZGSYKhs.css`, `38.83 kB` / gzip `7.28 kB`)、`Three` (`three-AgiFyF6_.js`, `487.22 kB` / gzip `123.10 kB`)、`主包` (`index-e_7NACwn.js`, `533.91 kB` / gzip `144.63 kB`) |
-| **3. 正式版全系统闭环单测** | `node tests/verify_systems.mjs` | ✅ **15 / 15 全绿** | 覆盖方案 1 一体大陆不变量 + 43 图鉴 + V1/V2 全 12 项核心回归 + 新增 Test 13–15（`LiveOpsManager` 8 档在线礼包、捏脸清洗、第 43 宠、8 扇区权重随机转盘、3 种 5 分钟药水与 `Pass C × Prestige` 严格乘法正交、6 枚兑换码防重刷与全服 `playerName` 同步） |
-| **4. UI 静态卫生扫描 (`src/ui`)** | `node .agents/skills/roblox-ui-visual-audit/scripts/check_ui_hygiene.mjs src/ui --strict` | ✅ **三零通关** | 扫描 **21** 份 UI 文件（含新建 `TutorialBanner.ts`）：**`ERROR: 0 | WARN: 0 | INFO: 0`**（`Rules: none`）；0 暗石板背景、0 旧塑料高光、0 `backdrop-filter`、0 Emoji、0 `<44px` 小触控按钮 |
-| **5. UI 静态卫生扫描 (`index.html`)** | `node .agents/skills/roblox-ui-visual-audit/scripts/check_ui_hygiene.mjs index.html --strict` | ✅ **三零通关** | 扫描 `index.html`：**`ERROR: 0 | WARN: 0 | INFO: 0`** |
+| **1. TS 严格类型校验** | `npm.cmd run typecheck` | ✅ 通过 | **0 报错 / 0 阻断** |
+| **2. Vite 生产构建** | `npm.cmd run build` | ✅ 通过 | 64 模块转换，771ms 构建完成：`dist/index.html` (`0.82 kB`)、`CSS` (`index-Uvda5Zoq.css`, `39.50 kB` / gzip `7.37 kB`)、`Three` (`three-Da2QuSlM.js`, `490.31 kB` / gzip `123.93 kB`)、`主包` (`index-BnYsRi4L.js`, `605.69 kB` / gzip `164.31 kB`) |
+| **3. 全系统闭环自动化测试** | `npm.cmd test` (`node tests/verify_systems.mjs`) | ✅ **18 / 18 全绿** | 覆盖全部既有 15 项（含 44 图鉴/`CORE_CODEX_SPECIES === 40`）+ 新增 Test 16–18（彩蛋首发现幂等性与冷却、8/8 全奖解锁 `ach_prank_master` +15% 与 `title_prank_master`、旧存档迁移与脏 ID 清洗） |
+| **4. UI 静态卫生审计 (`src/ui`)** | `npm.cmd run audit:ui` | ✅ **三零通关** | 扫描 **21** 份 UI 文件：**`ERROR: 0 | WARN: 0 | INFO: 0`**（`Rules: none`） |
+| **5. UI 静态卫生审计 (`index.html`)** | `node .agents/skills/roblox-ui-visual-audit/scripts/check_ui_hygiene.mjs index.html --strict` | ✅ **三零通关** | 扫描 `index.html`：**`ERROR: 0 | WARN: 0 | INFO: 0`** |
 
 ---
 
-## 二、 自动化全系统闭环校验详情 (`tests/verify_systems.mjs` — 15 / 15)
+## 二、 新增彩蛋与图鉴自动化测试详情 (`tests/verify_systems.mjs` — 18 / 18)
 
-1. **Test 1–12（核心 + 方案 1 一体大陆 + V2 全系统回归）**：
-   - 验证 `PET_SPECIES_LIST.length === 43`、`CORE_CODEX_SPECIES.length === 40`，第 43 只绝版神兽 `playtime_ginger_dragon`（`isSpecial: true`, `baseCoinsPerSec: 2400`）；
-   - 验证统一大陆 `center={0,0,0}`、`HOME_BASE_PLOTS` 6 块南端炫耀基地、连续 `zRange`、`3` 座 `unlockGate`（`z=-175/-375/-575`）、`iceWalls=[]`/`worldPortals=[]`、`getWorldIdForPosition`、`1:6:48:300` 产速阶梯、7 折金币解锁、1000 次防爆仓、0 Coins 永不死锁、4 Pass 正交、无损转生、离线皮纳塔、雪橇/5x 雪熊/Boss/全服感谢、12 任务、12 日签到、成就与旧档迁移。
-2. **Test 13（`LiveOpsManager` 8 档在线礼包 + 捏脸清洗 + 旧档兼容）**：
-   - 校验未入局时 `tick(dt, false)` 不累计 `playtimeSeconds`，入局后正常累计；
-   - 校验 `updateProfile()` 清洗控制符并裁剪 16 字符（空串安全回退 `'Snowballer'`）；
-   - 校验 `PLAYTIME_REWARDS_CONFIG` 8 档（`1/3/5/10/15/25/40/60m`）门槛拦截与防重领，`pt_8`（`3600s`）发放第 43 只绝版 `playtime_ginger_dragon`（`aurora`）+ `200 R$` 并触发高光发现事件；旧档迁移自动补齐 LiveOps 默认字段（含 3 种体验药水各 1 瓶）。
-3. **Test 14（8 扇区大转盘 + 3 种 5 分钟双倍药水正交乘区与到期提示）**：
-   - 校验 8 扇区概率权重之和严格等于 `1.00`；
-   - 校验 `coins_2x` 与 `Pass C × Prestige` 严格乘法叠加（`2.0x`），重复喝同瓶药水叠加不超过 `POTION_MAX_DURATION_SEC = 1800s`，`growth_2x` 与 `luck_2x` 精确翻倍；药水到期自动清理并产出 `upsellPassId` 转化提示；
-   - 校验大转盘 `300s` 免费冷却、头奖 `w1_dino (aurora)`、转盘券与 `29 R$` 兜底扣费。
-4. **Test 15（6 枚兑换码去重防刷 + 全服昵称同步）**：
-   - 校验 `XMAS2026 / SNOWBALL / FREEPET / LUCKYSPIN / BOOST2X / VIPGIFT` 大小写不敏感兑换、持久化防重领与非法码拦截；验证 `MonetizationManager.getTopGifterName()` 实时读取 `save.playerName`（消除硬编码 `'You'`）。
+1. **Test 1（44 只全图鉴与核心图鉴铁律）**：验证 `PET_SPECIES_LIST.length === 44`（第 44 只 **`secret_sunglasses_duck`**，`isSpecial: true`, `baseCoinsPerSec: 3600`, `accessory: 'surf_sunglasses'`），同时严格保持 `CORE_CODEX_SPECIES.length === 40`。
+2. **Test 10（成就系统扩展校验）**：验证 `ACHIEVEMENT_LIST.length === 9`（含 `ach_prank_master`）。
+3. **Test 16（彩蛋首发现幂等性、独立冷却、15s 大头模式与第 44 宠）**：
+   - 验证 `egg_do_not_press` 首发现发放 `+800 金币`、`+1 转盘券` 与 `15s` 大头倒计时；冷却期（`18s`）内二次触发返回 `{ ok: false, reason: 'cooldown' }` 且 **0 重复发币**；冷却后再次触发发放 `repeatCoins = 200` 且 `discoveredEasterEggIds` 去重不变；
+   - 验证 `egg_giant_duck` 首发现发放第 44 只 `secret_sunglasses_duck`，冷却后按世界倍率（`6x`）发放 `9,000` 复玩金币。
+4. **Test 17（集齐 8/8 彩蛋全奖、`+15%` 全局金币成就与 `【整活大师】` 称号）**：
+   - 依次触发全部 8 枚彩蛋后，`discoveredEasterEggIds.length === 8`、`completedAllEight === true`、`achievements.getMetricValue('easter_egg_count') === 8`；
+   - 自动解锁 `ach_prank_master`（`achievementMultiplier >= 1.15`）与 `title_prank_master`（`label === '整活大师'`，0 Emoji）并可正常佩戴；`CORE_CODEX_SPECIES` 严格保持 `40` 只。
+5. **Test 18（彩蛋旧版存档向后兼容与无效/重复 ID 清洗）**：
+   - 缺失 `discoveredEasterEggIds` 的旧存档加载后自动初始化 `[]`；
+   - 含重复项及伪造 ID（`'invalid_egg'`, `'fake_id_xyz'`）的脏存档经 `SaveManager.load` 与 `EasterEggManager` 清洗后准确保留有效去重 `EasterEggId[]`。
 
 ---
 
-## 三、 Phase 5 Chrome 3 视口 + 正式版 UI/3D 实机审计与 P1 闭环
+## 三、 Phase 5 Chrome 3 视口 + 4 大生态 + 彩蛋实机渲染审计
 
-使用 Chrome Headless（SwiftShader WebGL）实机加载 `http://localhost:4173/`，依次截图并审计 **`StartOverlay` 启动页**、**`WheelModal` 幸运转盘** 以及 **`1280×720`（桌面）**、**`844×390`（手机横屏）**、**`390×844`（手机竖屏）**：
+使用 Chrome Headless（SwiftShader WebGL）加载生产构建 `http://localhost:4173/`，实机检查 **`1280×720`（桌面）**、**`844×390`（手机横屏）**、**`390×844`（手机竖屏）**、`egg_do_not_press` 大头触发、**W2/W3/W4 瞬移巡检** 与 **`QuestsModal` 第 3 页签「搞笑彩蛋 (1/8)」**：
 
-### 1. 初审发现并驱动修复的 4 项 P1 问题（已全部闭环 ✅）
-| 序号 | 级别 | 问题描述 | 责任文件 | 复验结果 |
-| :---: | :---: | :--- | :--- | :---: |
-| **1** | **P1** | `1280×720` 桌面端 10 颗 Dock 按钮与左下 `.joystick-zone` 叠压碰撞（`114×44px` 重叠，`12日签到` 被挡） | [styles.css](file:///d:/RobloxGameDev/src/ui/styles.css) | ✅ 已修复：改 3 列紧凑网格+缩聊天框高，Dock `bottom=513` 距摇杆 `y=596` 留足 `83px` 净空，0 重叠 |
-| **2** | **P1** | `844×390` 横屏 `6人榜` 未随视口缩放折叠，压盖右下动作钮（`196×72px` 重叠） | [Leaderboard.ts](file:///d:/RobloxGameDev/src/ui/Leaderboard.ts), [styles.css](file:///d:/RobloxGameDev/src/ui/styles.css) | ✅ 已修复：补全 `resize` 自动折叠监听，横屏收拢为 `h=56px` 紧凑条，0 重叠 |
-| **3** | **P1** | `390×844` 竖屏 `Leaderboard` 未默认折叠且顶部突破 2 行（达 `246px`） | [Leaderboard.ts](file:///d:/RobloxGameDev/src/ui/Leaderboard.ts), [HUD.ts](file:///d:/RobloxGameDev/src/ui/HUD.ts), [styles.css](file:///d:/RobloxGameDev/src/ui/styles.css) | ✅ 已修复：竖屏顶部压缩至 **`h=102px`（严格 2 行）**，`6人榜`与`聊天框`双折叠留足 `>75%` 3D 中央视野 |
-| **4** | **P1** | 浅冰白雪球进度条上白字白边低对比度难以辨认 | [styles.css](file:///d:/RobloxGameDev/src/ui/styles.css) | ✅ 已修复：改用深海蓝墨色 `#0c4a6e`（Fever 态 `#451a03`），三视口锐利可读 |
+1. **三视口零报错与 DOM 边界全绿**：
+   - `console.error = 0`、`uncaught exception = 0`、`overflowX = false`、`overflowY = false`、`clipped = []`、`smallButtons = []`（全交互按钮 `>= 44×44px`），核心 HUD 区块间 **0 碰撞重叠**。
+2. **3D 美术大翻新实机视觉确认**：
+   - **天空与天象**：W1 糖果渐变蓝天 + 低模浮云 + 极光；W2 暖阳海岛渐变天；W3 深紫霓虹渐变天 + 星环；W4 庆典红金天穹；
+   - **去灰盒材质与亮白标牌**：南端红金菱格织纹地毯、3 座 `16m` 拐杖糖拱门、W1 旋转摩天轮与糖果钟楼、W2 扇贝金沙+绿松石海浪白沫、W3 赛博霓虹电路地砖+旋转机甲星环、W4 红金祥云元宝砖+黄金盘龙塔均实机清晰呈现；BaseBuilder 展台与牌匾全面替换为亮白大理石与奶油白 Toy-Box 卡片（零黑轮胎/黑牌残留）。
+3. **8 彩蛋与大头整活实机确认**：
+   - 实机触发 `egg_do_not_press` 后，聊天框即时刷出整活弹幕、`QuestsModal`「搞笑彩蛋 (1/8)」正确点亮 `#1 “千万别按”核弹红钮 [已触发]` 与墨镜鸭皇终极奖励预览，无报错无卡顿。
 
-### 2. 终版实机审计核验结果（全绿）
-- **控制台与热区检查**：`console.error = 0`、`uncaught exception = 0`；三视口下所有可见交互按钮 **`smallButtons = []`**（全部 `>= 44×44px`）、**`clipped = []`**、**`overflowX = false`**、**`overflowY = false`**、核心 HUD 区块间 **0 碰撞重叠**。
-- **3D 视觉与交互实机确认**：
-  - `StartOverlay` 填写 `'LaunchTester'` 并选择 `极光冰雪精灵` 后点击 `开始滚雪球!`，3D 角色衣帽/头顶门牌/`6人榜` 瞬间同步为 `LaunchTester`；
-  - `desktop / landscape / portrait` 左下角已完全消除旧 `cabin` 穿帮露角，树/雪橇/底座均带柔和地面接触阴影，大陆外翼雪山与松林远景完整呈现。
+---
 
-### 3. Phase 5 · Pass 2 像素级视觉精修复验（5 / 5 全部实机确认 ✅）
-- **竖屏/横屏底部防挤压 & 摇杆锁定 1:1**：`.joystick-zone` 实测 `82×82px` 正圆不扁形，`.context-prompts` 上浮至 `bottom: 88px` 单行胶囊悬浮，0 挤压拇指区。
-- **移动端动作键内边距与隐去桌面键帽**：`844×390` 与 `390×844` 均已隐藏 `[Space]/[F]/[R]` 桌面键帽，`"就绪!"` / `"关闭"` / `"0只"` 完整居中落于按钮内，`1,000 R$` 单行不折行。
-- **桌面端 `.joystick-hint` 上移 0px 裁切**：实测坐标 `y=577..595` 位于摇杆 `y=596` 正上方，100% 落入 `720px` 视口，`clipped=[]`。
-- **浅底进度条高对比度 & 商店 Tier 4 跨两列**：`ShopModal` 荣耀进度条文字 `#0f172a` 清晰锐利，`Tier 4 · 圣诞神皇` 占满 `span 2` 彻底消除 `3+2` 孤儿空位。
-- **`BaseBuilder.ts` 彻底移出左下摇杆背后小屋露角**：`cabin` 移至 `(-14.2, 0.4, 2.0)` `scale=0.56`，第 0 帧左下角摇杆背后 100% 纯净雪地。
+## 四、 Polish Pass 2 视觉修瑕与终版复拍核验
 
-### 4. 新手 4 步引导 + 满球回家炸宠 + W1–W4 全图 AI 分布复验（#199 ✅）
-- **`TutorialBanner.ts` 3 视口实机定位全绿**：`1280×720`（`y=548..648`）、`844×390`（`x=227..617, y=296..380`）、`390×844`（`y=592..706`）三视口均 `clipped=[]`、与周边 HUD/摇杆/动作键 **0 重叠**、不遮挡中心 3D 主角雪球；`跳过` 与操作按钮均 `>=44×44px`（`smallButtons=[]`），动作大钮已更新为 **`回家炸宠`**。
-- **满球地面流光 & AI 邻居全图同游**：`TutorialGuide.ts` 支持 `isFullSnowball` 每次满球常亮绿箭回盘、`SnowballController` 新增 `onFullStickBump`（2.5s 节流飘字）；`AIAgents.ts` 5 位玩家常驻分布于 W1–W4 各自 `zRange` 并循环回盘炫耀，顶部大陆进度雷达 5 个彩点在实机截图中已真实分布于 W1–W4 全段。
-
-### 5. P2 体验加分备忘（不阻断上线）
-- **P2-1**：`390×844` 下折叠态 `全服聊天室` 标题与 `展开` 按钮间距略紧，后续可微调字体 `1px`。
-- **P2-2**：`NeighborInspectModal` 顶部估算秒产与卡片理论单宠秒产口径可后续对齐。
+1. **修复 W4 出生镜头穿屏星环 (`src/art3d/WorldBuilder.ts`)**：将 W3 机甲头像与 3 层霓虹星环中心北移并抬高至 `{0, 42, -532}`、半径收敛为 `18 / 23 / 28`（严密留在 W3 `[-575, -375]` 内），复拍 W4 `1280×720` 已彻底消除星环斜切镜头现象。
+2. **柔化 W2 金沙波纹纹理 (`createW2SandTexture`)**：将硬对比 `#fcd34d` 扇贝弧线调整为低对比浅暖沙浪纹 `rgba(245, 158, 11, 0.16)` + 细碎沙粒，复拍 W2 沙滩自然通透。
+3. **修复 `390×844` 手机竖屏与 Toast 细节 (`src/ui/styles.css`)**：`.hud-boss-text` 增加单行省略不换行且窄屏收窄热区，`.toast-stack` 移至顶部居中安全区避开右上角 6 人榜表头；复拍 `390×844` 零溢出、零裁切、全部按钮 `>= 44×44px`。
+4. **终版全绿实机证据**：
+   - W1 南端炫耀大道 (`1280×720`)、W2 热带海岛 (`1280×720`)、W3 赛博宇宙 (`1280×720`)、W4 跨年烟花城 (`1280×720`) 及手机竖屏 (`390×844`) 均经真实 Chromium 浏览器截图核验，`consoleErrors = 0`、`pageErrors = 0`、`localhost HTTP 4xx/5xx = 0`。

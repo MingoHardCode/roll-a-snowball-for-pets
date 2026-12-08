@@ -657,6 +657,11 @@ body,
   font-size: 12px;
   font-weight: 900;
   color: #ffffff;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+  display: block;
 }
 
 .hud-royal-banner {
@@ -719,6 +724,43 @@ body,
   align-items: center;
   justify-content: center;
   cursor: pointer;
+}
+
+/* 彩蛋触发欢呼贴纸横幅 */
+.easter-egg-banner {
+  pointer-events: auto;
+  position: fixed;
+  top: 102px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 26;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 14px;
+  border-radius: 22px;
+  background: linear-gradient(135deg, #fffdf7 0%, #faf5ff 100%);
+  border: 3px solid var(--rbx-ink-purple);
+  box-shadow: 0 0 0 3px #ffffff, 0 12px 26px rgba(88, 28, 135, 0.28);
+  animation: popBounceIn 0.3s cubic-bezier(0.34, 1.56, 0.64, 1);
+  max-width: min(94vw, 480px);
+}
+
+.easter-egg-banner.is-hidden {
+  display: none;
+  pointer-events: none;
+}
+
+.easter-egg-icon-wrap {
+  width: 44px;
+  height: 44px;
+  border-radius: 14px;
+  border: 2px solid var(--rbx-ink-slate);
+  padding: 4px;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
 }
 
 .fever-edge-vignette {
@@ -2104,14 +2146,17 @@ body,
 
 .toast-stack {
   position: fixed;
-  top: 98px;
-  right: 14px;
+  top: 104px;
+  left: 50%;
+  right: auto;
+  transform: translateX(-50%);
   z-index: 70;
   display: flex;
   flex-direction: column;
+  align-items: center;
   gap: 6px;
   pointer-events: none;
-  max-width: min(88vw, 340px);
+  max-width: min(88vw, 380px);
 }
 
 .toast-item {
@@ -2386,10 +2431,26 @@ body,
 
   .hud-snowball-bar {
     min-width: 0;
+    max-width: 176px;
     height: 28px;
   }
 
-  .hud-discovery-banner {
+  .hud-boss-btn {
+    min-width: 96px;
+    max-width: 186px;
+    padding: 4px 10px;
+  }
+
+  .hud-boss-text {
+    font-size: 11px;
+  }
+
+  .toast-stack {
+    top: 152px;
+  }
+
+  .hud-discovery-banner,
+  .easter-egg-banner {
     top: 106px;
   }
 }
