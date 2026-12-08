@@ -75,7 +75,9 @@ npm run audit:ui
 ## 四、 目录结构与项目文档
 
 ```text
-├── .agents/skills/        # Roblox UI 设计规范与自动化静态审计脚本
+├── .agents/
+│   ├── plugins/roblox-game-studio/ # 12 人 Roblox 爆款工作室插件 (v2.0.0 编制 + roblox-hit-review / roblox-luau-porting 双技能)
+│   └── skills/                     # Roblox Modern Toy-Box UI 设计规范与静态审计脚本
 ├── docs/
 │   ├── GDD.md             # 完整游戏策划总纲（世界、宠物、数值、商业化、LiveOps）
 │   ├── ARCHITECTURE.md    # 工程架构、模块职责与 1:1 Roblox Studio Luau 映射指南
@@ -99,3 +101,12 @@ npm run audit:ui
 - 📘 **策划全案**：[docs/GDD.md](./docs/GDD.md)
 - 🏗️ **技术架构 & Roblox 复刻指南**：[docs/ARCHITECTURE.md](./docs/ARCHITECTURE.md)
 - 🧪 **终版 QA 验收报告**：[docs/QA_Report.md](./docs/QA_Report.md)
+
+
+---
+
+## 五、 内嵌 Roblox 爆款工作室插件（`.agents/plugins/roblox-game-studio/` v2.0.0）
+
+仓库内置 **12 人 Roblox 爆款研发工作室插件与双核心技能**，确保后续迭代与 Roblox Studio 移植保持统一生产规范：
+- **12 人严格文件分工**：`studio-pm`、`game-designer`、`growth-monetization`（增长与商业化一票否决）、`playtest-critic`（只读毒舌试玩挑刺）、`roblox-luau-architect`（Rojo/ProfileStore/Luau 架构）、`art-director`、`artist-3d`、`vfx-audio`、`dev-core`、`dev-systems`、`ui-designer`、`qa-tester`。
+- **双核心技能**：[`roblox-hit-review`](.agents/plugins/roblox-game-studio/skills/roblox-hit-review/SKILL.md)（5 维爆款发版预审评分）与 [`roblox-luau-porting`](.agents/plugins/roblox-game-studio/skills/roblox-luau-porting/SKILL.md)（TS → Luau / Rojo 服务端权威 1:1 映射）。
