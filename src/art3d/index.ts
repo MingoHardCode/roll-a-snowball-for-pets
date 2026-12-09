@@ -19,15 +19,20 @@ export {
   Top3PodiumHandle,
   type BaseInteractiveStationPositions,
   type BaseSignboardOptions,
+  type BaseVisualUpdateInput,
   type Top3PodiumEntry,
 } from './BaseBuilder';
 
 export {
   WorldBuilder,
+  disposeObject3DTree,
+  FragileWallHandle,
   PlazaBossHandle,
   CrystalGateHandle,
   WorldPortalHandle,
   WorldUnlockGateHandle,
+  NorthWorldGateHandle,
+  SkyIslandLodHandle,
   SkyColossusHandle,
   type BuiltWorldHandle,
   type UnifiedWorldHandle,

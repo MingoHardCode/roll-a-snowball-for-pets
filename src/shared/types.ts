@@ -100,7 +100,13 @@ export type PrestigeChatStyle =
 export type ShopTabId = 'prestige' | 'passes' | 'events' | 'starter';
 
 /** 升级弹窗页签 ID */
-export type UpgradeTabId = 'snowball' | 'tree';
+export type UpgradeTabId = 'snowball' | 'stamina' | 'tree';
+
+/** 玩家运动姿态：广场纯步行逛展 vs 赛道/浮岛推球开滚 */
+export type PlayerLocomotionMode = 'walking' | 'rolling';
+
+/** 先爽后买免费限时体验券 ID */
+export type TrialVoucherId = 'portable_beam' | 'super_magnet';
 
 /** 正式版欢迎捏脸预设 ID */
 export type AvatarPresetId =
@@ -312,7 +318,38 @@ export interface FireworkLauncherConfig {
   bonusDiameterGain: number;
 }
 
-/** 基地槽位坐标配置（每岛 6 块基地，Player Slot 0 居中、去木栅栏、配双升级台与前排冠军展台） */
+/** 区内可再生半宽脆障墙配置（两侧可绕行，达标球径撞碎享喷金+加速） */
+export interface FragileWallConfig {
+  id: string;
+  position: Vec3;
+  size: Vec3;
+  requiredDiameter: number;
+  label: string;
+  color: string;
+  boostDurationSec: number;
+  boostMultiplier: number;
+}
+
+/** V4 广场北墙 5 座世界传送/起跑巨门配置 */
+export interface NorthGateConfig {
+  id: string;
+  worldId: PlayableWorldId | 'w5_future';
+  position: Vec3;
+  label: string;
+  accentColor: string;
+  isStartArch?: boolean;
+  isComingSoon?: boolean;
+}
+
+/** 浮岛免费物理回收盘与回大厅传送圈配置 */
+export interface FloatingIslandPadConfig {
+  recyclePadOffset: Vec3;
+  recyclePadRadius: number;
+  returnPortalOffset: Vec3;
+  returnPortalRadius: number;
+}
+
+/** 基地槽位坐标配置（每岛 6 块基地，V4 28×28m 规整外环底座） */
 export interface BasePlotLayout {
   slotIndex: number;
   origin: Vec3;
@@ -323,7 +360,11 @@ export interface BasePlotLayout {
   offlineBallOffset: Vec3;
   championOffset: Vec3;
   snowballStationOffset: Vec3;
+  /** 人物冲刺/体能靴升级台局部偏移（V4 新增，可选向后兼容） */
+  staminaStationOffset?: Vec3;
   treeStationOffset: Vec3;
+  /** 个人最高关生态拱门与空降发射炮局部偏移（位于基地前侧翼，不放屋后） */
+  portalCannonOffset?: Vec3;
 }
 
 /** 世界物理与规则微差参数 */
@@ -383,8 +424,16 @@ export interface WorldConfig {
   boostZones: SpeedBoostZoneConfig[];
   bouncePads: BouncePadConfig[];
   fireworkLaunchers: FireworkLauncherConfig[];
-  /** V2 实体 3D 下一世界传送门列表（方案 1 下清空，改用物理解锁大门） */
+  /** 实体 3D 下一世界传送门列表 */
   worldPortals: WorldPortalConfig[];
+  /** 是否为远距流式独立浮岛（W2/W3/W4 为 true，中心大厅+W1 为 false） */
+  isFloatingIsland?: boolean;
+  /** 传送/炸宠重生时的世界入口保底球径（米） */
+  entryFloorDiameter?: number;
+  /** 区内半宽可绕行可再生脆障墙列表 */
+  fragileWalls?: FragileWallConfig[];
+  /** 浮岛免费物理回收盘与回大厅传送圈配置 */
+  islandPads?: FloatingIslandPadConfig;
   themeAccentColor: string;
 }
 
@@ -405,13 +454,27 @@ export interface PlazaConfig {
   topGifterStatuePosition: Vec3;
   /** 中央广场 3D Top-3 荣耀领奖台坐标 */
   podiumPosition: Vec3;
+  /** V4 中央商业广场：西侧转盘+Pass 橱窗亭坐标 */
+  shopWheelPosition: Vec3;
+  /** V4 中央商业广场：东侧全服派对祭坛坐标 */
+  partyAltarPosition: Vec3;
+  /** V4 起跑分界线 Z 坐标 */
+  startLineZ: number;
+  /** 退回广场切换步行态的迟滞 Z 阈值 */
+  hysteresisWalkZ: number;
+  /** 跨过起跑线展开推球态的迟滞 Z 阈值 */
+  hysteresisRollZ: number;
+  /** 中轴红毯步行免费加速倍率 */
+  boulevardSpeedMultiplier: number;
+  /** 中轴红毯无阻通道半宽（米） */
+  boulevardHalfWidth: number;
 }
 
 // ============================================================================
 // 4. 升级、圣诞树、转生、任务、签到、成就与商业化配置类型
 // ============================================================================
 
-export type UpgradeId = 'initial_radius' | 'roll_growth' | 'move_speed';
+export type UpgradeId = 'initial_radius' | 'roll_growth' | 'move_speed' | 'stamina_boots';
 
 /** 雪球基础属性升级曲线 */
 export interface UpgradeCurveConfig {
@@ -541,9 +604,10 @@ export interface GameSettings {
   particlesQuality: ParticlesQuality;
   showOtherBalls: boolean;
   autoMeltMaxRarity: RarityTier;
+  paidRandomItemsRestricted?: boolean;
 }
 
-export type PassId = 'pass_a' | 'pass_b' | 'pass_c' | 'pass_d';
+export type PassId = 'pass_a' | 'pass_b' | 'pass_c' | 'pass_d' | 'pass_e';
 
 export type DevProductId =
   | 'dev_gold_rain'
@@ -564,10 +628,10 @@ export interface StarterPackConfig {
   badgeLabel: string;
 }
 
-/** 正交 4 Pass 数值定义 */
+/** 正交 5 Pass 数值定义 */
 export interface PassConfig {
   id: PassId;
-  code: 'A' | 'B' | 'C' | 'D';
+  code: 'A' | 'B' | 'C' | 'D' | 'E';
   name: string;
   englishName: string;
   priceRobux: number;
@@ -593,6 +657,15 @@ export interface PassConfig {
     mergeJumpStarChance?: number;
     unlockTitanSize?: boolean;
     unlockAuroraSkin?: boolean;
+    /** V4 P1 随身光束 & 0CD 瞬移特权 */
+    portableBeamPop?: boolean;
+    instantRecallTeleport?: boolean;
+    hotStartDiameterPct?: number;
+    dropCannonStunRadiusBonusPct?: number;
+    /** V4 P2 超导自动捕获 & 双精灵无人机特权 */
+    superMagnetDrones?: boolean;
+    superMagnetRadiusBonusPct?: number;
+    autoIslandLoopEnabled?: boolean;
   };
 }
 
@@ -665,6 +738,9 @@ export interface PlaytimeRewardConfig {
   feastExp?: number;
   speciesId?: string;
   speciesMutation?: MutationType;
+  /** V4 先爽后买限时体验券奖励（可选） */
+  trialVoucherId?: TrialVoucherId;
+  trialVoucherDurationSec?: number;
 }
 
 /** 8 扇区幸运大转盘配置 */
@@ -698,6 +774,9 @@ export interface RedeemCodeConfig {
   feastExp?: number;
   speciesId?: string;
   speciesMutation?: MutationType;
+  /** V4 先爽后买限时体验券奖励（可选） */
+  trialVoucherId?: TrialVoucherId;
+  trialVoucherDurationSec?: number;
 }
 
 /** 新图鉴/史诗以上宠物高光发现事件 */
@@ -734,6 +813,7 @@ export interface LiveOpsSnapshot {
   totalNotificationCount: number;
   continentRadar: ContinentRadarNeighbor[];
   lastDiscovery?: DiscoveryHighlightEvent;
+  paidRandomItemsRestricted?: boolean;
 }
 
 // ============================================================================
@@ -781,6 +861,8 @@ export interface PlayerSaveData {
     initialRadiusLevel: number;
     rollGrowthLevel: number;
     moveSpeedLevel: number;
+    /** V4 疾风冲刺靴等级（旧存档向后兼容，可选，默认 1） */
+    staminaBootsLevel?: number;
   };
   ownedPasses: PassId[];
   starterPackPurchased: boolean;
@@ -811,6 +893,29 @@ export interface PlayerSaveData {
   redeemedCodes?: string[];
   // Art & Easter Egg v3.0 存档增量（向下兼容旧存档，可选）
   discoveredEasterEggIds?: EasterEggId[];
+  // 100/100 浮岛与蹭车带飞架构存档增量（向下兼容旧存档，可选）
+  trialPet?: TrialPetState | null;
+  lastActiveIslandWorldId?: PlayableWorldId;
+  /** V4 激活中的先爽后买限时体验券到期时间戳（毫秒，旧存档可选） */
+  activeTrialVouchers?: Partial<Record<TrialVoucherId, number>>;
+}
+
+/** 跨级蹭车带飞赠送的限时试用神龙状态（服务端权威过期，不可合成/交易） */
+export interface TrialPetState {
+  speciesId: string;
+  mutation: MutationType;
+  sourceWorldId: PlayableWorldId;
+  hostName: string;
+  expiresAt: number;
+}
+
+/** 跨级蹭车同滚实时状态 */
+export interface HitchhikeState {
+  active: boolean;
+  targetWorldId: PlayableWorldId | null;
+  hostNeighborId: string | null;
+  hostName: string | null;
+  rewardCapMultiplier: number;
 }
 
 /** 整活彩蛋配置 */
@@ -896,6 +1001,10 @@ export interface SnowballState {
   isNearHomePad: boolean;
   skinId: BallSkinId;
   fever: FeverState;
+  /** V4 玩家当前运动姿态（广场纯步行 vs 赛道/浮岛推球） */
+  locomotionMode: PlayerLocomotionMode;
+  /** V5 健身区热身疾跑剩余秒数 */
+  fitnessWarmupRemainingSec?: number;
 }
 
 /** 底座雪橇发车状态 */
@@ -1102,6 +1211,18 @@ export interface GameStateSnapshot {
   liveops: LiveOpsSnapshot;
   // Art & Easter Egg v3.0 快照字段
   easterEggs: EasterEggSnapshot;
+  // 100/100 浮岛、原地光束与跨级蹭车快照字段
+  hitchhike: HitchhikeState;
+  trialPetRemainingSec: number;
+  activeTrialPet: TrialPetState | null;
+  lastActiveIslandWorldId: PlayableWorldId;
+  isOnFloatingIsland: boolean;
+  canLaunchFrontline: boolean;
+  frontlineWorldId: PlayableWorldId;
+  /** V4 随身光束/瞬移 & 超导自动捕获实时可用权与体验券剩余秒数 */
+  hasPortableBeamAccess: boolean;
+  hasSuperMagnetAccess: boolean;
+  trialVouchersRemainingSec: Record<TrialVoucherId, number>;
 }
 
 // ============================================================================
@@ -1163,12 +1284,19 @@ export interface UIActionCallbacks {
   // --- Launch Edition 正式版 LiveOps 回调 ---
   onConfirmStartProfile: (playerName: string, presetId: AvatarPresetId) => void;
   onClaimPlaytimeReward: (tierId: string) => { ok: boolean; message: string };
-  onSpinWheel: (mode: 'free' | 'ticket' | 'robux') => {
+  onSpinWheel: (mode: 'free' | 'ticket' | 'robux' | 'robux_10') => {
     ok: boolean;
     sectorIndex?: number;
     sectorId?: string;
     rewardSummary?: string;
     message: string;
+    batchResults?: Array<{
+      sectorIndex: number;
+      sectorId: string;
+      shortLabel: string;
+      rewardSummary: string;
+      isGrandPrize?: boolean;
+    }>;
   };
   onUsePotion: (potionId: PotionId) => { ok: boolean; message: string };
   onRedeemCode: (code: string) => { ok: boolean; message: string; rewardSummary?: string };
@@ -1177,4 +1305,12 @@ export interface UIActionCallbacks {
   // --- Art & Easter Egg v3.0 彩蛋回调 ---
   onTriggerEasterEgg?: (eggId: EasterEggId) => void;
   onDismissEasterEggBanner?: () => void;
+
+  // --- 100/100 浮岛空降与跨级蹭车回调 ---
+  onReturnToHub?: () => void;
+  onLaunchFrontline?: (worldId?: PlayableWorldId) => void;
+  onHitchhikeNeighbor?: (neighborId: string) => void;
+  onHitchhikeWorld?: (worldId: PlayableWorldId, hostName?: string) => void;
+  /** V4 免费防卡死/读条回城兜底回调 */
+  onUnstuckToHub?: () => void;
 }

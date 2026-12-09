@@ -37,6 +37,7 @@ interface PetRigData {
   rgbBulbs: THREE.Mesh[];
   mutationHalo?: THREE.Mesh;
   auroraMats: THREE.MeshStandardMaterial[];
+  contactShadow?: THREE.Mesh;
   phase: number;
   baseBodyY: number;
   elapsed: number;
@@ -46,41 +47,141 @@ interface PetRigData {
 // 共享几何体与材质缓存（保持低内存与 60 FPS）
 // ============================================================================
 
+function markSharedGeo<T extends THREE.BufferGeometry>(geo: T): T {
+  geo.userData.sharedResource = true;
+  return geo;
+}
+
+function markSharedMat<T extends THREE.Material>(mat: T): T {
+  mat.userData.sharedResource = true;
+  return mat;
+}
+
 const sharedGeos = {
-  box: new THREE.BoxGeometry(1, 1, 1),
-  sphere: new THREE.IcosahedronGeometry(0.5, 1),
-  smoothSphere: new THREE.SphereGeometry(0.5, 10, 8),
-  cylinder: new THREE.CylinderGeometry(0.5, 0.5, 1, 8),
-  cone: new THREE.ConeGeometry(0.5, 1, 7),
-  torus: new THREE.TorusGeometry(0.5, 0.14, 6, 14),
-  octa: new THREE.OctahedronGeometry(0.5, 0),
+  box: markSharedGeo(new THREE.BoxGeometry(1, 1, 1)),
+  sphere: markSharedGeo(new THREE.IcosahedronGeometry(0.5, 1)),
+  smoothSphere: markSharedGeo(new THREE.SphereGeometry(0.5, 10, 8)),
+  cylinder: markSharedGeo(new THREE.CylinderGeometry(0.5, 0.5, 1, 8)),
+  cone: markSharedGeo(new THREE.ConeGeometry(0.5, 1, 7)),
+  torus: markSharedGeo(new THREE.TorusGeometry(0.5, 0.14, 6, 14)),
+  octa: markSharedGeo(new THREE.OctahedronGeometry(0.5, 0)),
 };
 
-const eyeMat = new THREE.MeshStandardMaterial({
-  color: '#0f172a',
-  roughness: 0.08,
-  metalness: 0.22,
-});
-const eyeHighlightMat = new THREE.MeshStandardMaterial({
-  color: '#ffffff',
-  emissive: '#ffffff',
-  emissiveIntensity: 0.95,
-  roughness: 0.06,
-});
-const dizzyStarMat = new THREE.MeshStandardMaterial({
-  color: '#fde047',
-  emissive: '#facc15',
-  emissiveIntensity: 1.4,
-  roughness: 0.15,
-});
-const blushMat = new THREE.MeshStandardMaterial({
-  color: '#fb7185',
-  emissive: '#f43f5e',
-  emissiveIntensity: 0.18,
-  roughness: 0.5,
-});
+const SHARED_CONTACT_SHADOW_GEO = markSharedGeo(new THREE.CircleGeometry(0.56, 14));
+const SHARED_CONTACT_SHADOW_MAT = markSharedMat(
+  new THREE.MeshBasicMaterial({
+    color: '#0f172a',
+    transparent: true,
+    opacity: 0.22,
+    depthWrite: false,
+  })
+);
+
+const eyeMat = markSharedMat(
+  new THREE.MeshStandardMaterial({
+    color: '#0f172a',
+    roughness: 0.08,
+    metalness: 0.22,
+  })
+);
+const eyeHighlightMat = markSharedMat(
+  new THREE.MeshStandardMaterial({
+    color: '#ffffff',
+    emissive: '#ffffff',
+    emissiveIntensity: 0.95,
+    roughness: 0.06,
+  })
+);
+const dizzyStarMat = markSharedMat(
+  new THREE.MeshStandardMaterial({
+    color: '#fde047',
+    emissive: '#facc15',
+    emissiveIntensity: 1.4,
+    roughness: 0.15,
+  })
+);
+const blushMat = markSharedMat(
+  new THREE.MeshStandardMaterial({
+    color: '#fb7185',
+    emissive: '#f43f5e',
+    emissiveIntensity: 0.18,
+    roughness: 0.5,
+  })
+);
+
+const darkGlassMat = markSharedMat(
+  new THREE.MeshStandardMaterial({
+    color: '#090d16',
+    roughness: 0.1,
+    metalness: 0.7,
+  })
+);
+const snorkelGlassMat = markSharedMat(
+  new THREE.MeshStandardMaterial({
+    color: '#67e8f9',
+    transparent: true,
+    opacity: 0.65,
+    roughness: 0.1,
+  })
+);
+const astroDomeMat = markSharedMat(
+  new THREE.MeshStandardMaterial({
+    color: '#bae6fd',
+    transparent: true,
+    opacity: 0.36,
+    roughness: 0.08,
+    metalness: 0.2,
+  })
+);
+const holoCapeMat = markSharedMat(
+  new THREE.MeshStandardMaterial({
+    color: '#a855f7',
+    emissive: '#38bdf8',
+    emissiveIntensity: 0.55,
+    transparent: true,
+    opacity: 0.78,
+    side: THREE.DoubleSide,
+  })
+);
+
+const goldHaloMat = markSharedMat(
+  new THREE.MeshStandardMaterial({
+    color: '#fde047',
+    emissive: '#facc15',
+    emissiveIntensity: 0.7,
+    roughness: 0.2,
+  })
+);
+const auroraHaloMat = markSharedMat(
+  new THREE.MeshStandardMaterial({
+    color: '#2dd4bf',
+    emissive: '#a855f7',
+    emissiveIntensity: 0.9,
+    transparent: true,
+    opacity: 0.58,
+    roughness: 0.15,
+  })
+);
+const rgbWireMat = markSharedMat(
+  new THREE.MeshStandardMaterial({ color: '#1e293b', roughness: 0.5 })
+);
 
 const RGB_COLORS = ['#ff3b30', '#ffd60a', '#34c759', '#38bdf8', '#c084fc', '#ff2d55'];
+const rgbBulbMats: THREE.MeshStandardMaterial[] = Array.from({ length: 8 }, (_, i) => {
+  const col = RGB_COLORS[i % RGB_COLORS.length]!;
+  return markSharedMat(
+    new THREE.MeshStandardMaterial({
+      color: col,
+      emissive: col,
+      emissiveIntensity: 1.4,
+      roughness: 0.2,
+    })
+  );
+});
+
+const petMatCache = new Map<string, THREE.MeshStandardMaterial>();
+let lastAuroraAnimTickMs = 0;
+let lastRgbAnimTickMs = 0;
 
 function makeMat(
   colorHex: string,
@@ -88,43 +189,51 @@ function makeMat(
   emissiveHex?: string,
   roughness = 0.5
 ): THREE.MeshStandardMaterial {
+  const cacheKey = `${colorHex.toLowerCase()}|${mutation}|${emissiveHex ? emissiveHex.toLowerCase() : ''}|${roughness.toFixed(2)}`;
+  const cached = petMatCache.get(cacheKey);
+  if (cached) return cached;
+
   const baseColor = new THREE.Color(colorHex);
+  let mat: THREE.MeshStandardMaterial;
   if (mutation === 'gold') {
     baseColor.lerp(new THREE.Color('#ffd700'), 0.68);
-    return new THREE.MeshStandardMaterial({
+    mat = new THREE.MeshStandardMaterial({
       color: baseColor,
       metalness: 0.86,
       roughness: 0.18,
       emissive: new THREE.Color('#b45309'),
       emissiveIntensity: 0.25,
     });
-  }
-  if (mutation === 'aurora') {
+  } else if (mutation === 'aurora') {
     baseColor.lerp(new THREE.Color('#2dd4bf'), 0.45);
-    return new THREE.MeshStandardMaterial({
+    mat = new THREE.MeshStandardMaterial({
       color: baseColor,
       metalness: 0.35,
       roughness: 0.22,
       emissive: new THREE.Color('#7c3aed'),
       emissiveIntensity: 0.55,
     });
-  }
-  if (mutation === 'mega_rgb') {
-    return new THREE.MeshStandardMaterial({
+  } else if (mutation === 'mega_rgb') {
+    mat = new THREE.MeshStandardMaterial({
       color: baseColor,
       metalness: 0.25,
       roughness: 0.28,
       emissive: new THREE.Color(emissiveHex ?? colorHex),
       emissiveIntensity: 0.35,
     });
+  } else {
+    mat = new THREE.MeshStandardMaterial({
+      color: baseColor,
+      roughness,
+      metalness: 0.08,
+      emissive: emissiveHex ? new THREE.Color(emissiveHex) : new THREE.Color('#000000'),
+      emissiveIntensity: emissiveHex ? 0.38 : 0,
+    });
   }
-  return new THREE.MeshStandardMaterial({
-    color: baseColor,
-    roughness,
-    metalness: 0.08,
-    emissive: emissiveHex ? new THREE.Color(emissiveHex) : new THREE.Color('#000000'),
-    emissiveIntensity: emissiveHex ? 0.38 : 0,
-  });
+
+  markSharedMat(mat);
+  petMatCache.set(cacheKey, mat);
+  return mat;
 }
 
 function makePart(
@@ -144,8 +253,8 @@ function makePart(
   m.scale.set(sx, sy, sz);
   m.position.set(x, y, z);
   if (rx || ry || rz) m.rotation.set(rx, ry, rz);
-  m.castShadow = true;
-  m.receiveShadow = true;
+  m.castShadow = false;
+  m.receiveShadow = false;
   return m;
 }
 
@@ -258,11 +367,6 @@ function attachAccessory(
   const redMat = makeMat('#ef4444', mutation);
   const whiteMat = makeMat('#ffffff', mutation);
   const goldMat = makeMat('#facc15', mutation, '#fbbf24');
-  const darkGlassMat = new THREE.MeshStandardMaterial({
-    color: '#090d16',
-    roughness: 0.1,
-    metalness: 0.7,
-  });
 
   switch (accessory) {
     case 'scarf_red': {
@@ -393,13 +497,7 @@ function attachAccessory(
       break;
     }
     case 'snorkel_mask': {
-      const glassMat = new THREE.MeshStandardMaterial({
-        color: '#67e8f9',
-        transparent: true,
-        opacity: 0.65,
-        roughness: 0.1,
-      });
-      const goggles = makePart(sharedGeos.box, glassMat, 0.46, 0.15, 0.1, 0, headTopY - 0.17, headZ + 0.29);
+      const goggles = makePart(sharedGeos.box, snorkelGlassMat, 0.46, 0.15, 0.1, 0, headTopY - 0.17, headZ + 0.29);
       const rim = makePart(sharedGeos.box, accentMat, 0.5, 0.18, 0.06, 0, headTopY - 0.17, headZ + 0.26);
       const tube = makePart(sharedGeos.cylinder, accentMat, 0.06, 0.4, 0.06, 0.29, headTopY - 0.02, headZ + 0.1);
       headGroup.add(rim, goggles, tube);
@@ -412,14 +510,7 @@ function attachAccessory(
       break;
     }
     case 'astro_helmet': {
-      const domeMat = new THREE.MeshStandardMaterial({
-        color: '#bae6fd',
-        transparent: true,
-        opacity: 0.36,
-        roughness: 0.08,
-        metalness: 0.2,
-      });
-      const dome = makePart(sharedGeos.smoothSphere, domeMat, 0.72, 0.72, 0.72, 0, headTopY - 0.16, headZ);
+      const dome = makePart(sharedGeos.smoothSphere, astroDomeMat, 0.72, 0.72, 0.72, 0, headTopY - 0.16, headZ);
       const ring = makePart(sharedGeos.torus, whiteMat, 0.62, 0.62, 0.55, 0, neckY + 0.05, headZ, Math.PI / 2, 0, 0);
       headGroup.add(dome, ring);
       break;
@@ -432,15 +523,7 @@ function attachAccessory(
       break;
     }
     case 'holo_cape': {
-      const capeMat = new THREE.MeshStandardMaterial({
-        color: '#a855f7',
-        emissive: '#38bdf8',
-        emissiveIntensity: 0.55,
-        transparent: true,
-        opacity: 0.78,
-        side: THREE.DoubleSide,
-      });
-      const cape = makePart(sharedGeos.box, capeMat, 0.64, 0.62, 0.05, 0, neckY - 0.2, -0.34, 0.42, 0, 0);
+      const cape = makePart(sharedGeos.box, holoCapeMat, 0.64, 0.62, 0.05, 0, neckY - 0.2, -0.34, 0.42, 0, 0);
       bodyGroup.add(cape);
       break;
     }
@@ -1050,42 +1133,21 @@ function applyMutationDecor(
   let mutationHalo: THREE.Mesh | undefined;
 
   if (mutation === 'gold') {
-    const haloMat = new THREE.MeshStandardMaterial({
-      color: '#fde047',
-      emissive: '#facc15',
-      emissiveIntensity: 0.7,
-      roughness: 0.2,
-    });
-    mutationHalo = makePart(sharedGeos.torus, haloMat, 1.05, 1.05, 0.5, 0, 0.08, 0, Math.PI / 2, 0, 0);
+    mutationHalo = makePart(sharedGeos.torus, goldHaloMat, 1.05, 1.05, 0.5, 0, 0.08, 0, Math.PI / 2, 0, 0);
     root.add(mutationHalo);
   } else if (mutation === 'aurora') {
-    const auraMat = new THREE.MeshStandardMaterial({
-      color: '#2dd4bf',
-      emissive: '#a855f7',
-      emissiveIntensity: 0.9,
-      transparent: true,
-      opacity: 0.58,
-      roughness: 0.15,
-    });
-    auroraMats.push(auraMat);
-    mutationHalo = makePart(sharedGeos.torus, auraMat, 1.18, 1.18, 0.7, 0, 0.45, 0, Math.PI / 2.6, 0.3, 0);
+    auroraMats.push(auroraHaloMat);
+    mutationHalo = makePart(sharedGeos.torus, auroraHaloMat, 1.18, 1.18, 0.7, 0, 0.45, 0, Math.PI / 2.6, 0.3, 0);
     root.add(mutationHalo);
   } else if (mutation === 'mega_rgb') {
     // 缠绕躯干的闪烁 RGB 彩灯球链
-    const wireMat = new THREE.MeshStandardMaterial({ color: '#1e293b', roughness: 0.5 });
-    const wire = makePart(sharedGeos.torus, wireMat, 0.95, 0.95, 0.35, 0, 0.45, 0, Math.PI / 2.5, 0.25, 0);
+    const wire = makePart(sharedGeos.torus, rgbWireMat, 0.95, 0.95, 0.35, 0, 0.45, 0, Math.PI / 2.5, 0.25, 0);
     bodyGroup.add(wire);
 
     const bulbCount = 8;
     for (let i = 0; i < bulbCount; i++) {
       const ang = (i / bulbCount) * Math.PI * 2;
-      const col = RGB_COLORS[i % RGB_COLORS.length]!;
-      const bulbMat = new THREE.MeshStandardMaterial({
-        color: col,
-        emissive: col,
-        emissiveIntensity: 1.4,
-        roughness: 0.2,
-      });
+      const bulbMat = rgbBulbMats[i % rgbBulbMats.length]!;
       const bulb = makePart(
         sharedGeos.smoothSphere,
         bulbMat,
@@ -1177,6 +1239,14 @@ export function createPetMesh(
   dizzyGroup.visible = false;
   headGroup.add(dizzyGroup);
 
+  const contactShadow = new THREE.Mesh(SHARED_CONTACT_SHADOW_GEO, SHARED_CONTACT_SHADOW_MAT);
+  contactShadow.rotation.x = -Math.PI / 2;
+  contactShadow.position.y = 0.02;
+  contactShadow.castShadow = false;
+  contactShadow.receiveShadow = false;
+  contactShadow.userData.sharedResource = true;
+  root.add(contactShadow);
+
   root.scale.setScalar(sizeScale);
 
   const rig: PetRigData = {
@@ -1193,6 +1263,7 @@ export function createPetMesh(
     rgbBulbs,
     mutationHalo,
     auroraMats,
+    contactShadow,
     phase: Math.random() * Math.PI * 2,
     baseBodyY: 0,
     elapsed: 0,
@@ -1225,6 +1296,9 @@ export function animatePet(mesh: THREE.Object3D, dt: number, mode: PetAnimMode):
 
   rig.elapsed += dt;
   const t = rig.elapsed + rig.phase;
+  if (rig.contactShadow) {
+    rig.contactShadow.visible = mode !== 'stuck';
+  }
 
   if (mode === 'stuck') {
     // 疯狂扑腾乱蹬：高频交替踢腿 + 摇头晃脑 + 晕眩旋转金星
@@ -1315,20 +1389,28 @@ export function animatePet(mesh: THREE.Object3D, dt: number, mode: PetAnimMode):
     }
   }
   if (rig.auroraMats.length > 0) {
-    const hue = (t * 0.18) % 1;
-    for (const mat of rig.auroraMats) {
-      mat.emissive.setHSL(0.45 + Math.sin(hue * Math.PI * 2) * 0.25, 0.9, 0.55);
+    const nowMs = typeof performance !== 'undefined' ? performance.now() : Date.now();
+    if (nowMs - lastAuroraAnimTickMs >= 32) {
+      lastAuroraAnimTickMs = nowMs;
+      const hue = ((nowMs * 0.00018) % 1 + 1) % 1;
+      for (const mat of rig.auroraMats) {
+        mat.emissive.setHSL(0.45 + Math.sin(hue * Math.PI * 2) * 0.25, 0.9, 0.55);
+      }
     }
   }
   if (rig.rgbBulbs.length > 0) {
-    for (let i = 0; i < rig.rgbBulbs.length; i++) {
-      const bulb = rig.rgbBulbs[i]!;
-      const mat = bulb.material as THREE.MeshStandardMaterial;
-      const pulse = 0.65 + 0.85 * Math.max(0, Math.sin(t * 6 + i * 0.9));
-      mat.emissiveIntensity = pulse;
-      const hue = ((t * 0.45 + i / rig.rgbBulbs.length) % 1 + 1) % 1;
-      mat.color.setHSL(hue, 0.95, 0.58);
-      mat.emissive.setHSL(hue, 0.95, 0.52);
+    const nowMs = typeof performance !== 'undefined' ? performance.now() : Date.now();
+    if (nowMs - lastRgbAnimTickMs >= 32) {
+      lastRgbAnimTickMs = nowMs;
+      const sec = nowMs * 0.001;
+      for (let i = 0; i < rgbBulbMats.length; i++) {
+        const mat = rgbBulbMats[i]!;
+        const pulse = 0.65 + 0.85 * Math.max(0, Math.sin(sec * 6 + i * 0.9));
+        mat.emissiveIntensity = pulse;
+        const hue = ((sec * 0.45 + i / rgbBulbMats.length) % 1 + 1) % 1;
+        mat.color.setHSL(hue, 0.95, 0.58);
+        mat.emissive.setHSL(hue, 0.95, 0.52);
+      }
     }
   }
 }

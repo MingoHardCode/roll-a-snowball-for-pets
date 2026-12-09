@@ -10,6 +10,7 @@ import {
   getTreeUpgradeCost,
   TREE_UPGRADE_CONFIG,
 } from '../config/upgrades';
+import { getPetSpecies } from '../config/pets';
 import { WORLDS_CONFIG } from '../config/worlds';
 import { EconomyManager } from './EconomyManager';
 import { ensureRound1SaveFields } from './_saveCompat';
@@ -62,6 +63,7 @@ export interface PinataPopInput {
   stuckFoodCount?: number;
   diameter?: number;
   worldTierMult?: number;
+  hitchhikeCapMult?: number;
   feverActive?: boolean;
 }
 
@@ -285,11 +287,38 @@ export class FarmManager {
   }
 
   /**
-   * 基地皮纳塔炸球收益结算（V2 支持 Sticky Fever 期间额外 +25% 狂热赏金）
+   * 根据球内每只宠物的实际所属世界倍率计算有效产值倍率（所有粘附宠物所属世界倍率的平均值，保留 2 位小数）；
+   * 若球内无宠物则返回 fallbackWorldMult。
+   */
+  public computeEffectiveWorldMultiplier(
+    stuckPets: ReadonlyArray<{ speciesId: string }>,
+    fallbackWorldMult: number
+  ): number {
+    if (!stuckPets || stuckPets.length === 0) {
+      return fallbackWorldMult;
+    }
+    let sum = 0;
+    for (const pet of stuckPets) {
+      const species = getPetSpecies(pet.speciesId);
+      const mult = WORLDS_CONFIG[species.worldId]?.economyTierMultiplier ?? fallbackWorldMult;
+      sum += mult;
+    }
+    return Number((sum / stuckPets.length).toFixed(2));
+  }
+
+  /**
+   * 基地皮纳塔炸球收益结算（V2 支持 Sticky Fever 期间额外 +25% 狂热赏金，并支持蹭车红包封顶）
    */
   public collectPinataPop(input: PinataPopInput): PinataPopResult {
     const activeWorld = this.save.currentWorld;
-    const worldMult = input.worldTierMult ?? WORLDS_CONFIG[activeWorld].economyTierMultiplier;
+    const effectiveWorldMult =
+      input.worldTierMult ?? WORLDS_CONFIG[activeWorld].economyTierMultiplier;
+    const worldMult =
+      input.hitchhikeCapMult !== undefined &&
+      Number.isFinite(input.hitchhikeCapMult) &&
+      input.hitchhikeCapMult > 0
+        ? Math.min(effectiveWorldMult, input.hitchhikeCapMult)
+        : effectiveWorldMult;
     const rawScore =
       Math.max(0, input.stuckPetCount) * 16 +
       Math.max(0, input.stuckFoodCount ?? 0) * 8 +

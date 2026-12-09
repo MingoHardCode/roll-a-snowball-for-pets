@@ -142,6 +142,16 @@ export class SettingsModal {
           </div>
         </div>
 
+        <div class="setting-row">
+          <div>
+            <div style="font-size:14px;font-weight:900;color:#075985;">物理卡死脱困</div>
+            <div style="font-size:11px;color:#475569;">若角色或雪球卡在地形边缘，可一键安全重置回广场出生点</div>
+          </div>
+          <button type="button" class="rbx-btn rbx-btn--sm rbx-btn--blue" data-unstuck-hub="1">
+            卡死脱困 · 返回出生点
+          </button>
+        </div>
+
         <div class="setting-row" style="border-color:#d97706;background:#fffbeb;">
           <div>
             <div style="font-size:14px;font-weight:900;color:#92400e;">网页体验调试：一键解锁全 4 世界</div>
@@ -200,6 +210,17 @@ export class SettingsModal {
         this.callbacks.onUpdateSettings({ autoMeltMaxRarity: tier });
         this.onToast(`Auto-Melt 上限已设为 ≤ ${RARITY_COLORS[tier].label}`, 'info');
       });
+    });
+
+    containerEl.querySelector('[data-unstuck-hub]')?.addEventListener('click', () => {
+      if (this.callbacks.onUnstuckToHub) {
+        this.callbacks.onUnstuckToHub();
+        this.onToast('已安全重置回广场出生点！', 'success');
+        this.onCloseModal();
+      } else {
+        this.callbacks.onReturnToHub?.();
+        this.onCloseModal();
+      }
     });
 
     containerEl.querySelector('[data-unlock-all-preview]')?.addEventListener('click', () => {

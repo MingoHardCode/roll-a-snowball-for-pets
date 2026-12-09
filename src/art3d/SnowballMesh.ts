@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { FREE_BASELINE_CONFIG } from '../config/shop';
-import type { BallSkinId, MutationType, PrestigeTier } from '../shared/types';
+import type { BallSkinId, MutationType, PlayerLocomotionMode, PrestigeTier } from '../shared/types';
 import { animatePet, createPetMeshById } from './PetFactory';
 
 export interface SnowballAttachmentSpec {
@@ -233,9 +233,23 @@ export class SnowballMesh {
   private readonly feverRing2: THREE.Mesh;
   private readonly shadowDisc: THREE.Mesh;
 
+  // V4 步行/滚球双态 + P4 超级磁铁精灵无人机 + P1 彩虹光柱 0-GC 预分配组件
+  private readonly superMagnetGroup = new THREE.Group();
+  private readonly superMagnetDrones: THREE.Group[] = [];
+  private readonly superMagnetRings: THREE.Mesh[] = [];
+  private readonly beamPopGroup = new THREE.Group();
+  private readonly beamPopOuterMat: THREE.MeshBasicMaterial;
+  private readonly beamPopInnerMat: THREE.MeshBasicMaterial;
+  private readonly beamPopRing: THREE.Mesh;
+  private readonly beamPopRingMat: THREE.MeshBasicMaterial;
+
   private skinId: BallSkinId;
   private prestigeTier: PrestigeTier = 0;
   private feverActive = false;
+  private superMagnetActive = false;
+  private locomotionMode: PlayerLocomotionMode = 'rolling';
+  private walkBlend = 0;
+  private beamPopTimer = 0;
   private radius = 0.5;
   private opacity = 1.0;
   private elapsed = 0;
@@ -316,6 +330,107 @@ export class SnowballMesh {
     this.feverGroup.visible = false;
     this.auraGroup.add(this.feverGroup);
 
+    // V4 P4 超级磁铁：双圣诞小精灵浮动无人机 + 青金双螺旋磁力环（0-GC 预分配）
+    this.superMagnetGroup.name = 'snowball_super_magnet_vfx';
+    this.superMagnetGroup.visible = false;
+    const elfSuitMat = new THREE.MeshStandardMaterial({ color: '#16a34a', roughness: 0.4 });
+    const elfHatMat = new THREE.MeshStandardMaterial({ color: '#ef4444', roughness: 0.4 });
+    const elfSkinMat = new THREE.MeshStandardMaterial({ color: '#fde68a', roughness: 0.5 });
+    const elfCyanMat = new THREE.MeshStandardMaterial({
+      color: '#22d3ee',
+      emissive: '#06b6d4',
+      emissiveIntensity: 1.55,
+    });
+    const elfGoldMat = new THREE.MeshStandardMaterial({
+      color: '#facc15',
+      emissive: '#f59e0b',
+      emissiveIntensity: 1.45,
+    });
+    for (let d = 0; d < 2; d++) {
+      const drone = new THREE.Group();
+      const body = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.36, 0.24), elfSuitMat);
+      const head = new THREE.Mesh(new THREE.SphereGeometry(0.18, 10, 8), elfSkinMat);
+      head.position.y = 0.32;
+      const hat = new THREE.Mesh(new THREE.ConeGeometry(0.2, 0.36, 8), elfHatMat);
+      hat.position.y = 0.56;
+      const pom = new THREE.Mesh(new THREE.SphereGeometry(0.07, 8, 6), elfGoldMat);
+      pom.position.y = 0.74;
+      const magnetWand = new THREE.Mesh(new THREE.TorusGeometry(0.16, 0.04, 6, 14, Math.PI), elfCyanMat);
+      magnetWand.position.set(d === 0 ? 0.24 : -0.24, 0.14, 0.14);
+      drone.add(body, head, hat, pom, magnetWand);
+      this.superMagnetDrones.push(drone);
+      this.superMagnetGroup.add(drone);
+    }
+    const helixMat1 = new THREE.MeshStandardMaterial({
+      color: '#22d3ee',
+      emissive: '#06b6d4',
+      emissiveIntensity: 1.45,
+      transparent: true,
+      opacity: 0.82,
+    });
+    const helixMat2 = new THREE.MeshStandardMaterial({
+      color: '#facc15',
+      emissive: '#f59e0b',
+      emissiveIntensity: 1.45,
+      transparent: true,
+      opacity: 0.82,
+    });
+    const helix1 = new THREE.Mesh(new THREE.TorusGeometry(1.38, 0.045, 8, 32), helixMat1);
+    helix1.rotation.x = Math.PI / 2.6;
+    const helix2 = new THREE.Mesh(new THREE.TorusGeometry(1.48, 0.038, 8, 32), helixMat2);
+    helix2.rotation.set(-Math.PI / 2.6, 0.5, 0);
+    this.superMagnetRings.push(helix1, helix2);
+    this.superMagnetGroup.add(helix1, helix2);
+    this.root.add(this.superMagnetGroup);
+
+    // V4 P1 彩虹螺旋冲天光柱（0-GC 预分配）
+    this.beamPopGroup.name = 'snowball_beam_pop_vfx';
+    this.beamPopGroup.visible = false;
+    this.beamPopOuterMat = new THREE.MeshBasicMaterial({
+      color: '#38bdf8',
+      transparent: true,
+      opacity: 0.55,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+    });
+    this.beamPopInnerMat = new THREE.MeshBasicMaterial({
+      color: '#fde047',
+      transparent: true,
+      opacity: 0.82,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+    });
+    this.beamPopRingMat = new THREE.MeshBasicMaterial({
+      color: '#f472b6',
+      transparent: true,
+      opacity: 0.9,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+    });
+    const outerBeam = new THREE.Mesh(
+      new THREE.CylinderGeometry(1.3, 2.6, 36, 12, 1, true),
+      this.beamPopOuterMat
+    );
+    outerBeam.position.y = 18;
+    const innerBeam = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.45, 0.95, 36, 10, 1, true),
+      this.beamPopInnerMat
+    );
+    innerBeam.position.y = 18;
+    this.beamPopRing = new THREE.Mesh(
+      new THREE.TorusGeometry(2.4, 0.18, 8, 28),
+      this.beamPopRingMat
+    );
+    this.beamPopRing.rotation.x = Math.PI / 2;
+    this.beamPopRing.position.y = 0.22;
+    this.beamPopGroup.add(outerBeam, innerBeam, this.beamPopRing);
+    this.root.add(this.beamPopGroup);
+    this.feverGroup.visible = false;
+    this.auraGroup.add(this.feverGroup);
+
     this.rebuildSkinVisuals();
     this.setRadius(this.radius);
   }
@@ -362,12 +477,6 @@ export class SnowballMesh {
 
   public setRadius(r: number): void {
     this.radius = Math.max(0.25, r);
-    // 球心抬高至半径高度，使底部贴地
-    this.spinGroup.position.y = this.radius;
-    this.auraGroup.position.y = this.radius;
-    this.skinGroup.scale.setScalar(this.radius);
-    this.auraGroup.scale.setScalar(this.radius);
-    this.shadowDisc.scale.setScalar(this.radius * 1.05);
 
     // 当雪球变大时，W1 圣诞彩灯自动点亮并展开！
     if (this.lightsWrapGroup) {
@@ -376,6 +485,59 @@ export class SnowballMesh {
     }
 
     this.repositionAttachments();
+    this.applyLocomotionTransform();
+  }
+
+  /**
+   * V4 步行/滚球双态切换：
+   * - 'walking': 0.18s 内平滑缩为 0.45m 迷你透明雪球悬停玩家身侧
+   * - 'rolling': 0.18s 内弹回物理大雪球尺寸并贴地滚雪
+   */
+  public setLocomotionMode(mode: PlayerLocomotionMode): void {
+    this.locomotionMode = mode;
+  }
+
+  /**
+   * V4 P4 超级磁铁：切换双圣诞小精灵无人机 + 青金双螺旋磁力环
+   */
+  public setSuperMagnetVisual(active: boolean): void {
+    if (this.superMagnetActive === active) return;
+    this.superMagnetActive = active;
+    this.superMagnetGroup.visible = active;
+  }
+
+  /**
+   * V4 P1 彩虹螺旋冲天光柱（0-GC 触发动画）
+   */
+  public triggerBeamPopVisual(): void {
+    this.beamPopTimer = 1.4;
+    this.beamPopGroup.visible = true;
+    this.beamPopGroup.scale.set(1, 1, 1);
+    this.beamPopRing.scale.setScalar(1);
+    this.beamPopOuterMat.opacity = 0.62;
+    this.beamPopInnerMat.opacity = 0.88;
+    this.beamPopRingMat.opacity = 0.92;
+  }
+
+  private applyLocomotionTransform(): void {
+    const walkMiniRadius = 0.225; // 0.45m 直径
+    const blend = this.walkBlend;
+    const effectiveRadius = THREE.MathUtils.lerp(this.radius, walkMiniRadius, blend);
+    const hoverX = blend * 1.15;
+    const hoverY = blend > 0.001 ? blend * (1.15 + Math.sin(this.elapsed * 3.4) * 0.12) : 0;
+    const hoverZ = blend * 0.25;
+
+    this.spinGroup.position.set(hoverX, effectiveRadius + hoverY, hoverZ);
+    this.auraGroup.position.set(hoverX, effectiveRadius + hoverY, hoverZ);
+    this.skinGroup.scale.setScalar(effectiveRadius);
+    this.auraGroup.scale.setScalar(effectiveRadius);
+
+    // 步行迷你态按比例收拢粘附动物，避免重新挂载导致 GC
+    const attachScale = this.radius > 0.001 ? effectiveRadius / this.radius : 1;
+    this.attachmentsGroup.scale.setScalar(attachScale);
+
+    this.shadowDisc.position.set(hoverX, 0.04, hoverZ);
+    this.shadowDisc.scale.setScalar(effectiveRadius * 1.05);
   }
 
   /**
@@ -476,6 +638,18 @@ export class SnowballMesh {
   public update(dt: number, isBoosting = false): void {
     this.elapsed += dt;
 
+    // 0.18s 平滑步行迷你态 <-> 滚球物理态插值
+    const targetBlend = this.locomotionMode === 'walking' ? 1 : 0;
+    if (Math.abs(this.walkBlend - targetBlend) > 0.0001 || targetBlend > 0) {
+      const step = dt / 0.18;
+      if (this.walkBlend < targetBlend) {
+        this.walkBlend = Math.min(targetBlend, this.walkBlend + step);
+      } else if (this.walkBlend > targetBlend) {
+        this.walkBlend = Math.max(targetBlend, this.walkBlend - step);
+      }
+      this.applyLocomotionTransform();
+    }
+
     if (this.fairyBulbs.length > 0 && this.lightsWrapGroup?.visible) {
       for (let i = 0; i < this.fairyBulbs.length; i++) {
         const bulb = this.fairyBulbs[i]!;
@@ -513,6 +687,56 @@ export class SnowballMesh {
       this.feverRing2.rotation.y += dt * 2.6;
       const pulse = 1 + Math.sin(this.elapsed * 14) * 0.06;
       this.feverGroup.scale.setScalar(pulse);
+    }
+
+    // V4 P4 超级磁铁：双圣诞小精灵环绕 + 双螺旋磁环反转
+    if (this.superMagnetActive && this.superMagnetGroup.visible) {
+      const effectiveR = THREE.MathUtils.lerp(this.radius, 0.225, this.walkBlend);
+      const basePos = this.spinGroup.position;
+      this.superMagnetGroup.position.set(basePos.x, basePos.y, basePos.z);
+
+      const orbitR = Math.max(1.25, effectiveR * 1.45);
+      for (let i = 0; i < this.superMagnetDrones.length; i++) {
+        const drone = this.superMagnetDrones[i]!;
+        const ang = this.elapsed * 2.8 + i * Math.PI;
+        drone.position.set(
+          Math.cos(ang) * orbitR,
+          Math.max(0.95, effectiveR * 0.85) + Math.sin(this.elapsed * 5 + i * 2) * 0.22,
+          Math.sin(ang) * orbitR
+        );
+        drone.rotation.y = -ang + Math.PI / 2;
+      }
+
+      const ringScale = Math.max(0.9, effectiveR);
+      for (let i = 0; i < this.superMagnetRings.length; i++) {
+        const rMesh = this.superMagnetRings[i]!;
+        rMesh.scale.setScalar(ringScale);
+        rMesh.rotation.z += dt * (i === 0 ? 4.4 : -3.9);
+        rMesh.rotation.y += dt * (i === 0 ? 1.8 : -2.2);
+      }
+    }
+
+    // V4 P1 彩虹螺旋冲天光柱 0-GC 动画
+    if (this.beamPopTimer > 0) {
+      this.beamPopTimer = Math.max(0, this.beamPopTimer - dt);
+      const t = 1 - this.beamPopTimer / 1.4;
+      const fade = Math.max(0, 1 - t * t);
+      this.beamPopOuterMat.color.setHSL((this.elapsed * 0.9) % 1, 0.95, 0.62);
+      this.beamPopInnerMat.color.setHSL((this.elapsed * 0.9 + 0.35) % 1, 1.0, 0.72);
+      this.beamPopRingMat.color.setHSL((this.elapsed * 0.9 + 0.65) % 1, 0.95, 0.65);
+
+      this.beamPopOuterMat.opacity = 0.62 * fade;
+      this.beamPopInnerMat.opacity = 0.88 * fade;
+      this.beamPopRingMat.opacity = 0.92 * fade;
+
+      const beamScaleXZ = Math.max(1, this.radius * 0.55) * (1 + Math.sin(t * Math.PI) * 0.35);
+      this.beamPopGroup.scale.set(beamScaleXZ, 1, beamScaleXZ);
+      this.beamPopGroup.rotation.y += dt * 4.5;
+      this.beamPopRing.scale.setScalar(1 + t * 2.8);
+
+      if (this.beamPopTimer <= 0) {
+        this.beamPopGroup.visible = false;
+      }
     }
 
     // 所有被粘住的动物疯狂乱蹬扑腾！

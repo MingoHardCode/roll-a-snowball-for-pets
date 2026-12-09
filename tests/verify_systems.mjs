@@ -15,6 +15,7 @@ try {
     stdin: {
       contents: `
         export * from './src/systems/index.ts';
+        export * from './src/systems/_saveCompat.ts';
         export * from './src/config/pets.ts';
         export * from './src/config/worlds.ts';
         export * from './src/config/upgrades.ts';
@@ -50,14 +51,18 @@ try {
     EasterEggManager,
     SaveManager,
     createDefaultSaveData,
+    normalizeLoadedSave,
     calculateOfflinePinata,
     PET_SPECIES_LIST,
     CORE_CODEX_SPECIES,
     getSpeciesByWorld,
     WORLDS_CONFIG,
+    PLAYABLE_WORLD_IDS,
     HOME_BASE_PLOTS,
+    NORTH_WORLD_GATES,
     UNIFIED_WORLD_BOUNDS,
     getWorldIdForPosition,
+    getWorldBounds,
     getWorldEffectiveUnlockCost,
     PLAZA_CONFIG,
     PRESTIGE_TIERS_CONFIG,
@@ -65,7 +70,12 @@ try {
     getNextPrestigeTier,
     FREE_BASELINE_CONFIG,
     PASS_CONFIGS,
+    PASS_LIST,
+    STARTER_PACK_CONFIG,
     TREE_UPGRADE_CONFIG,
+    SNOWBALL_UPGRADES,
+    getSprintCooldownSec,
+    getUpgradeCost,
     FEED_PET_CONFIG,
     QUEST_CONFIG_LIST,
     CALENDAR_DAYS_CONFIG,
@@ -78,6 +88,7 @@ try {
     FREE_SPIN_COOLDOWN_SEC,
     POTION_MAX_DURATION_SEC,
     WHEEL_ROBUX_SPIN_COST,
+    WHEEL_ROBUX_TEN_SPIN_COST,
     AVATAR_PRESETS,
     POTIONS_CONFIG,
     PLAYTIME_REWARDS_CONFIG,
@@ -160,43 +171,65 @@ try {
       assert.equal(w4Pet.baseCoinsPerSec, w1Pet.baseCoinsPerSec * 300);
     }
 
-    // 校验方案 1 一体化无缝大陆不变量：统一 center={0,0,0}、HOME_BASE_PLOTS、连续 zRange、3 座 unlockGate、iceWalls=[]
-    assert.deepEqual(UNIFIED_WORLD_BOUNDS, { minX: -125, maxX: 145, minZ: -785, maxZ: 155 });
-    assert.equal(HOME_BASE_PLOTS.length, 6, '全服共用 6 块南端神兽炫耀基地');
-    assert.deepEqual(HOME_BASE_PLOTS[0].origin, { x: 0, y: 0, z: 122 }, 'Slot 0 应居中于 {0,0,122}');
-    assert.deepEqual(HOME_BASE_PLOTS[1].origin, { x: 34, y: 0, z: 76 }, 'Slot 1 Tier 4 展台应在右前方 {34,0,76}');
-    assert.deepEqual(HOME_BASE_PLOTS[2].origin, { x: -34, y: 0, z: 76 }, 'Slot 2 Tier 3 展台应在左前方 {-34,0,76}');
+    // 校验 V5 一排 4 户联排 × 横向商业街 × W2/W3/W4 远距独立浮岛架构不变量
+    assert.deepEqual(UNIFIED_WORLD_BOUNDS, { minX: -92, maxX: 118, minZ: -200, maxZ: 96 });
+    assert.equal(HOME_BASE_PLOTS.length, 4, '全服共用 4 块 V5 一字联排 28×28m 基地');
+    assert.deepEqual(HOME_BASE_PLOTS[0].origin, { x: -17, y: 0, z: 44 }, 'Slot 0 应位于 {-17,0,44}');
+    assert.deepEqual(HOME_BASE_PLOTS[1].origin, { x: 17, y: 0, z: 44 }, 'Slot 1 Tier 4 黄金宫应在 {-17右侧} {17,0,44}');
+    assert.deepEqual(HOME_BASE_PLOTS[2].origin, { x: -51, y: 0, z: 44 }, 'Slot 2 Tier 3 极光宫应在 {-51,0,44}');
+    assert.deepEqual(HOME_BASE_PLOTS[3].origin, { x: 51, y: 0, z: 44 }, 'Slot 3 应在 {51,0,44}');
+    for (const plot of HOME_BASE_PLOTS) {
+      assert.equal(plot.facingAngleY, 0, `Slot ${plot.slotIndex} 必须统一朝北面向雪坡 (-Z)`);
+    }
+
+    assert.deepEqual(WORLDS_CONFIG.w1.center, { x: 0, y: 0, z: 0 }, 'w1 center 应为 {0,0,0}');
+    assert.deepEqual(WORLDS_CONFIG.plaza.center, { x: 0, y: 0, z: 0 }, 'plaza center 应为 {0,0,0}');
+    assert.equal(WORLDS_CONFIG.w1.isFloatingIsland, false);
+    assert.equal(WORLDS_CONFIG.plaza.isFloatingIsland, false);
+    assert.deepEqual(WORLDS_CONFIG.w2.center, { x: 2400, y: 0, z: 0 }, 'w2 浮岛中心应为 {2400,0,0}');
+    assert.deepEqual(WORLDS_CONFIG.w3.center, { x: 0, y: 0, z: -2400 }, 'w3 浮岛中心应为 {0,0,-2400}');
+    assert.deepEqual(WORLDS_CONFIG.w4.center, { x: -2400, y: 0, z: 0 }, 'w4 浮岛中心应为 {-2400,0,0}');
+    assert.equal(WORLDS_CONFIG.w2.isFloatingIsland, true);
+    assert.equal(WORLDS_CONFIG.w3.isFloatingIsland, true);
+    assert.equal(WORLDS_CONFIG.w4.isFloatingIsland, true);
 
     for (const wid of ['w1', 'w2', 'w3', 'w4', 'plaza']) {
       const wCfg = WORLDS_CONFIG[wid];
-      assert.deepEqual(wCfg.center, { x: 0, y: 0, z: 0 }, `${wid} center 必须统一为 {0,0,0}`);
-      assert.equal(wCfg.iceWalls.length, 0, `${wid} 方案 1 必须清空旧 iceWalls`);
-      assert.equal(wCfg.worldPortals.length, 0, `${wid} 方案 1 必须清空旧 worldPortals`);
+      assert.equal(wCfg.iceWalls.length, 0, `${wid} 必须清空旧 iceWalls`);
+      assert.equal(wCfg.worldPortals.length, 0, `${wid} 必须清空旧 worldPortals`);
     }
 
     assert.equal(WORLDS_CONFIG.w1.unlockGate, null);
-    assert.deepEqual(WORLDS_CONFIG.w1.zRange, { minZ: -175, maxZ: 25 });
-    assert.deepEqual(WORLDS_CONFIG.w2.zRange, { minZ: -375, maxZ: -175 });
-    assert.deepEqual(WORLDS_CONFIG.w3.zRange, { minZ: -575, maxZ: -375 });
-    assert.deepEqual(WORLDS_CONFIG.w4.zRange, { minZ: -775, maxZ: -575 });
-    assert.equal(WORLDS_CONFIG.w2.unlockGate?.z, -175);
-    assert.equal(WORLDS_CONFIG.w3.unlockGate?.z, -375);
-    assert.equal(WORLDS_CONFIG.w4.unlockGate?.z, -575);
-    assert.equal(WORLDS_CONFIG.w2.unlockGate?.width, 176);
+    assert.deepEqual(WORLDS_CONFIG.w1.zRange, { minZ: -198, maxZ: -4 });
+    assert.deepEqual(WORLDS_CONFIG.w1.spawnOffset, { x: -17, y: 1.5, z: 28 });
+    assert.deepEqual(WORLDS_CONFIG.w2.zRange, { minZ: -110, maxZ: 110 });
+    assert.deepEqual(WORLDS_CONFIG.w3.zRange, { minZ: -110, maxZ: 110 });
+    assert.deepEqual(WORLDS_CONFIG.w4.zRange, { minZ: -110, maxZ: 110 });
+    assert.equal(WORLDS_CONFIG.w2.unlockGate?.z, -182);
+    assert.equal(WORLDS_CONFIG.w3.unlockGate?.z, -100);
+    assert.equal(WORLDS_CONFIG.w4.unlockGate?.z, -100);
+    assert.equal(WORLDS_CONFIG.w2.unlockGate?.width, 64);
 
     for (const wid of ['w1', 'w2', 'w3', 'w4']) {
       const wCfg = WORLDS_CONFIG[wid];
       assert.strictEqual(wCfg.basePlots, HOME_BASE_PLOTS, `${wid}.basePlots 应指向同一 HOME_BASE_PLOTS`);
-      assert.ok(wCfg.basePlots[0].snowballStationOffset && wCfg.basePlots[0].treeStationOffset && wCfg.basePlots[0].championOffset);
+      assert.ok(
+        wCfg.basePlots[0].snowballStationOffset &&
+          wCfg.basePlots[0].staminaStationOffset &&
+          wCfg.basePlots[0].treeStationOffset &&
+          wCfg.basePlots[0].championOffset &&
+          wCfg.basePlots[0].portalCannonOffset
+      );
     }
 
     // 校验实时坐标判区函数 getWorldIdForPosition
-    assert.equal(getWorldIdForPosition(0, 110), 'w1');
-    assert.equal(getWorldIdForPosition(0, -250), 'w2');
-    assert.equal(getWorldIdForPosition(0, -450), 'w3');
-    assert.equal(getWorldIdForPosition(0, -650), 'w4');
-    assert.equal(getWorldIdForPosition(90, 60), 'plaza');
-    assert.equal(getWorldIdForPosition(-82, 78), 'plaza');
+    assert.deepEqual(PLAZA_CONFIG.bossPosition, { x: 96, y: 0, z: -34 });
+    assert.equal(getWorldIdForPosition(-17, 28), 'plaza');
+    assert.equal(getWorldIdForPosition(96, -34), 'plaza');
+    assert.equal(getWorldIdForPosition(0, -100), 'w1');
+    assert.equal(getWorldIdForPosition(2400, 0), 'w2');
+    assert.equal(getWorldIdForPosition(0, -2400), 'w3');
+    assert.equal(getWorldIdForPosition(-2400, 0), 'w4');
 
     // 校验 V2 金币主导解锁门槛（requiredCodexCount=0，集齐前序世界 >=8/10 图鉴享 7 折）
     const { save, economy, pets } = createContext();
@@ -1162,7 +1195,566 @@ try {
     assert.deepEqual(eggMgr.getDiscoveredIds(), ['egg_do_not_press', 'egg_fortune_gong']);
   });
 
-  console.log(`\n🎉 全部自动化校验通过：${passedCount} / ${passedCount} 项对外正式版 + 彩蛋全系统闭环测试全绿！`);
+  // ==========================================================================
+  // 测试 19：按宠所属世界结算倍率 + 浮岛隔离距离 + 120° 扇面无阻通道
+  // ==========================================================================
+  runTest('19. 按宠所属世界结算倍率 (W4 回 W1 保 300x)、浮岛 >=2000m 隔离与正北无阻通道', () => {
+    const { save, farm } = createContext();
+    save.currentWorld = 'w1';
+
+    // 1) FarmManager.computeEffectiveWorldMultiplier 校验
+    assert.equal(farm.computeEffectiveWorldMultiplier([], 1), 1, '空球应返回 fallbackWorldMult');
+    assert.equal(
+      farm.computeEffectiveWorldMultiplier([{ speciesId: 'w4_dragon' }], 1),
+      300,
+      'W4 宠在 W1 回盘结算必须保持 300x 不掉成 1x'
+    );
+    assert.equal(
+      farm.computeEffectiveWorldMultiplier(
+        [{ speciesId: 'w1_penguin' }, { speciesId: 'w4_dragon' }],
+        1
+      ),
+      150.5,
+      '混合 W1(1x)+W4(300x) 应取算术平均 150.5x'
+    );
+
+    const w4Mult = farm.computeEffectiveWorldMultiplier([{ speciesId: 'w4_dragon' }], 1);
+    const popAtW1 = farm.collectPinataPop({
+      stuckPetCount: 1,
+      stuckFoodCount: 2,
+      diameter: 5,
+      worldTierMult: w4Mult,
+    });
+    // rawScore = 1*16 + 2*8 + 5*4 = 52; 52 * 300 = 15600
+    assert.equal(popAtW1.baseCoins, 52 * 300, '回 W1 底座炸球仍按 300x 结算 W4 宠');
+
+    // 2) W1/W2/W3/W4 两两中心点距离均 >= 2,000 单位
+    for (let i = 0; i < PLAYABLE_WORLD_IDS.length; i += 1) {
+      for (let j = i + 1; j < PLAYABLE_WORLD_IDS.length; j += 1) {
+        const a = WORLDS_CONFIG[PLAYABLE_WORLD_IDS[i]];
+        const b = WORLDS_CONFIG[PLAYABLE_WORLD_IDS[j]];
+        const dist = Math.hypot(a.center.x - b.center.x, a.center.z - b.center.z);
+        assert.ok(dist >= 2000, `${a.id} 与 ${b.id} 间距 ${dist} 必须 >= 2000`);
+      }
+    }
+
+    // 3) V5 一排 4 户联排 + 横向商业街 + 健身热身台 + 浮岛免费回收盘
+    assert.equal(PLAZA_CONFIG.boulevardHalfWidth, 64);
+    assert.equal(PLAZA_CONFIG.startLineZ, 2);
+    assert.equal(PLAZA_CONFIG.hysteresisWalkZ, 4);
+    assert.equal(PLAZA_CONFIG.hysteresisRollZ, -2);
+    assert.equal(PLAZA_CONFIG.boulevardSpeedMultiplier, 1.35);
+
+    assert.deepEqual(PLAZA_CONFIG.bossPosition, { x: 96, y: 0, z: -34 });
+    assert.deepEqual(PLAZA_CONFIG.campfirePosition, { x: 54, y: 0, z: 16 });
+    assert.equal(PLAZA_CONFIG.campfireRadius, 9.5);
+    assert.deepEqual(PLAZA_CONFIG.podiumPosition, { x: -56, y: 0, z: 16 });
+    assert.deepEqual(PLAZA_CONFIG.shopWheelPosition, { x: -34, y: 0, z: 16 });
+    assert.deepEqual(PLAZA_CONFIG.partyAltarPosition, { x: 26, y: 0, z: 16 });
+    assert.deepEqual(
+      WORLDS_CONFIG.plaza.spawnOffset,
+      { x: -17, y: 1.5, z: 28 },
+      'plaza.spawnOffset 必须严格等于 {-17, 1.5, 28} 以保证全员出生在 Slot 0 前院街口'
+    );
+    assert.ok(
+      PLAZA_CONFIG.bossPosition.x - WORLDS_CONFIG.w1.boundsHalfSize.x >= 14,
+      '东侧 50m Boss 擂台必须与 W1 雪坡东界留出 >=14m 净距'
+    );
+
+    const slot0 = HOME_BASE_PLOTS[0];
+    assert.deepEqual(slot0.staminaStationOffset, { x: 8.5, y: 0.2, z: -5.5 });
+    assert.deepEqual(slot0.snowballStationOffset, { x: -8.5, y: 0.2, z: -5.5 });
+    for (const plot of HOME_BASE_PLOTS) {
+      assert.ok(
+        plot.origin.z - 14 >= 30,
+        `Slot ${plot.slotIndex} 北缘 (z=${plot.origin.z - 14}) 必须退居横向商业街南侧`
+      );
+      assert.ok(
+        Math.abs(plot.origin.x) + 14 <= PLAZA_CONFIG.boulevardHalfWidth + 1,
+        `Slot ${plot.slotIndex} (x=${plot.origin.x}) 应整齐排列在横向街道宽度内`
+      );
+    }
+
+    for (const wid of ['w2', 'w3', 'w4']) {
+      const pads = WORLDS_CONFIG[wid].islandPads;
+      assert.ok(pads, `${wid} 必须配置免费物理回收盘与回大厅传送圈 islandPads`);
+      assert.deepEqual(pads.recyclePadOffset, { x: 0, y: 0.2, z: 86 });
+      assert.equal(pads.recyclePadRadius, 9.5);
+      assert.deepEqual(pads.returnPortalOffset, { x: -36, y: 0.2, z: 96 });
+      assert.equal(pads.returnPortalRadius, 6.5);
+    }
+
+    // 4) getWorldBounds 返回合法岛屿边界
+    assert.deepEqual(getWorldBounds('w1'), { minX: -92, maxX: 118, minZ: -200, maxZ: 96 });
+    assert.deepEqual(getWorldBounds('plaza'), { minX: -92, maxX: 118, minZ: -200, maxZ: 96 });
+    for (const wid of ['w2', 'w3', 'w4']) {
+      const b = getWorldBounds(wid);
+      const cfg = WORLDS_CONFIG[wid];
+      assert.equal(b.minX, cfg.center.x - cfg.boundsHalfSize.x);
+      assert.equal(b.maxX, cfg.center.x + cfg.boundsHalfSize.x);
+      assert.equal(b.minZ, cfg.center.z - cfg.boundsHalfSize.z);
+      assert.equal(b.maxZ, cfg.center.z + cfg.boundsHalfSize.z);
+    }
+  });
+
+  // ==========================================================================
+  // 测试 20：蹭车红包封顶 1.5x + 10 分钟试用神龙生命周期 + 不污染 40 图鉴
+  // ==========================================================================
+  runTest('20. 蹭车 1.5x 红包封顶、10 分钟试用神龙生命周期与 40 核心图鉴零污染', () => {
+    const t0 = 1_700_000_000_000;
+    const { save, economy, pets, farm } = createContext(t0);
+    const liveOps = new LiveOpsManager(save, economy, pets);
+    economy.setExternalHooks({
+      getActiveTrialPet: () => liveOps.getActiveTrialPet(t0),
+    });
+
+    // 1) 蹭车红包封顶：仅解锁 W1 (maxUnlockedTierMult = 1) 去 W4 蹭车，传入 hitchhikeCapMult = 1.5
+    const maxUnlockedTierMult = 1;
+    const hitchhikeCapMult = maxUnlockedTierMult * 1.5;
+    const w4PetMult = farm.computeEffectiveWorldMultiplier([{ speciesId: 'w4_dragon' }], 1);
+    assert.equal(w4PetMult, 300);
+
+    const cappedPop = farm.collectPinataPop({
+      stuckPetCount: 4,
+      stuckFoodCount: 4,
+      diameter: 8,
+      worldTierMult: w4PetMult,
+      hitchhikeCapMult,
+    });
+    // rawScore = 4*16 + 4*8 + 8*4 = 128; capped = 128 * 1.5 = 192 (而非 128 * 300 = 38400)
+    assert.equal(cappedPop.baseCoins, Math.round(128 * 1.5), 'W1 玩家蹭车 W4 必须严格封顶 1.5x');
+
+    // 解锁 W2 (6x) 后蹭车 W4 封顶 6 * 1.5 = 9x
+    const w2CappedPop = farm.collectPinataPop({
+      stuckPetCount: 4,
+      stuckFoodCount: 4,
+      diameter: 8,
+      worldTierMult: w4PetMult,
+      hitchhikeCapMult: 6 * 1.5,
+    });
+    assert.equal(w2CappedPop.baseCoins, Math.round(128 * 9), 'W2 玩家蹭车 W4 必须封顶 9x');
+
+    // 2) 10 分钟 (600s) 试用神龙生命周期 + 产速纳入 + 不污染 40 图鉴与背包
+    const trial = liveOps.grantTrialPet('w4_dragon', 'gold', 'w4', 'FrostyBloxer', 600, t0);
+    assert.equal(trial.speciesId, 'w4_dragon');
+    assert.equal(trial.mutation, 'gold');
+    assert.equal(trial.sourceWorldId, 'w4');
+    assert.equal(trial.hostName, 'FrostyBloxer');
+    assert.equal(trial.expiresAt, t0 + 600_000);
+
+    assert.ok(liveOps.getActiveTrialPet(t0) !== null);
+    assert.equal(liveOps.getTrialPetRemainingSec(t0 + 120_000), 480);
+    assert.equal(
+      economy.getTrialPetCoinsPerSec(trial),
+      180,
+      'W1 玩家试用 W4 黄金神龙产值必须按最高已解锁世界封顶 (120 * 1 * 1.5 = 180/s)'
+    );
+    assert.equal(economy.getTotalCoinsPerSec(), 180, '试用神龙在有效期内应计入总秒产');
+    assert.equal(save.pets.length, 0, '试用神龙不得写入 save.pets');
+    assert.equal(save.discoveredSpeciesIds.length, 0, '试用神龙不得写入 discoveredSpeciesIds');
+    assert.equal(CORE_CODEX_SPECIES.length, 40, '核心图鉴必须严格保持 40 只');
+
+    // 过期后自动清理
+    assert.equal(liveOps.getActiveTrialPet(t0 + 600_000), null);
+    assert.equal(liveOps.getTrialPetRemainingSec(t0 + 600_000), 0);
+    assert.equal(save.trialPet, null);
+
+    // 再次发放并通过 tick 到期自动清理
+    liveOps.grantTrialPet('w4_dragon', 'normal', 'w4', 'Host2', 60, t0);
+    liveOps.tick(1, true, t0 + 61_000);
+    assert.equal(save.trialPet, null, 'tick 过期后应自动清理 save.trialPet');
+
+    // 3) _saveCompat.normalizeLoadedSave 清洗损坏/过期存档
+    const dirtySave = createDefaultSaveData(t0);
+    dirtySave.trialPet = {
+      speciesId: 'w4_dragon',
+      mutation: 'gold',
+      sourceWorldId: 'w4',
+      hostName: 'ExpiredHost',
+      expiresAt: t0 - 1000,
+    };
+    dirtySave.lastActiveIslandWorldId = 'invalid_world';
+    const normalizedExpired = normalizeLoadedSave(dirtySave, t0);
+    assert.equal(normalizedExpired.trialPet, null, '过期 trialPet 应被 normalizeLoadedSave 清洗');
+    assert.equal(normalizedExpired.lastActiveIslandWorldId, 'w1', '非法岛屿 ID 应回退 w1');
+
+    const badSpeciesSave = createDefaultSaveData(t0);
+    badSpeciesSave.trialPet = {
+      speciesId: 'non_existent_pet',
+      mutation: 'gold',
+      sourceWorldId: 'w4',
+      hostName: 'BadHost',
+      expiresAt: t0 + 300_000,
+    };
+    badSpeciesSave.lastActiveIslandWorldId = 'w3';
+    const normalizedBad = normalizeLoadedSave(badSpeciesSave, t0);
+    assert.equal(normalizedBad.trialPet, null, '不存在的试用宠 speciesId 应被清洗');
+    assert.equal(normalizedBad.lastActiveIslandWorldId, 'w3');
+  });
+
+  // ==========================================================================
+  // 测试 21：脆障墙配置与入口保底球径单调性
+  // ==========================================================================
+  runTest('21. 脆障墙半宽可绕行配置与 W1..W4 入口保底球径单调性校验', () => {
+    let prevFloor = 0;
+
+    for (const wid of PLAYABLE_WORLD_IDS) {
+      const cfg = WORLDS_CONFIG[wid];
+      const floor = cfg.entryFloorDiameter ?? 0;
+      assert.ok(floor > prevFloor, `${wid}.entryFloorDiameter (${floor}) 必须严格大于前序世界 (${prevFloor})`);
+      prevFloor = floor;
+
+      // 每个世界至少有 Tier 0 入口宠门槛 <= entryFloorDiameter（且其余 Tier 0 宠可通过少量糖果覆盖）
+      const tier0Pets = getSpeciesByWorld(wid, false).filter((p) => p.zoneTier === 0);
+      assert.ok(tier0Pets.length >= 1, `${wid} 必须存在 Tier 0 入口宠`);
+      assert.ok(
+        tier0Pets.some((p) => p.minBallDiameter <= floor),
+        `${wid} 至少应有 1 只 Tier 0 入口宠 minBallDiameter <= entryFloorDiameter (${floor})`
+      );
+
+      // 每个可游玩世界均配置脆障墙（半宽可绕行、requiredDiameter > 0、boostMultiplier > 1）
+      const walls = cfg.fragileWalls ?? [];
+      assert.ok(walls.length >= 2, `${wid} 应至少配置 2 道脆障墙`);
+      const islandWidth = cfg.boundsHalfSize.x * 2;
+      let prevWallReq = 0;
+      for (const wall of walls) {
+        assert.ok(
+          wall.size.x > 0 && wall.size.x < islandWidth * 0.5,
+          `${wall.id} 宽度 (${wall.size.x}) 必须为半宽可绕行（< ${islandWidth * 0.5}）`
+        );
+        assert.ok(wall.requiredDiameter > prevWallReq, `${wall.id} requiredDiameter 应递增且 > 0`);
+        prevWallReq = wall.requiredDiameter;
+        assert.ok(wall.boostMultiplier > 1, `${wall.id} boostMultiplier 必须 > 1`);
+        assert.ok(wall.boostDurationSec > 0, `${wall.id} boostDurationSec 必须 > 0`);
+      }
+    }
+  });
+
+  // ==========================================================================
+  // 测试 22：V5 零重叠空间净距与 8 彩蛋 / 5 北门 / 横向商业街审计
+  // ==========================================================================
+  runTest('22. V5 一排 4 户零重叠净距 (>=6m)、横向商业街、5 北门与 8 彩蛋安全校验', () => {
+    const plotHalf = 14; // 28×28m 规整基地
+
+    // 1) 4 座 28×28m 基地彼此零重叠且横向边缘净距 >= 6m
+    for (let i = 0; i < HOME_BASE_PLOTS.length; i += 1) {
+      for (let j = i + 1; j < HOME_BASE_PLOTS.length; j += 1) {
+        const a = HOME_BASE_PLOTS[i];
+        const b = HOME_BASE_PLOTS[j];
+        const gapX = Math.abs(a.origin.x - b.origin.x) - plotHalf * 2;
+        const gapZ = Math.abs(a.origin.z - b.origin.z) - plotHalf * 2;
+        const edgeGap = Math.max(gapX, gapZ);
+        assert.ok(
+          edgeGap >= 6,
+          `基地 Slot ${a.slotIndex} (${a.origin.x},${a.origin.z}) 与 Slot ${b.slotIndex} (${b.origin.x},${b.origin.z}) 边缘净距 ${edgeGap}m 必须 >= 6m`
+        );
+      }
+    }
+
+    // 2) 4 大横向商业街设施互不重叠、不撞北门与 4 户前院，且让开 Slot 0 直视中轴走廊 x ∈ [-27.5, +19.5]
+    const plazaFacilities = [
+      { name: 'podium', pos: PLAZA_CONFIG.podiumPosition, half: 7 },
+      { name: 'shopWheel', pos: PLAZA_CONFIG.shopWheelPosition, half: 6.5 },
+      { name: 'partyAltar', pos: PLAZA_CONFIG.partyAltarPosition, half: 6.5 },
+      { name: 'campfire', pos: PLAZA_CONFIG.campfirePosition, half: PLAZA_CONFIG.campfireRadius },
+    ];
+    for (let i = 0; i < plazaFacilities.length; i += 1) {
+      const f = plazaFacilities[i];
+      assert.ok(
+        f.pos.z - f.half >= PLAZA_CONFIG.startLineZ + 4,
+        `街道设施 ${f.name} 北缘不得压入北墙起跑线 z=2`
+      );
+      assert.ok(
+        f.pos.z + f.half <= 30,
+        `街道设施 ${f.name} 南缘 (${f.pos.z + f.half}) 不得侵入 z>=30 四户前院`
+      );
+      assert.ok(
+        f.pos.x + f.half <= -27.5 || f.pos.x - f.half >= 19.5,
+        `街道设施 ${f.name} (x=${f.pos.x}) 不得侵入 Slot 0 直视北坡无阻走廊 [-27.5, +19.5]`
+      );
+      for (let j = i + 1; j < plazaFacilities.length; j += 1) {
+        const g = plazaFacilities[j];
+        assert.ok(
+          Math.abs(f.pos.x - g.pos.x) >= f.half + g.half + 2,
+          `街道设施 ${f.name} 与 ${g.name} 必须保持至少 2m 净距`
+        );
+      }
+    }
+
+    // 3) NORTH_WORLD_GATES 全位于 z = 2，共 5 门且互不重叠
+    assert.equal(NORTH_WORLD_GATES.length, 5);
+    const gateIds = NORTH_WORLD_GATES.map((g) => g.worldId);
+    assert.deepEqual(gateIds, ['w3', 'w5_future', 'w1', 'w2', 'w4']);
+    for (const gate of NORTH_WORLD_GATES) {
+      assert.equal(gate.position.z, PLAZA_CONFIG.startLineZ, `${gate.id} 必须位于起跑线 z=2`);
+    }
+    for (let i = 1; i < NORTH_WORLD_GATES.length; i += 1) {
+      const dist = Math.abs(NORTH_WORLD_GATES[i].position.x - NORTH_WORLD_GATES[i - 1].position.x);
+      assert.ok(dist >= 26, `相邻北墙门间距 ${dist}m 必须 >= 26m`);
+    }
+
+    // 4) w1.zRange.maxZ <= -4 严禁广场刷野宠糖果
+    assert.ok(
+      WORLDS_CONFIG.w1.zRange.maxZ <= -4,
+      `w1.zRange.maxZ (${WORLDS_CONFIG.w1.zRange.maxZ}) 必须 <= -4 以杜绝广场刷怪`
+    );
+
+    // 5) 8 大彩蛋互不碰撞，且不撞底座 / 北门 / 坡道 / 脆障墙 / 浮岛回收盘
+    assert.equal(EASTER_EGG_CONFIGS.length, 8);
+    for (let i = 0; i < EASTER_EGG_CONFIGS.length; i += 1) {
+      for (let j = i + 1; j < EASTER_EGG_CONFIGS.length; j += 1) {
+        const a = EASTER_EGG_CONFIGS[i];
+        const b = EASTER_EGG_CONFIGS[j];
+        const dist = Math.hypot(a.position.x - b.position.x, a.position.z - b.position.z);
+        assert.ok(dist >= 15, `彩蛋 ${a.id} 与 ${b.id} 距离 ${dist}m 必须 >= 15m`);
+      }
+    }
+    for (const egg of EASTER_EGG_CONFIGS) {
+      // 不撞任何 28×28m 基地
+      for (const plot of HOME_BASE_PLOTS) {
+        const dx = Math.abs(egg.position.x - plot.origin.x);
+        const dz = Math.abs(egg.position.z - plot.origin.z);
+        assert.ok(
+          dx >= plotHalf + egg.triggerRadius || dz >= plotHalf + egg.triggerRadius,
+          `彩蛋 ${egg.id} (${egg.position.x},${egg.position.z}) 不得侵入 Slot ${plot.slotIndex} 底座`
+        );
+      }
+      // 不撞北门
+      for (const gate of NORTH_WORLD_GATES) {
+        const distGate = Math.hypot(egg.position.x - gate.position.x, egg.position.z - gate.position.z);
+        assert.ok(distGate >= 10, `彩蛋 ${egg.id} 距北门 ${gate.id} 过近 (${distGate})`);
+      }
+      // 不撞所属世界坡道 / 脆障墙 / 浮岛垫
+      const wCfg = WORLDS_CONFIG[egg.worldId];
+      for (const bz of wCfg.boostZones) {
+        const wx = wCfg.center.x + bz.position.x;
+        const wz = wCfg.center.z + bz.position.z;
+        const dx = Math.abs(egg.position.x - wx);
+        const dz = Math.abs(egg.position.z - wz);
+        assert.ok(
+          dx >= bz.size.x * 0.5 || dz >= bz.size.z * 0.5,
+          `彩蛋 ${egg.id} 不得落在加速带 ${bz.id} 内`
+        );
+      }
+      for (const fw of wCfg.fragileWalls ?? []) {
+        const wx = wCfg.center.x + fw.position.x;
+        const wz = wCfg.center.z + fw.position.z;
+        const dx = Math.abs(egg.position.x - wx);
+        const dz = Math.abs(egg.position.z - wz);
+        assert.ok(
+          dx > fw.size.x * 0.5 + egg.triggerRadius || dz > fw.size.z * 0.5 + egg.triggerRadius,
+          `彩蛋 ${egg.id} 不得侵入脆障墙 ${fw.id}`
+        );
+      }
+      if (wCfg.islandPads) {
+        const rx = wCfg.center.x + wCfg.islandPads.recyclePadOffset.x;
+        const rz = wCfg.center.z + wCfg.islandPads.recyclePadOffset.z;
+        const px = wCfg.center.x + wCfg.islandPads.returnPortalOffset.x;
+        const pz = wCfg.center.z + wCfg.islandPads.returnPortalOffset.z;
+        assert.ok(
+          Math.hypot(egg.position.x - rx, egg.position.z - rz) > wCfg.islandPads.recyclePadRadius + egg.triggerRadius,
+          `彩蛋 ${egg.id} 不得重叠浮岛回收盘`
+        );
+        assert.ok(
+          Math.hypot(egg.position.x - px, egg.position.z - pz) > wCfg.islandPads.returnPortalRadius + egg.triggerRadius,
+          `彩蛋 ${egg.id} 不得重叠浮岛回大厅传送门`
+        );
+      }
+    }
+  });
+
+  // ==========================================================================
+  // 测试 23：5 大黄金 Pass 正交性与 stamina_boots 疾风靴冷却曲线
+  // ==========================================================================
+  runTest('23. V4 5 大黄金 Pass 正交定价 (<400 R$) 与 stamina_boots 疾风靴冷却曲线 (3.2s->1.8s)', () => {
+    // 1) 5 大黄金 Pass 配置与全线 < 400 R$ 校验
+    assert.equal(PASS_LIST.length, 5, 'V4 必须配置 5 张黄金 Pass (E/B/A/C/D)');
+    assert.equal(PASS_CONFIGS.pass_e.priceRobux, 149);
+    assert.equal(PASS_CONFIGS.pass_b.priceRobux, 199);
+    for (const p of PASS_LIST) {
+      assert.ok(p.priceRobux > 0 && p.priceRobux < 400, `${p.id} 定价 (${p.priceRobux} R$) 必须 < 400 R$`);
+    }
+
+    const { save, economy, pets, monetization } = createContext();
+    monetization.grantTestRobux(2000);
+    pets.addPet('w1_dragon', 'normal');
+    const baseManualGrowth = economy.getEffectiveRollGrowthMultiplier(true);
+    const baseCoinsPerSec = economy.getTotalCoinsPerSec();
+
+    // 2) 独立购买 pass_e (149 R$)：赋能随身光束/0CD瞬移，但不篡改 Pass A 膨胀、Pass B 无人机或 Pass C 2x 全局金币
+    const buyE = monetization.buySku('pass_e');
+    assert.equal(buyE.success, true);
+    assert.equal(buyE.priceRobux, 149);
+    assert.equal(monetization.buySku('pass_e').reason, 'already_owned', 'pass_e 必须幂等防重');
+    assert.equal(economy.hasPortableBeamAccess(), true);
+    assert.equal(economy.hasSuperMagnetAccess(), false, '买 pass_e 不得激活 pass_b 超导磁吸');
+    assert.equal(economy.getEffectiveRollGrowthMultiplier(true), baseManualGrowth, 'pass_e 不得篡改手操膨胀');
+    assert.equal(economy.getGlobalMultiplierBreakdown().passCMultiplier, 1, 'pass_e 不得激活 Pass C 2x');
+    assert.equal(economy.getPrestigeTier(), 1, '消费 149 R$ 应推进至 Prestige Tier 1');
+    assert.equal(economy.getTotalCoinsPerSec(), Number((baseCoinsPerSec * 1.1).toFixed(2)));
+
+    // 3) 购买 pass_b (199 R$)：激活超导磁吸 +65% 与双无人机，仍保持 Pass A/C/D 正交
+    assert.equal(monetization.buySku('pass_b').success, true);
+    assert.equal(economy.hasSuperMagnetAccess(), true);
+    assert.equal(economy.getSuperMagnetRadiusBonus(), 0.65);
+    assert.equal(economy.getEffectiveMagnetBonusPct(0), 0, 'pass_b 不得篡改 Pass A 磁力百分比');
+    assert.equal(economy.getGlobalMultiplierBreakdown().passCMultiplier, 1);
+
+    // 集齐其余 Pass A / C / D
+    assert.equal(monetization.buySku('pass_a').success, true);
+    assert.equal(monetization.buySku('pass_c').success, true);
+    assert.equal(monetization.buySku('pass_d').success, true);
+    assert.equal(save.ownedPasses.length, 5);
+    assert.equal(CORE_CODEX_SPECIES.length, 40, '集齐 5 Pass 后核心图鉴仍严格保持 40 只');
+
+    // 4) stamina_boots 疾风冲刺靴冷却曲线 (Lv.1 = 3.2s -> Lv.15 = 1.8s)
+    assert.equal(SNOWBALL_UPGRADES.stamina_boots.maxLevel, 15);
+    assert.equal(getSprintCooldownSec(1), 3.2);
+    assert.equal(getSprintCooldownSec(8), 2.5);
+    assert.equal(getSprintCooldownSec(15), 1.8);
+    assert.equal(getSprintCooldownSec(20), 1.8, '超出 15 级必须封底 1.8s');
+
+    assert.equal(economy.getSprintCooldownSec(), 3.2);
+    economy.addCoins(100_000_000);
+    for (let lv = 1; lv < 15; lv += 1) {
+      const up = economy.buySnowballUpgrade('stamina_boots');
+      assert.equal(up.success, true, `stamina_boots 升至 Lv.${lv + 1} 必须成功`);
+      assert.equal(up.newLevel, lv + 1);
+      assert.equal(economy.getSprintCooldownSec(), getSprintCooldownSec(lv + 1));
+    }
+    assert.equal(economy.getSprintCooldownSec(), 1.8);
+    assert.equal(economy.buySnowballUpgrade('stamina_boots').reason, 'max_level');
+  });
+
+  // ==========================================================================
+  // 测试 24：先体验后买体验券生命周期 + 存档清洗 + 权限门禁校验
+  // ==========================================================================
+  runTest('24. 体验券生命周期 (pt_2/pt_3/首充)、过期清理、_saveCompat 清洗与权限门禁', () => {
+    const t0 = 1_700_000_000_000;
+    const { save, economy, pets, monetization } = createContext(t0);
+    const liveOps = new LiveOpsManager(save, economy, pets);
+    let now = t0;
+    economy.setExternalHooks({
+      getTrialVoucherRemainingSec: (id) => liveOps.getTrialVoucherRemainingSec(id, now),
+    });
+    monetization.setTrialVoucherGranter((id, durSec) => {
+      liveOps.grantTrialVoucher(id, durSec, now);
+    });
+
+    // 初始无权限
+    assert.equal(economy.hasPortableBeamAccess(now), false);
+    assert.equal(economy.hasSuperMagnetAccess(now), false);
+    assert.equal(economy.getSuperMagnetRadiusBonus(now), 0);
+
+    // 1) 在线 3 分钟 (pt_2) 送 300s portable_beam 体验券
+    save.playtimeSeconds = 180;
+    const pt2 = liveOps.claimPlaytimeReward('pt_2', now);
+    assert.equal(pt2.ok, true);
+    assert.equal(pt2.trialVoucherGranted, 'portable_beam');
+    assert.equal(pt2.trialVoucherDurationSec, 300);
+    assert.equal(liveOps.getTrialVoucherRemainingSec('portable_beam', now), 300);
+    assert.equal(economy.hasPortableBeamAccess(now), true);
+    assert.equal(economy.hasSuperMagnetAccess(now), false);
+
+    // 2) 在线 5 分钟 (pt_3) 送 300s super_magnet 体验券
+    save.playtimeSeconds = 300;
+    const pt3 = liveOps.claimPlaytimeReward('pt_3', now);
+    assert.equal(pt3.ok, true);
+    assert.equal(pt3.trialVoucherGranted, 'super_magnet');
+    assert.equal(pt3.trialVoucherDurationSec, 300);
+    assert.equal(liveOps.getTrialVoucherRemainingSec('super_magnet', now), 300);
+    assert.equal(economy.hasSuperMagnetAccess(now), true);
+    assert.equal(economy.getSuperMagnetRadiusBonus(now), 0.65);
+
+    // 3) 49 R$ 首充包额外送 600s portable_beam 体验券（在现有剩余时间上延长）
+    assert.equal(STARTER_PACK_CONFIG.priceRobux, 49);
+    const starterRes = monetization.buySku('starter_pack');
+    assert.equal(starterRes.success, true);
+    assert.equal(starterRes.starterBonusVoucherId, 'portable_beam');
+    assert.equal(starterRes.voucherDurationSec, 600);
+    assert.equal(liveOps.getTrialVoucherRemainingSec('portable_beam', now), 900);
+
+    // 4) 时间推进至 super_magnet 过期 (now + 301s) -> 仅 super_magnet 过期清理，portable_beam 仍在
+    now = t0 + 301_000;
+    const tickMid = liveOps.tick(1, true, now);
+    assert.deepEqual(tickMid.expiredVouchers, ['super_magnet']);
+    assert.equal(economy.hasSuperMagnetAccess(now), false);
+    assert.equal(economy.getSuperMagnetRadiusBonus(now), 0);
+    assert.equal(economy.hasPortableBeamAccess(now), true);
+
+    // 5) 时间推进至 portable_beam 也过期 (t0 + 901s) -> 全部清理恢复 false
+    now = t0 + 901_000;
+    const tickEnd = liveOps.tick(1, true, now);
+    assert.deepEqual(tickEnd.expiredVouchers, ['portable_beam']);
+    assert.equal(economy.hasPortableBeamAccess(now), false);
+    assert.deepEqual(liveOps.getAllTrialVouchersRemainingSec(now), {
+      portable_beam: 0,
+      super_magnet: 0,
+    });
+
+    // 6) _saveCompat.normalizeLoadedSave 清洗缺失/损坏/过期存档
+    const dirtySave = {
+      version: 1,
+      coins: 100,
+      ownedPasses: ['pass_e', 'pass_fake_invalid', 'pass_e'],
+      upgrades: {
+        initialRadiusLevel: 2,
+        rollGrowthLevel: 1,
+        moveSpeedLevel: 1,
+        staminaBootsLevel: -5,
+      },
+      activeTrialVouchers: {
+        portable_beam: t0 - 1000, // 已过期
+        super_magnet: t0 + 120_000, // 有效
+        unknown_voucher: t0 + 120_000, // 非法 key
+      },
+    };
+    const cleaned = normalizeLoadedSave(dirtySave, t0);
+    assert.deepEqual(cleaned.ownedPasses, ['pass_e'], 'ownedPasses 应允许 pass_e 并过滤去重非法项');
+    assert.equal(cleaned.upgrades.staminaBootsLevel, 1, '非法负数 staminaBootsLevel 应清洗回 1');
+    assert.equal(cleaned.activeTrialVouchers?.portable_beam, undefined, '过期体验券应被清洗');
+    assert.equal(cleaned.activeTrialVouchers?.super_magnet, t0 + 120_000, '有效未过期券应保留');
+    assert.equal(cleaned.activeTrialVouchers?.unknown_voucher, undefined, '非法体验券 key 应被剔除');
+  });
+
+  // ==========================================================================
+  // 测试 25：V5 Robux 10 连开箱保底 + PolicyService 按玩家受限门禁 + 40 图鉴守恒
+  // ==========================================================================
+  runTest('25. V5 Robux 10 连开箱 (249 R$ + 保底) 与 PolicyService 受限玩家自适应门禁', () => {
+    const t0 = 1_700_000_000_000;
+    const { save, economy, pets, monetization } = createContext(t0, () => 0);
+    const liveOps = new LiveOpsManager(save, economy, pets, () => 0);
+    monetization.grantTestRobux(1000);
+    const robuxStart = monetization.getRobuxBalance();
+
+    // 1) 默认全球开放：249 R$ 10 连开箱成功，触发最末位保底升格为 50K+ 暴富大奖
+    assert.equal(WHEEL_ROBUX_TEN_SPIN_COST, 249);
+    const tenRes = liveOps.spinWheel('robux_10', t0, { paidRandomItemsRestricted: false });
+    assert.equal(tenRes.ok, true);
+    assert.equal(tenRes.batchResults?.length, 10, '10 连开箱必须返回 10 份明细');
+    assert.equal(
+      tenRes.batchResults?.[9]?.sectorId,
+      'ws_coins_jackpot',
+      '10 连全中小奖时第 10 发必须触发保底大奖'
+    );
+    assert.equal(monetization.getRobuxBalance(), robuxStart - 249, '必须精确扣除 249 R$');
+
+    // 2) PolicyService.ArePaidRandomItemsRestricted = true：仅拦截 R$ 随机开箱，免费冷却与券抽正常放行
+    const blockedSingle = liveOps.spinWheel('robux', t0, { paidRandomItemsRestricted: true });
+    assert.equal(blockedSingle.ok, false);
+    const blockedTen = liveOps.spinWheel('robux_10', t0, { paidRandomItemsRestricted: true });
+    assert.equal(blockedTen.ok, false);
+    assert.equal(monetization.getRobuxBalance(), robuxStart - 249, '受限拦截不得扣费');
+
+    save.spinTickets = 2;
+    const ticketRes = liveOps.spinWheel('ticket', t0, { paidRandomItemsRestricted: true });
+    assert.equal(ticketRes.ok, true, '受限地区仍应正常允许免费开箱券抽取');
+    const freeRes = liveOps.spinWheel('free', t0, { paidRandomItemsRestricted: true });
+    assert.equal(freeRes.ok, true, '受限地区仍应正常允许免费冷却抽取');
+    assert.equal(CORE_CODEX_SPECIES.length, 40, '开箱后核心图鉴仍严格保持 40 只');
+  });
+
+  console.log(`\n🎉 全部自动化校验通过：${passedCount} / ${passedCount} 项 V5 全系统闭环测试全绿！`);
 } finally {
   fs.rmSync(TMP_DIR, { recursive: true, force: true });
 }

@@ -19,18 +19,64 @@ import { animatePet, createPetMeshById } from './PetFactory';
 const UP_AXIS = new THREE.Vector3(0, 1, 0);
 
 const SHARED_CONTACT_SHADOW_GEO = new THREE.CircleGeometry(1, 18);
+SHARED_CONTACT_SHADOW_GEO.userData.sharedResource = true;
 const SHARED_CONTACT_SHADOW_MAT = new THREE.MeshBasicMaterial({
   color: '#0f172a',
   transparent: true,
   opacity: 0.22,
   depthWrite: false,
 });
+SHARED_CONTACT_SHADOW_MAT.userData.sharedResource = true;
+
+const SHARED_RUG_GEO = new THREE.BoxGeometry(5.2, 0.03, 5.2);
+SHARED_RUG_GEO.userData.sharedResource = true;
+const SHARED_RUG_BORDER_GEO = new THREE.BoxGeometry(5.5, 0.02, 5.5);
+SHARED_RUG_BORDER_GEO.userData.sharedResource = true;
+const SHARED_SNOWBALL_RUG_MAT = new THREE.MeshStandardMaterial({
+  color: '#bae6fd',
+  roughness: 0.55,
+  polygonOffset: true,
+  polygonOffsetFactor: -1,
+  polygonOffsetUnits: -1,
+});
+SHARED_SNOWBALL_RUG_MAT.userData.sharedResource = true;
+const SHARED_SNOWBALL_RUG_BORDER_MAT = new THREE.MeshStandardMaterial({
+  color: '#38bdf8',
+  emissive: '#0284c7',
+  emissiveIntensity: 0.25,
+  roughness: 0.4,
+  polygonOffset: true,
+  polygonOffsetFactor: -1,
+  polygonOffsetUnits: -1,
+});
+SHARED_SNOWBALL_RUG_BORDER_MAT.userData.sharedResource = true;
+const SHARED_FITNESS_RUG_MAT = new THREE.MeshStandardMaterial({
+  color: '#bbf7d0',
+  roughness: 0.55,
+  polygonOffset: true,
+  polygonOffsetFactor: -1,
+  polygonOffsetUnits: -1,
+});
+SHARED_FITNESS_RUG_MAT.userData.sharedResource = true;
+const SHARED_FITNESS_RUG_BORDER_MAT = new THREE.MeshStandardMaterial({
+  color: '#10b981',
+  emissive: '#059669',
+  emissiveIntensity: 0.28,
+  roughness: 0.4,
+  polygonOffset: true,
+  polygonOffsetFactor: -1,
+  polygonOffsetUnits: -1,
+});
+SHARED_FITNESS_RUG_BORDER_MAT.userData.sharedResource = true;
 
 function createContactShadow(radius: number, y: number): THREE.Mesh {
   const shadow = new THREE.Mesh(SHARED_CONTACT_SHADOW_GEO, SHARED_CONTACT_SHADOW_MAT);
   shadow.rotation.x = -Math.PI / 2;
   shadow.position.y = y;
   shadow.scale.setScalar(radius);
+  shadow.castShadow = false;
+  shadow.receiveShadow = false;
+  shadow.userData.sharedResource = true;
   return shadow;
 }
 
@@ -40,36 +86,26 @@ function tagObjectInteractive(root: THREE.Object3D, data: Record<string, unknown
   });
 }
 
-/** 0-GC 稀有度/变异光柱外观配置（返回 true 表示需要彩虹/动态流光动画） */
+/** 0-GC 稀有度/变异光柱外观配置（V4 视觉减法：取消 epic 光柱，仅保留 mythic / Mega / Titan / mega_rgb 炫光光柱） */
 function applyRarityBeamVisual(
   beam: THREE.Mesh,
   rarity: RarityTier,
-  mutation: MutationType
+  mutation: MutationType,
+  sizeTier?: SizeTier
 ): boolean {
   const mat = beam.material as THREE.MeshBasicMaterial;
+  const isTitanOrMega = sizeTier === 'Mega' || sizeTier === 'Titan';
   if (mutation === 'mega_rgb' || rarity === 'mythic') {
     beam.visible = true;
     mat.color.set('#f43f5e');
     mat.opacity = 0.28;
     return true;
   }
-  if (mutation === 'gold' || rarity === 'legendary') {
+  if (isTitanOrMega) {
     beam.visible = true;
-    mat.color.set('#facc15');
+    mat.color.set(mutation === 'aurora' ? '#22d3ee' : '#facc15');
     mat.opacity = 0.24;
-    return false;
-  }
-  if (mutation === 'aurora') {
-    beam.visible = true;
-    mat.color.set('#22d3ee');
-    mat.opacity = 0.24;
-    return false;
-  }
-  if (rarity === 'epic') {
-    beam.visible = true;
-    mat.color.set('#a855f7');
-    mat.opacity = 0.22;
-    return false;
+    return sizeTier === 'Titan';
   }
   beam.visible = false;
   return false;
@@ -198,6 +234,7 @@ function getBaseYardTexture(worldId: PlayableWorldId): THREE.CanvasTexture {
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.wrapS = THREE.RepeatWrapping;
   tex.wrapT = THREE.RepeatWrapping;
+  tex.userData.sharedResource = true;
   yardFloorTexCache.set(worldId, tex);
   return tex;
 }
@@ -245,13 +282,30 @@ export interface BaseSignboardOptions {
   currentWorld: WorldId;
   treeLevel: number;
   isTopGifter?: boolean;
+  highestUnlockedWorld?: PlayableWorldId;
 }
 
 export interface BaseInteractiveStationPositions {
   snowballStation: THREE.Vector3;
+  staminaStation: THREE.Vector3;
+  staminaStationWorldPos: THREE.Vector3;
   treeStation: THREE.Vector3;
   championPedestal: THREE.Vector3;
   pinataPad: THREE.Vector3;
+  portalCannon: THREE.Vector3;
+  sleighBell: THREE.Vector3;
+}
+
+export interface BaseVisualUpdateInput {
+  treeLevel: number;
+  ownerName: string;
+  currentWorld: WorldId;
+  isLocalPlayer?: boolean;
+  highestUnlockedWorld?: PlayableWorldId;
+  prestigeTier?: PrestigeTier;
+  isTopGifter?: boolean;
+  sleighProgress?: number;
+  showcasePets?: NeighborShowcasePet[];
 }
 
 export class BasePlotHandle {
@@ -284,24 +338,27 @@ export class BasePlotHandle {
   private petSignature = '';
   private neighborShowcaseSignature = '';
 
-  // V2 双实体 3D 升级台 + C 位冠军展台
+  // V4 三实体 3D 升级台（雪球工坊 / 疾风体力靴台 / 圣诞树转生台）+ C 位冠军展台
   private readonly snowballStationGroup = new THREE.Group();
   private readonly snowballStationIcon = new THREE.Group();
   private readonly snowballStationRing: THREE.Mesh;
   private readonly snowballReadyArrow: THREE.Mesh;
-  private readonly snowballStationSign: ReturnType<typeof createTextBoard>;
+
+  private readonly staminaStationOffset: { x: number; y: number; z: number };
+  private readonly staminaStationGroup = new THREE.Group();
+  private readonly staminaStationIcon = new THREE.Group();
+  private readonly staminaStationRing: THREE.Mesh;
+  private readonly staminaReadyArrow: THREE.Mesh;
 
   private readonly treeStationGroup = new THREE.Group();
   private readonly treeStationIcon = new THREE.Group();
   private readonly treeStationRing: THREE.Mesh;
   private readonly treeReadyArrow: THREE.Mesh;
-  private readonly treeStationSign: ReturnType<typeof createTextBoard>;
 
   private readonly championGroup = new THREE.Group();
   private readonly championAnchor = new THREE.Group();
   private readonly championRing: THREE.Mesh;
   private readonly championBeam: THREE.Mesh;
-  private readonly championSign: ReturnType<typeof createTextBoard>;
   private championPetMesh: THREE.Object3D | null = null;
   private championPetData: OwnedPet | null = null;
   private championBeamAnimated = false;
@@ -320,9 +377,33 @@ export class BasePlotHandle {
   private readonly signboard: ReturnType<typeof createTextBoard>;
   private readonly holoFrameMesh: THREE.Mesh;
 
+  // 个人主题进度拱门 + Slot 0 空降发射炮 / Slot 1-5 邻居免费蹭车门 + 天降炫光光柱
+  private readonly baseTrimMat: THREE.MeshStandardMaterial;
+  private readonly defaultBaseTrimColor: string;
+  private readonly portalCannonOffset: { x: number; y: number; z: number };
+  private readonly portalCannonGroup = new THREE.Group();
+  private readonly portalArchMat: THREE.MeshStandardMaterial;
+  private readonly portalMiniLandmarkPivot = new THREE.Group();
+  private readonly portalMiniGemMat: THREE.MeshStandardMaterial;
+  private readonly portalMiniRingMat: THREE.MeshStandardMaterial;
+  private readonly portalCurtainMat: THREE.MeshBasicMaterial | null;
+  private readonly cannonBeaconRing: THREE.Mesh | null;
+  private readonly cannonBeaconMat: THREE.MeshStandardMaterial | null;
+  private readonly portalSign: ReturnType<typeof createTextBoard>;
+  private portalThemeKey = '';
+  private cannonW4Pulse = false;
+
+  private readonly skyArrivalGroup = new THREE.Group();
+  private readonly skyArrivalOuterMat: THREE.MeshBasicMaterial;
+  private readonly skyArrivalCoreMat: THREE.MeshBasicMaterial;
+  private readonly skyArrivalPulseRing: THREE.Mesh;
+  private readonly skyArrivalPulseMat: THREE.MeshBasicMaterial;
+  private skyArrivalTimer = 0;
+
   private elapsed = 0;
   private padHighlighted = false;
   private snowballReady = false;
+  private staminaReady = false;
   private treeReady = false;
   private sleighAnimTimer = 0;
   private sleighDispatching = false;
@@ -339,15 +420,7 @@ export class BasePlotHandle {
     this.root.position.set(plot.origin.x, plot.origin.y, plot.origin.z);
     this.root.rotation.y = plot.facingAngleY;
 
-    // 1. V2 开放式 0.22m 低矮发光嵌入基地平台（彻底取消三面木栅栏切割感）
-    const floorColor =
-      worldId === 'w1'
-        ? '#e2e8f0'
-        : worldId === 'w2'
-          ? '#fde68a'
-          : worldId === 'w3'
-            ? '#312e81'
-            : '#7f1d1d';
+    // 1. V4 规整 28×28m (half = 14m) 轻奢云石底座（完全无重叠）
     const trimColor =
       worldId === 'w1'
         ? '#38bdf8'
@@ -358,46 +431,48 @@ export class BasePlotHandle {
             : '#facc15';
 
     const yardFloor = new THREE.Mesh(
-      new THREE.BoxGeometry(28, 0.22, 32),
+      new THREE.BoxGeometry(28, 0.22, 28),
       new THREE.MeshStandardMaterial({
         map: getBaseYardTexture(worldId),
         color: '#ffffff',
-        roughness: 0.65,
+        roughness: 0.58,
       })
     );
-    yardFloor.position.set(0, 0.11, -3);
+    yardFloor.position.set(0, 0.11, 0);
     yardFloor.receiveShadow = true;
     this.root.add(yardFloor);
 
-    // 入口积雪迎宾木栈道台阶（z = -19.5）
+    // 入口积雪迎宾木栈道台阶（z = -14.4）
     const woodMat = new THREE.MeshStandardMaterial({ color: '#b45309', roughness: 0.72 });
     const frostMat = new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.68 });
-    for (let s = 0; s < 3; s++) {
-      const plank = new THREE.Mesh(new THREE.BoxGeometry(8.8, 0.14, 0.8), woodMat);
-      plank.position.set(0, 0.12 - s * 0.03, -19.3 - s * 0.85);
+    for (let s = 0; s < 2; s++) {
+      const plank = new THREE.Mesh(new THREE.BoxGeometry(8.2, 0.12, 0.75), woodMat);
+      plank.position.set(0, 0.1 - s * 0.03, -14.4 - s * 0.8);
       plank.receiveShadow = true;
       this.root.add(plank);
     }
     for (const side of [-1, 1] as const) {
-      const snowEdge = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.2, 2.7), frostMat);
-      snowEdge.position.set(side * 4.7, 0.14, -20.1);
+      const snowEdge = new THREE.Mesh(new THREE.BoxGeometry(0.8, 0.18, 1.8), frostMat);
+      snowEdge.position.set(side * 4.4, 0.12, -14.8);
       this.root.add(snowEdge);
     }
 
-    const trimMat = new THREE.MeshStandardMaterial({
+    this.defaultBaseTrimColor = trimColor;
+    this.baseTrimMat = new THREE.MeshStandardMaterial({
       color: trimColor,
       emissive: trimColor,
       emissiveIntensity: 0.45,
       roughness: 0.35,
     });
-    const trimL = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.18, 32.4), trimMat);
-    trimL.position.set(-14.1, 0.12, -3);
-    const trimR = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.18, 32.4), trimMat);
-    trimR.position.set(14.1, 0.12, -3);
-    const trimBack = new THREE.Mesh(new THREE.BoxGeometry(28.6, 0.18, 0.45), trimMat);
-    trimBack.position.set(0, 0.12, 13.1);
-    const trimFront = new THREE.Mesh(new THREE.BoxGeometry(28.6, 0.14, 0.45), trimMat);
-    trimFront.position.set(0, 0.1, -19.1);
+    const trimMat = this.baseTrimMat;
+    const trimL = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.18, 28.4), trimMat);
+    trimL.position.set(-14.0, 0.12, 0);
+    const trimR = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.18, 28.4), trimMat);
+    trimR.position.set(14.0, 0.12, 0);
+    const trimBack = new THREE.Mesh(new THREE.BoxGeometry(28.4, 0.18, 0.42), trimMat);
+    trimBack.position.set(0, 0.12, 14.0);
+    const trimFront = new THREE.Mesh(new THREE.BoxGeometry(28.4, 0.14, 0.42), trimMat);
+    trimFront.position.set(0, 0.1, -14.0);
     this.root.add(trimL, trimR, trimBack, trimFront);
 
     // 4 角矮圣诞光柱（开放不挡路）
@@ -407,71 +482,106 @@ export class BasePlotHandle {
       emissiveIntensity: 1.2,
     });
     for (const [bx, bz] of [
-      [-13.8, -18.8],
-      [13.8, -18.8],
-      [-13.8, 12.8],
-      [13.8, 12.8],
+      [-13.5, -13.5],
+      [13.5, -13.5],
+      [-13.5, 13.5],
+      [13.5, 13.5],
     ] as const) {
-      const post = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.28, 1.3, 8), trimMat);
-      post.position.set(bx, 0.65, bz);
-      const orb = new THREE.Mesh(new THREE.SphereGeometry(0.32, 8, 6), bollardLampMat);
-      orb.position.set(bx, 1.4, bz);
+      const post = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.26, 1.2, 8), trimMat);
+      post.position.set(bx, 0.6, bz);
+      const orb = new THREE.Mesh(new THREE.SphereGeometry(0.3, 8, 6), bollardLampMat);
+      orb.position.set(bx, 1.3, bz);
       this.root.add(post, orb);
     }
 
-    // 2. 主题木屋 / 海岛小屋 / 赛博舱（后方中央）
+    // 2. 主题木屋 / 荣耀小宫殿（置于后中轴 z=+12.5，烘托 C 位冠军宠）
     this.buildThemedCabin(worldId);
 
-    // 3. 发光皮纳塔圆盘（pinataPadOffset）
+    // 3. 发光皮纳塔圆盘（pinataPadOffset = (0, 0.15, -10.5)）
     const padGroup = new THREE.Group();
     padGroup.position.set(
       plot.pinataPadOffset.x,
-      plot.pinataPadOffset.y + 0.3,
+      plot.pinataPadOffset.y + 0.25,
       plot.pinataPadOffset.z
     );
     const padBase = new THREE.Mesh(
-      new THREE.CylinderGeometry(4.4, 4.85, 0.36, 24),
+      new THREE.CylinderGeometry(3.6, 4.0, 0.3, 24),
       new THREE.MeshStandardMaterial({ color: '#f8fafc', roughness: 0.28 })
     );
     const padCandyTrim = new THREE.Mesh(
-      new THREE.TorusGeometry(4.62, 0.16, 8, 28),
+      new THREE.TorusGeometry(3.8, 0.14, 8, 28),
       new THREE.MeshStandardMaterial({ color: '#ef4444', emissive: '#dc2626', emissiveIntensity: 0.2 })
     );
     padCandyTrim.rotation.x = Math.PI / 2;
-    padCandyTrim.position.y = -0.06;
+    padCandyTrim.position.y = -0.05;
     const padInnerMat = new THREE.MeshStandardMaterial({
       color: '#facc15',
       emissive: '#f59e0b',
       emissiveIntensity: 0.85,
       roughness: 0.25,
     });
-    this.padInner = new THREE.Mesh(new THREE.CylinderGeometry(3.8, 3.8, 0.42, 24), padInnerMat);
+    this.padInner = new THREE.Mesh(new THREE.CylinderGeometry(3.1, 3.1, 0.36, 24), padInnerMat);
     const padRingMat = new THREE.MeshStandardMaterial({
       color: '#38bdf8',
       emissive: '#38bdf8',
       emissiveIntensity: 1.1,
       roughness: 0.2,
     });
-    this.padRing = new THREE.Mesh(new THREE.TorusGeometry(4.35, 0.18, 8, 32), padRingMat);
+    this.padRing = new THREE.Mesh(new THREE.TorusGeometry(3.6, 0.16, 8, 32), padRingMat);
     this.padRing.rotation.x = Math.PI / 2;
-    this.padRing.position.y = 0.24;
+    this.padRing.position.y = 0.22;
     padGroup.add(padBase, padCandyTrim, this.padInner, this.padRing);
     this.root.add(padGroup);
 
-    // 4. 6–12 格发光宠物展台（左右双排布置，支持最多 12 只同时炫耀）
+    // V5: 玩家 Slot 0 门口冲天回家光柱（高空俯视/远端滚球回头 1 秒定位自家）
+    if (plot.slotIndex === 0) {
+      const homeBeaconMat = new THREE.MeshBasicMaterial({
+        color: '#38bdf8',
+        transparent: true,
+        opacity: 0.16,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+        fog: false,
+      });
+      const homeBeacon = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.45, 0.85, 38, 12, 1, true),
+        homeBeaconMat
+      );
+      homeBeacon.position.set(plot.pinataPadOffset.x, 19.5, plot.pinataPadOffset.z);
+      const beaconHalo = new THREE.Mesh(
+        new THREE.TorusGeometry(2.6, 0.16, 8, 24),
+        new THREE.MeshBasicMaterial({
+          color: '#facc15',
+          transparent: true,
+          opacity: 0.72,
+          fog: false,
+        })
+      );
+      beaconHalo.rotation.x = Math.PI / 2;
+      beaconHalo.position.set(plot.pinataPadOffset.x, 22, plot.pinataPadOffset.z);
+      this.root.add(homeBeacon, beaconHalo);
+    }
+
+    // V5 前院功能区色块地毯（雪球升级蓝毯 + 健身热身绿毯，0-GC 共享几何材质）
+    const snowRugBorder = new THREE.Mesh(SHARED_RUG_BORDER_GEO, SHARED_SNOWBALL_RUG_BORDER_MAT);
+    snowRugBorder.position.set(plot.snowballStationOffset.x, 0.23, plot.snowballStationOffset.z);
+    const snowRug = new THREE.Mesh(SHARED_RUG_GEO, SHARED_SNOWBALL_RUG_MAT);
+    snowRug.position.set(plot.snowballStationOffset.x, 0.245, plot.snowballStationOffset.z);
+    const staminaOffset = plot.staminaStationOffset ?? { x: 8.5, y: 0.2, z: -5.5 };
+    const fitRugBorder = new THREE.Mesh(SHARED_RUG_BORDER_GEO, SHARED_FITNESS_RUG_BORDER_MAT);
+    fitRugBorder.position.set(staminaOffset.x, 0.23, staminaOffset.z);
+    const fitRug = new THREE.Mesh(SHARED_RUG_GEO, SHARED_FITNESS_RUG_MAT);
+    fitRug.position.set(staminaOffset.x, 0.245, staminaOffset.z);
+    this.root.add(snowRugBorder, snowRug, fitRugBorder, fitRug);
+
+    // 4. V4 视觉减法：每座基地最多 6 座活跃宠展台（排布在后半区小屋/圣诞树两侧，绝不挡前路）
     const pedPositions: Array<[number, number]> = [
-      [-10.5, -9],
-      [-10.5, -4],
-      [-10.5, 1],
-      [10.5, -9],
-      [10.5, -4],
-      [10.5, 1],
-      [-6.8, 1.5],
-      [-3.4, 1.5],
-      [0, 1.5],
-      [3.4, 1.5],
-      [6.8, 1.5],
-      [0, -4.5],
+      [-5.6, 2.2],
+      [5.6, 2.2],
+      [-5.6, 5.8],
+      [5.6, 5.8],
+      [-11.2, 4.0],
+      [11.2, 4.0],
     ];
     const pedMat = new THREE.MeshStandardMaterial({ color: '#f8fafc', roughness: 0.28 });
     const pedCandyCollarMat = new THREE.MeshStandardMaterial({
@@ -487,23 +597,23 @@ export class BasePlotHandle {
       roughness: 0.25,
     });
 
-    for (let i = 0; i < 12; i++) {
+    for (let i = 0; i < pedPositions.length; i++) {
       const [px, pz] = pedPositions[i]!;
       const ped = new THREE.Group();
-      ped.position.set(px, 0.4, pz);
-      const base = new THREE.Mesh(new THREE.CylinderGeometry(1.15, 1.35, 0.45, 12), pedMat);
-      base.position.y = 0.22;
-      const collar = new THREE.Mesh(new THREE.TorusGeometry(1.26, 0.08, 6, 16), pedCandyCollarMat);
+      ped.position.set(px, 0.35, pz);
+      const base = new THREE.Mesh(new THREE.CylinderGeometry(1.1, 1.3, 0.42, 12), pedMat);
+      base.position.y = 0.21;
+      const collar = new THREE.Mesh(new THREE.TorusGeometry(1.2, 0.08, 6, 16), pedCandyCollarMat);
       collar.rotation.x = Math.PI / 2;
       collar.position.y = 0.1;
-      const top = new THREE.Mesh(new THREE.CylinderGeometry(1.05, 1.05, 0.1, 12), glowDiscMat);
-      top.position.y = 0.46;
+      const top = new THREE.Mesh(new THREE.CylinderGeometry(1.0, 1.0, 0.1, 12), glowDiscMat);
+      top.position.y = 0.44;
       const anchor = new THREE.Group();
-      anchor.position.y = 0.52;
+      anchor.position.y = 0.5;
       const beam = new THREE.Mesh(
         new THREE.CylinderGeometry(0.68, 0.96, 7.5, 10, 1, true),
         new THREE.MeshBasicMaterial({
-          color: '#a855f7',
+          color: '#f43f5e',
           transparent: true,
           opacity: 0.24,
           side: THREE.DoubleSide,
@@ -511,12 +621,12 @@ export class BasePlotHandle {
           blending: THREE.AdditiveBlending,
         })
       );
-      beam.position.y = 0.52 + 3.75;
+      beam.position.y = 0.5 + 3.75;
       beam.visible = false;
-      const baseShadow = createContactShadow(1.5, -0.16);
-      const topShadow = createContactShadow(0.85, 0.525);
+      const baseShadow = createContactShadow(1.45, -0.14);
+      const topShadow = createContactShadow(0.82, 0.505);
       ped.add(baseShadow, base, collar, top, topShadow, anchor, beam);
-      ped.visible = i < 6; // 默认先亮起 6 格，解锁更多槽位自动亮起至 12 格
+      ped.visible = true;
       this.root.add(ped);
       this.pedestals.push(ped);
       this.pedestalAnchors.push(anchor);
@@ -524,23 +634,23 @@ export class BasePlotHandle {
       this.pedestalBeamAnimated.push(false);
     }
 
-    // 5. 动态拔节圣诞树（treeOffset 略向内收拢，确保桌面端与手机竖屏都完整可见不切边）
-    const treeX = plot.treeOffset.x * 0.68;
-    const treeZ = plot.treeOffset.z - 1.6;
-    this.treeGroup.position.set(treeX, 0.4, treeZ);
+    // 5. 动态拔节圣诞树（treeOffset = (-9, 0, 9)）
+    const treeX = plot.treeOffset.x;
+    const treeZ = plot.treeOffset.z;
+    this.treeGroup.position.set(treeX, 0.35, treeZ);
     const { starMesh } = this.buildXmasTree();
     this.treeStarMesh = starMesh;
     this.root.add(this.treeGroup);
 
-    // 6. 门口圣诞驯鹿雪橇（sleighOffset）
-    this.sleighGroup.position.set(plot.sleighOffset.x, 0.4, plot.sleighOffset.z);
+    // 6. 后侧圣诞驯鹿雪橇（sleighOffset = (9, 0, 9)）
+    this.sleighGroup.position.set(plot.sleighOffset.x, 0.35, plot.sleighOffset.z);
     this.buildReindeerSleigh();
     this.root.add(this.sleighGroup);
 
-    // 7. 离线巨型黄金雪球皮纳塔（offlineBallOffset）
+    // 7. 离线巨型黄金雪球皮纳塔（offlineBallOffset = (-9.5, 0, 0)）
     this.offlineBallGroup.position.set(
       plot.offlineBallOffset.x,
-      0.4,
+      0.35,
       plot.offlineBallOffset.z
     );
     const { ballMesh, sign } = this.buildOfflineGoldenPinata();
@@ -549,8 +659,8 @@ export class BasePlotHandle {
     this.offlineBallGroup.visible = false;
     this.root.add(this.offlineBallGroup);
 
-    // 8. 空缺 / 跨岛全息门牌（悬停在圣诞树树尖上方并内收，保证竖屏不切左边界且不遮挡角色）
-    this.signboard = createTextBoard(512, 160, 4.0, 1.28);
+    // 8. 基地主招牌 #1（悬停在圣诞树树尖上方，简洁不糊屏）
+    this.signboard = createTextBoard(512, 160, 4.2, 1.32);
     this.signboardBaseY = 7.1;
     this.signboard.sprite.position.set(treeX, this.signboardBaseY, treeZ);
     this.root.add(this.signboard.sprite);
@@ -563,16 +673,15 @@ export class BasePlotHandle {
       opacity: 0.45,
       wireframe: true,
     });
-    this.holoFrameMesh = new THREE.Mesh(new THREE.BoxGeometry(4.3, 1.48, 0.22), holoMat);
+    this.holoFrameMesh = new THREE.Mesh(new THREE.BoxGeometry(4.4, 1.48, 0.22), holoMat);
     this.holoFrameMesh.position.set(treeX, this.signboardBaseY, treeZ);
     this.holoFrameMesh.visible = false;
     this.root.add(this.holoFrameMesh);
 
-    // 9. V2 左右双实体 3D 升级台（雪球强化台 / 圣诞树转生台）+ C 位冠军展台
+    // 9. V4 三大实体 3D 升级台（左前雪球工坊 / 右前体力疾风靴台 / 树旁圣诞树转生台）+ C 位冠军展台
     const snowStationBuilt = this.buildSnowballUpgradeStation();
     this.snowballStationRing = snowStationBuilt.ring;
     this.snowballReadyArrow = snowStationBuilt.arrow;
-    this.snowballStationSign = snowStationBuilt.sign;
     this.snowballStationGroup.position.set(
       plot.snowballStationOffset.x,
       plot.snowballStationOffset.y,
@@ -580,10 +689,20 @@ export class BasePlotHandle {
     );
     this.root.add(this.snowballStationGroup);
 
+    this.staminaStationOffset = plot.staminaStationOffset ?? { x: 8.5, y: 0.2, z: -6 };
+    const staminaStationBuilt = this.buildStaminaUpgradeStation();
+    this.staminaStationRing = staminaStationBuilt.ring;
+    this.staminaReadyArrow = staminaStationBuilt.arrow;
+    this.staminaStationGroup.position.set(
+      this.staminaStationOffset.x,
+      this.staminaStationOffset.y,
+      this.staminaStationOffset.z
+    );
+    this.root.add(this.staminaStationGroup);
+
     const treeStationBuilt = this.buildTreeUpgradeStation();
     this.treeStationRing = treeStationBuilt.ring;
     this.treeReadyArrow = treeStationBuilt.arrow;
-    this.treeStationSign = treeStationBuilt.sign;
     this.treeStationGroup.position.set(
       plot.treeStationOffset.x,
       plot.treeStationOffset.y,
@@ -594,7 +713,6 @@ export class BasePlotHandle {
     const champBuilt = this.buildChampionPedestal();
     this.championRing = champBuilt.ring;
     this.championBeam = champBuilt.beam;
-    this.championSign = champBuilt.sign;
     this.rebirthSilverRing = champBuilt.rebirthSilverRing;
     this.championGroup.position.set(
       plot.championOffset.x,
@@ -603,37 +721,79 @@ export class BasePlotHandle {
     );
     this.root.add(this.championGroup);
 
-    // 10. V2 5 档圣诞荣耀阶梯（0-GC 预建显隐切换组）
+    // 10. V4 5 档圣诞荣耀阶梯（严守 28×28m 内边界）
     const prestigeBuilt = this.buildPrestigeEvolutions();
     this.tier3HoloRing = prestigeBuilt.tier3HoloRing;
     this.tier4SkyCrown = prestigeBuilt.tier4SkyCrown;
+
+    // 10.5 个人主题进度拱门 + Slot 0 空降发射炮 / Slot 1-5 邻居蹭车门（基地招牌 #2）
+    this.portalCannonOffset = plot.portalCannonOffset ?? { x: 9.5, y: 0.2, z: 0 };
+    const portalBuilt = this.buildPortalCannonArch(plot.slotIndex === 0);
+    this.portalArchMat = portalBuilt.archMat;
+    this.portalMiniGemMat = portalBuilt.miniGemMat;
+    this.portalMiniRingMat = portalBuilt.miniRingMat;
+    this.portalCurtainMat = portalBuilt.curtainMat;
+    this.cannonBeaconRing = portalBuilt.beaconRing;
+    this.cannonBeaconMat = portalBuilt.beaconMat;
+    this.portalSign = portalBuilt.sign;
+    this.portalCannonGroup.position.set(
+      this.portalCannonOffset.x,
+      this.portalCannonOffset.y,
+      this.portalCannonOffset.z
+    );
+    this.root.add(this.portalCannonGroup);
+
+    // 10.6 预分配 1.6s 天降炫光光柱与脉冲光圈（0-GC 复用）
+    const skyBeamBuilt = this.buildSkyBeamArrivalRig();
+    this.skyArrivalOuterMat = skyBeamBuilt.outerMat;
+    this.skyArrivalCoreMat = skyBeamBuilt.coreMat;
+    this.skyArrivalPulseRing = skyBeamBuilt.pulseRing;
+    this.skyArrivalPulseMat = skyBeamBuilt.pulseMat;
+    this.skyArrivalGroup.position.set(plot.pinataPadOffset.x, 0.2, plot.pinataPadOffset.z);
+    this.skyArrivalGroup.visible = false;
+    this.root.add(this.skyArrivalGroup);
 
     // 全部子部件初始化完毕后再同步初始树高、荣耀形态与牌匾悬停高度
     this.setPrestigeTier(0, 0);
     this.setTreeLevel(1, 0, false);
 
     // 11. 0-GC 地面软接触阴影与 3D 射线点击 userData 绑定
-    this.treeGroup.add(createContactShadow(3.1, -0.16));
-    this.sleighGroup.add(createContactShadow(3.0, -0.16));
-    this.championGroup.add(createContactShadow(3.3, -0.16));
-    this.championGroup.add(createContactShadow(1.45, 0.745));
+    this.treeGroup.add(createContactShadow(2.9, -0.14));
+    this.sleighGroup.add(createContactShadow(2.8, -0.14));
+    this.championGroup.add(createContactShadow(3.0, -0.14));
+    this.championGroup.add(createContactShadow(1.4, 0.745));
 
     tagObjectInteractive(this.root, {
       interactiveKind: 'neighbor_base',
       slotIndex: plot.slotIndex,
     });
     tagObjectInteractive(this.snowballStationGroup, {
-      interactiveKind: 'upgrade_station',
+      interactiveKind: 'snowball_station',
       tab: 'snowball',
       slotIndex: plot.slotIndex,
     });
+    tagObjectInteractive(this.staminaStationGroup, {
+      interactiveKind: 'stamina_station',
+      tab: 'stamina',
+      slotIndex: plot.slotIndex,
+    });
     tagObjectInteractive(this.treeStationGroup, {
-      interactiveKind: 'upgrade_station',
+      interactiveKind: 'tree_station',
       tab: 'tree',
+      slotIndex: plot.slotIndex,
+    });
+    tagObjectInteractive(this.portalCannonGroup, {
+      interactiveKind: 'portal_cannon',
+      isPlayerCannon: plot.slotIndex === 0,
+      neighborSlot: plot.slotIndex,
       slotIndex: plot.slotIndex,
     });
     tagObjectInteractive(this.offlineBallGroup, {
       interactiveKind: 'offline_pinata',
+      slotIndex: plot.slotIndex,
+    });
+    tagObjectInteractive(this.sleighGroup, {
+      interactiveKind: 'sleigh_bell',
       slotIndex: plot.slotIndex,
     });
   }
@@ -694,7 +854,6 @@ export class BasePlotHandle {
       this.championPetMesh = null;
       this.championBeam.visible = false;
       this.championBeamAnimated = false;
-      this.championSign.updateText('🏆 冠军巨兽展台', '抓获首只萌宠自动登台', '#facc15', false);
       return;
     }
 
@@ -702,7 +861,8 @@ export class BasePlotHandle {
     this.championBeamAnimated = applyRarityBeamVisual(
       this.championBeam,
       sp.rarity,
-      pet.mutation
+      pet.mutation,
+      pet.sizeTier
     );
 
     const sig = `${pet.uid}:${pet.speciesId}:${pet.mutation}:${pet.sizeTier}:${pet.star}:${this.currentPrestigeTier}:${this.currentRebirth}`;
@@ -722,40 +882,26 @@ export class BasePlotHandle {
     });
     this.championAnchor.add(mesh);
     this.championPetMesh = mesh;
-
-    const starStr = pet.star > 0 ? ` ${'★'.repeat(pet.star)}` : '';
-    const tierBadge = this.currentPrestigeTier >= 1 ? ` · ${scaleMult.toFixed(1)}x` : '';
-    this.championSign.updateText(
-      `🏆 ${sp.displayName}${starStr}`,
-      `冠军展台${tierBadge} (${pet.sizeTier})`,
-      '#fde047',
-      false
-    );
   }
 
   public updateUpgradeStations(
-    snowballLabel: string,
+    _snowballLabel: string,
     snowballReady: boolean,
-    treeLabel: string,
-    treeReady: boolean
+    _treeLabel: string,
+    treeReady: boolean,
+    staminaReady = this.staminaReady
   ): void {
     this.snowballReady = snowballReady;
+    this.staminaReady = staminaReady;
     this.treeReady = treeReady;
     this.snowballReadyArrow.visible = snowballReady;
+    this.staminaReadyArrow.visible = staminaReady;
     this.treeReadyArrow.visible = treeReady;
+  }
 
-    this.snowballStationSign.updateText(
-      '❄️ 雪球强化台',
-      snowballLabel,
-      snowballReady ? '#4ade80' : '#38bdf8',
-      false
-    );
-    this.treeStationSign.updateText(
-      '🎄 圣诞树 / 转生台',
-      treeLabel,
-      treeReady ? '#facc15' : '#4ade80',
-      false
-    );
+  public updateStaminaStation(staminaReady: boolean): void {
+    this.staminaReady = staminaReady;
+    this.staminaReadyArrow.visible = staminaReady;
   }
 
   private toWorldPosition(offset: { x: number; y: number; z: number }): THREE.Vector3 {
@@ -765,12 +911,30 @@ export class BasePlotHandle {
   }
 
   public getInteractiveStationWorldPositions(): BaseInteractiveStationPositions {
+    const staminaWorld = this.toWorldPosition(this.staminaStationOffset);
     return {
       snowballStation: this.toWorldPosition(this.plot.snowballStationOffset),
+      staminaStation: staminaWorld,
+      staminaStationWorldPos: staminaWorld.clone(),
       treeStation: this.toWorldPosition(this.plot.treeStationOffset),
       championPedestal: this.toWorldPosition(this.plot.championOffset),
       pinataPad: this.toWorldPosition(this.plot.pinataPadOffset),
+      portalCannon: this.toWorldPosition(this.portalCannonOffset),
+      sleighBell: this.toWorldPosition(this.plot.sleighOffset),
     };
+  }
+
+  public getLaunchCannonWorldPosition(): THREE.Vector3 {
+    return this.toWorldPosition(this.portalCannonOffset);
+  }
+
+  public triggerSkyBeamArrival(colorHex = '#38bdf8'): void {
+    this.skyArrivalOuterMat.color.set(colorHex);
+    this.skyArrivalPulseMat.color.set(colorHex);
+    this.skyArrivalCoreMat.color.set('#ffffff');
+    this.skyArrivalTimer = 1.6;
+    this.skyArrivalGroup.visible = true;
+    this.skyArrivalPulseRing.scale.setScalar(0.45);
   }
 
   private getChampionScaleMultiplier(): number {
@@ -824,7 +988,7 @@ export class BasePlotHandle {
   }
 
   public setEquippedPets(equippedPets: OwnedPet[], maxSlots: number): void {
-    const visiblePedCount = Math.min(12, Math.max(6, maxSlots));
+    const visiblePedCount = Math.min(this.pedestals.length, Math.max(1, maxSlots));
     for (let i = 0; i < this.pedestals.length; i++) {
       this.pedestals[i]!.visible = i < visiblePedCount;
     }
@@ -862,7 +1026,8 @@ export class BasePlotHandle {
         this.pedestalBeamAnimated[slotIdx] = applyRarityBeamVisual(
           beam,
           sp.rarity,
-          pet.mutation
+          pet.mutation,
+          pet.sizeTier
         );
       }
 
@@ -881,10 +1046,10 @@ export class BasePlotHandle {
   }
 
   /**
-   * 6 人神兽炫耀大道专用：渲染邻居展台阵容（支持 6~12 只大号神兽 + 自动点亮稀有度通天光柱 + 冠军展台联动）
+   * 外环 6 家居民区展示：最多 6 座活跃神兽展台 + mythic/Mega/Titan 光柱 + C 位冠军联动
    */
   public setNeighborShowcasePets(showcasePets: NeighborShowcasePet[]): void {
-    const visiblePedCount = Math.max(6, Math.min(this.pedestals.length, showcasePets.length));
+    const visiblePedCount = Math.min(this.pedestals.length, Math.max(1, showcasePets.length));
     for (let i = 0; i < this.pedestals.length; i++) {
       this.pedestals[i]!.visible = i < visiblePedCount;
     }
@@ -919,7 +1084,8 @@ export class BasePlotHandle {
           this.pedestalBeamAnimated[i] = applyRarityBeamVisual(
             beam,
             sp.rarity,
-            pet.mutation
+            pet.mutation,
+            pet.sizeTier
           );
         }
 
@@ -947,7 +1113,6 @@ export class BasePlotHandle {
           this.championPetMesh = null;
           this.championBeam.visible = false;
           this.championBeamAnimated = false;
-          this.championSign.updateText('🏆 冠军巨兽展台', '等待神兽登台展示', '#facc15', false);
         }
         return;
       }
@@ -980,15 +1145,8 @@ export class BasePlotHandle {
       this.championBeamAnimated = applyRarityBeamVisual(
         this.championBeam,
         sp.rarity,
-        best.mutation
-      );
-
-      const starStr = best.star > 0 ? ` ${'★'.repeat(best.star)}` : '';
-      this.championSign.updateText(
-        `🏆 ${sp.displayName}${starStr}`,
-        `大道霸主 · ${scaleMult.toFixed(1)}x (${best.sizeTier})`,
-        '#fde047',
-        false
+        best.mutation,
+        best.sizeTier
       );
     }
   }
@@ -1015,10 +1173,10 @@ export class BasePlotHandle {
     this.offlineBallGroup.visible = active;
     if (!active) return;
 
-    const radius = THREE.MathUtils.clamp(diameter * 0.5, 1.5, 4.5);
+    const radius = THREE.MathUtils.clamp(diameter * 0.42, 1.4, 3.2);
     this.offlineBallMesh.scale.setScalar(radius);
     this.offlineBallMesh.position.y = radius;
-    this.offlineSign.sprite.position.y = radius * 2 + 2.2;
+    this.offlineSign.sprite.position.y = radius * 2 + 1.8;
     this.offlineSign.updateText(
       `🎁 离线黄金大雪球 (${diameter.toFixed(1)}m)`,
       `点击踢爆领 +${Math.round(coins).toLocaleString()} 金币!`,
@@ -1057,6 +1215,157 @@ export class BasePlotHandle {
         `🎄 圣诞树 Lv.${opts.treeLevel} (${getTreeHeightMeters(opts.treeLevel)}m)`,
         accent,
         false
+      );
+    }
+
+    const portalWorld =
+      this.plot.slotIndex === 0
+        ? (opts.highestUnlockedWorld ?? opts.currentWorld)
+        : opts.currentWorld;
+    this.syncPortalArchTheme(portalWorld);
+  }
+
+  public updateBaseVisual(opts: BaseVisualUpdateInput): void {
+    if (opts.prestigeTier !== undefined) {
+      this.setPrestigeTier(opts.prestigeTier, this.currentRebirth);
+    }
+    this.setTreeLevel(opts.treeLevel, this.currentRebirth, this.hasStarterStar);
+    if (opts.sleighProgress !== undefined) {
+      this.setSleighState(Math.round(opts.sleighProgress * 6), opts.sleighProgress > 0.94);
+    }
+    if (opts.showcasePets) {
+      this.setNeighborShowcasePets(opts.showcasePets);
+    }
+    this.setSignboard({
+      ownerName: opts.ownerName,
+      isLocalPlayer: opts.isLocalPlayer ?? this.plot.slotIndex === 0,
+      currentWorld: opts.currentWorld,
+      treeLevel: opts.treeLevel,
+      isTopGifter: opts.isTopGifter,
+      highestUnlockedWorld: opts.highestUnlockedWorld,
+    });
+  }
+
+  private syncPortalArchTheme(worldId: WorldId): void {
+    const isPlayerSlot = this.plot.slotIndex === 0;
+    const key = `${isPlayerSlot ? 'P' : 'N'}|${worldId}`;
+    if (key === this.portalThemeKey) return;
+    this.portalThemeKey = key;
+
+    const themeMap: Record<
+      WorldId,
+      {
+        archColor: string;
+        playerBodyColor: string;
+        gemColor: string;
+        beaconColor: string;
+        worldName: string;
+        miniScaleXZ: number;
+        miniScaleY: number;
+        signColor: string;
+        playerTitle: string;
+        playerSub: string;
+      }
+    > = {
+      w1: {
+        archColor: '#38bdf8',
+        playerBodyColor: '#ef4444',
+        gemColor: '#bae6fd',
+        beaconColor: '#38bdf8',
+        worldName: 'W1 北极雪坡',
+        miniScaleXZ: 1.0,
+        miniScaleY: 1.0,
+        signColor: '#38bdf8',
+        playerTitle: '🚀 前线空降发射炮',
+        playerSub: '解锁 W2+ 后踩入 0.3s 直飞浮岛',
+      },
+      w2: {
+        archColor: '#f59e0b',
+        playerBodyColor: '#f59e0b',
+        gemColor: '#fde047',
+        beaconColor: '#f59e0b',
+        worldName: 'W2 热带浮岛',
+        miniScaleXZ: 1.12,
+        miniScaleY: 1.28,
+        signColor: '#f59e0b',
+        playerTitle: '🌴 W2 热带空降炮',
+        playerSub: '踩入 0.3s 或点击直飞热带浮岛!',
+      },
+      w3: {
+        archColor: '#c084fc',
+        playerBodyColor: '#a855f7',
+        gemColor: '#22d3ee',
+        beaconColor: '#c084fc',
+        worldName: 'W3 赛博浮岛',
+        miniScaleXZ: 1.22,
+        miniScaleY: 1.45,
+        signColor: '#c084fc',
+        playerTitle: '🌌 W3 赛博空降炮',
+        playerSub: '踩入 0.3s 或点击直飞赛博浮岛!',
+      },
+      w4: {
+        archColor: '#facc15',
+        playerBodyColor: '#facc15',
+        gemColor: '#fde047',
+        beaconColor: '#facc15',
+        worldName: 'W4 烟花浮岛',
+        miniScaleXZ: 1.35,
+        miniScaleY: 1.68,
+        signColor: '#facc15',
+        playerTitle: '🐉 W4 鎏金空降炮 · 跨年浮岛',
+        playerSub: '踩入 0.3s 或点击直飞 W4 神龙岛!',
+      },
+      plaza: {
+        archColor: '#fb923c',
+        playerBodyColor: '#ef4444',
+        gemColor: '#fde047',
+        beaconColor: '#fb923c',
+        worldName: '中央狂欢广场',
+        miniScaleXZ: 1.0,
+        miniScaleY: 1.0,
+        signColor: '#38bdf8',
+        playerTitle: '🚀 前线空降发射炮',
+        playerSub: '解锁 W2+ 后踩入 0.3s 直飞浮岛',
+      },
+    };
+
+    const theme = themeMap[worldId] ?? themeMap.w1;
+    this.portalArchMat.color.set(isPlayerSlot ? theme.playerBodyColor : theme.archColor);
+    this.portalArchMat.emissive.set(theme.archColor);
+    this.portalArchMat.emissiveIntensity = isPlayerSlot && worldId === 'w4' ? 0.95 : 0.55;
+    this.portalMiniGemMat.color.set(theme.gemColor);
+    this.portalMiniGemMat.emissive.set(theme.archColor);
+    this.portalMiniRingMat.color.set(theme.archColor);
+    this.portalMiniRingMat.emissive.set(theme.gemColor);
+    this.portalMiniLandmarkPivot.scale.set(theme.miniScaleXZ, theme.miniScaleY, theme.miniScaleXZ);
+
+    if (this.portalCurtainMat) {
+      this.portalCurtainMat.color.set(theme.archColor);
+    }
+
+    if (isPlayerSlot) {
+      this.cannonW4Pulse = worldId === 'w4';
+      if (this.cannonBeaconMat) {
+        this.cannonBeaconMat.color.set(theme.beaconColor);
+        this.cannonBeaconMat.emissive.set(theme.beaconColor);
+        this.cannonBeaconMat.emissiveIntensity = this.cannonW4Pulse ? 1.55 : 0.9;
+      }
+      if (this.cannonW4Pulse) {
+        this.baseTrimMat.color.set('#facc15');
+        this.baseTrimMat.emissive.set('#f59e0b');
+        this.baseTrimMat.emissiveIntensity = 0.92;
+      } else {
+        this.baseTrimMat.color.set(this.defaultBaseTrimColor);
+        this.baseTrimMat.emissive.set(this.defaultBaseTrimColor);
+        this.baseTrimMat.emissiveIntensity = 0.45;
+      }
+      this.portalSign.updateText(theme.playerTitle, theme.playerSub, theme.signColor, false);
+    } else {
+      this.portalSign.updateText(
+        `🌀 邻居正在 ${theme.worldName} 刷宠`,
+        '点击免费蹭车同图狂飙!',
+        theme.archColor,
+        true
       );
     }
   }
@@ -1107,13 +1416,18 @@ export class BasePlotHandle {
     }
     this.championRing.rotation.z += dt * 1.1;
 
-    // 左右双升级台图标自转 & 可升级箭头弹跳
+    // 三大升级台图标自转 & 可升级箭头弹跳
     this.snowballStationIcon.rotation.y += dt * 1.4;
+    this.staminaStationIcon.rotation.y += dt * 1.5;
     this.treeStationIcon.rotation.y -= dt * 1.3;
     this.snowballStationRing.rotation.z += dt * (this.snowballReady ? 2.6 : 0.7);
+    this.staminaStationRing.rotation.z += dt * (this.staminaReady ? 2.8 : 0.8);
     this.treeStationRing.rotation.z -= dt * (this.treeReady ? 2.6 : 0.7);
     if (this.snowballReadyArrow.visible) {
       this.snowballReadyArrow.position.y = 3.2 + Math.abs(Math.sin(this.elapsed * 5)) * 0.45;
+    }
+    if (this.staminaReadyArrow.visible) {
+      this.staminaReadyArrow.position.y = 3.2 + Math.abs(Math.sin(this.elapsed * 5 + 0.6)) * 0.45;
     }
     if (this.treeReadyArrow.visible) {
       this.treeReadyArrow.position.y = 3.2 + Math.abs(Math.sin(this.elapsed * 5 + 1.2)) * 0.45;
@@ -1155,6 +1469,35 @@ export class BasePlotHandle {
     if (this.holoFrameMesh.visible) {
       this.holoFrameMesh.position.y = this.signboardBaseY + Math.sin(this.elapsed * 2.5) * 0.2;
     }
+
+    // 个人主题进度拱门旋转微缩地标 + Slot 0 常驻炮口光环 (0-GC)
+    this.portalMiniLandmarkPivot.rotation.y += dt * (this.cannonW4Pulse ? 2.4 : 1.65);
+    this.portalMiniLandmarkPivot.position.y = 3.25 + Math.sin(this.elapsed * 2.6) * 0.14;
+    if (this.cannonBeaconRing && this.cannonBeaconMat) {
+      this.cannonBeaconRing.rotation.z += dt * (this.cannonW4Pulse ? 2.1 : 0.9);
+      const pulseSpeed = this.cannonW4Pulse ? 4.8 : 2.6;
+      const s = 1 + Math.sin(this.elapsed * pulseSpeed) * (this.cannonW4Pulse ? 0.075 : 0.03);
+      this.cannonBeaconRing.scale.setScalar(s);
+      this.cannonBeaconMat.emissiveIntensity = this.cannonW4Pulse
+        ? 1.45 + Math.sin(this.elapsed * 5.2) * 0.55
+        : 0.85 + Math.sin(this.elapsed * 2.6) * 0.2;
+    }
+
+    // 1.6s 天降炫光光柱与脉冲光圈动画
+    if (this.skyArrivalTimer > 0) {
+      this.skyArrivalTimer = Math.max(0, this.skyArrivalTimer - dt);
+      if (this.skyArrivalTimer <= 0) {
+        this.skyArrivalGroup.visible = false;
+      } else {
+        const p = 1 - this.skyArrivalTimer / 1.6;
+        const fade = Math.max(0, 1 - p);
+        this.skyArrivalOuterMat.opacity = fade * 0.55;
+        this.skyArrivalCoreMat.opacity = fade * 0.72;
+        this.skyArrivalPulseMat.opacity = fade * 0.85;
+        const ringScale = 0.45 + p * 2.35;
+        this.skyArrivalPulseRing.scale.setScalar(ringScale);
+      }
+    }
   }
 
   // --------------------------------------------------------------------------
@@ -1163,9 +1506,9 @@ export class BasePlotHandle {
 
   private buildThemedCabin(worldId: PlayableWorldId): void {
     const cabin = new THREE.Group();
-    // 移至底座左侧圣诞树外侧偏前位置 (-14.2, 0.4, 2.0) 并缩为 0.56，彻底让开左下角摇杆象限
-    cabin.position.set(-14.2, 0.4, 2.0);
-    cabin.scale.setScalar(0.56);
+    // 规整置于 28×28m 底座正后沿 (0, 0.35, 12.6)，作为 C 位冠军巨兽的宫殿背景墙
+    cabin.position.set(0, 0.35, 12.6);
+    cabin.scale.setScalar(0.42);
 
     if (worldId === 'w1') {
       const logMat = new THREE.MeshStandardMaterial({ color: '#b45309', roughness: 0.7 });
@@ -1508,111 +1851,190 @@ export class BasePlotHandle {
   private buildSnowballUpgradeStation(): {
     ring: THREE.Mesh;
     arrow: THREE.Mesh;
-    sign: ReturnType<typeof createTextBoard>;
   } {
     const pad = new THREE.Mesh(
-      new THREE.CylinderGeometry(2.3, 2.6, 0.3, 18),
+      new THREE.CylinderGeometry(2.0, 2.25, 0.26, 18),
       new THREE.MeshStandardMaterial({ color: '#f8fafc', roughness: 0.28 })
     );
-    pad.position.y = 0.15;
+    pad.position.y = 0.13;
     const ring = new THREE.Mesh(
-      new THREE.TorusGeometry(2.45, 0.14, 8, 24),
+      new THREE.TorusGeometry(2.15, 0.13, 8, 24),
       new THREE.MeshStandardMaterial({ color: '#38bdf8', emissive: '#0ea5e9', emissiveIntensity: 1.1 })
     );
     ring.rotation.x = Math.PI / 2;
-    ring.position.y = 0.32;
+    ring.position.y = 0.28;
 
     const pedestal = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.8, 1.0, 1.1, 10),
+      new THREE.CylinderGeometry(0.72, 0.92, 0.95, 10),
       new THREE.MeshStandardMaterial({ color: '#0284c7', roughness: 0.3 })
     );
-    pedestal.position.y = 0.7;
+    pedestal.position.y = 0.62;
 
     const miniBall = new THREE.Mesh(
-      new THREE.IcosahedronGeometry(0.68, 1),
+      new THREE.IcosahedronGeometry(0.62, 1),
       new THREE.MeshStandardMaterial({ color: '#f8fafc', emissive: '#bae6fd', emissiveIntensity: 0.35 })
     );
-    miniBall.position.y = 1.95;
+    miniBall.position.y = 1.75;
     this.snowballStationIcon.add(miniBall);
 
     const arrow = new THREE.Mesh(
-      new THREE.ConeGeometry(0.45, 0.85, 6),
+      new THREE.ConeGeometry(0.42, 0.78, 6),
       new THREE.MeshStandardMaterial({ color: '#4ade80', emissive: '#22c55e', emissiveIntensity: 1.4 })
     );
-    arrow.position.y = 3.2;
+    arrow.position.y = 3.0;
     arrow.visible = false;
 
-    const sign = createTextBoard(440, 140, 4.4, 1.4);
-    sign.sprite.position.set(0, 4.5, 0);
-    sign.updateText('❄️ 雪球强化台', '靠近/点击强化滚球', '#38bdf8', false);
+    this.snowballStationGroup.add(pad, ring, pedestal, this.snowballStationIcon, arrow);
+    return { ring, arrow };
+  }
 
-    this.snowballStationGroup.add(pad, ring, pedestal, this.snowballStationIcon, arrow, sign.sprite);
-    return { ring, arrow, sign };
+  private buildStaminaUpgradeStation(): {
+    ring: THREE.Mesh;
+    arrow: THREE.Mesh;
+  } {
+    const pad = new THREE.Mesh(
+      new THREE.CylinderGeometry(2.0, 2.25, 0.26, 18),
+      new THREE.MeshStandardMaterial({ color: '#f8fafc', roughness: 0.28 })
+    );
+    pad.position.y = 0.13;
+    const ring = new THREE.Mesh(
+      new THREE.TorusGeometry(2.15, 0.13, 8, 24),
+      new THREE.MeshStandardMaterial({ color: '#22d3ee', emissive: '#10b981', emissiveIntensity: 1.05 })
+    );
+    ring.rotation.x = Math.PI / 2;
+    ring.position.y = 0.28;
+
+    // V5 Toy-Box 3D 跑步机健身台（踩 2.2s 热身 + 点击升级疾风靴/移速，总高 <= 3.1m）
+    const deckMat = new THREE.MeshStandardMaterial({ color: '#0ea5e9', roughness: 0.34 });
+    const beltMat = new THREE.MeshStandardMaterial({ color: '#1e293b', roughness: 0.65 });
+    const railMat = new THREE.MeshStandardMaterial({
+      color: '#facc15',
+      emissive: '#f59e0b',
+      emissiveIntensity: 0.45,
+      metalness: 0.6,
+      roughness: 0.25,
+    });
+    const deck = new THREE.Mesh(new THREE.BoxGeometry(1.7, 0.24, 2.3), deckMat);
+    deck.position.set(0, 0.36, 0.1);
+    const belt = new THREE.Mesh(new THREE.BoxGeometry(1.22, 0.06, 1.95), beltMat);
+    belt.position.set(0, 0.49, 0.15);
+    const stripeMat = new THREE.MeshStandardMaterial({
+      color: '#38bdf8',
+      emissive: '#22d3ee',
+      emissiveIntensity: 0.85,
+    });
+    for (const sz of [-0.45, 0.15, 0.75] as const) {
+      const stripe = new THREE.Mesh(new THREE.BoxGeometry(1.0, 0.02, 0.14), stripeMat);
+      stripe.position.set(0, 0.53, sz);
+      this.staminaStationGroup.add(stripe);
+    }
+    for (const side of [-1, 1] as const) {
+      const handrail = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.98, 0.14), railMat);
+      handrail.position.set(side * 0.74, 0.9, -0.78);
+      this.staminaStationGroup.add(handrail);
+    }
+    const consoleBar = new THREE.Mesh(new THREE.BoxGeometry(1.64, 0.28, 0.36), deckMat);
+    consoleBar.position.set(0, 1.38, -0.78);
+    consoleBar.rotation.x = -0.35;
+    const screen = new THREE.Mesh(
+      new THREE.BoxGeometry(0.95, 0.2, 0.06),
+      new THREE.MeshStandardMaterial({ color: '#4ade80', emissive: '#22c55e', emissiveIntensity: 0.9 })
+    );
+    screen.position.set(0, 1.44, -0.62);
+    screen.rotation.x = -0.35;
+
+    // 金青双色疾风加速靴徽章 3D 图标悬停于跑步机上方
+    const cyanBootMat = new THREE.MeshStandardMaterial({
+      color: '#06b6d4',
+      emissive: '#22d3ee',
+      emissiveIntensity: 0.55,
+      roughness: 0.25,
+    });
+    const goldWingMat = new THREE.MeshStandardMaterial({
+      color: '#facc15',
+      emissive: '#f59e0b',
+      emissiveIntensity: 0.85,
+      metalness: 0.72,
+      roughness: 0.2,
+    });
+    const bootSole = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.22, 0.95), goldWingMat);
+    bootSole.position.set(0, 1.92, 0.1);
+    const bootShaft = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.62, 0.48), cyanBootMat);
+    bootShaft.position.set(0, 2.28, -0.1);
+    for (const s of [-1, 1] as const) {
+      const wing = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.36, 0.52), goldWingMat);
+      wing.position.set(s * 0.32, 2.34, -0.2);
+      wing.rotation.x = 0.4;
+      wing.rotation.z = s * 0.3;
+      this.staminaStationIcon.add(wing);
+    }
+    this.staminaStationIcon.add(bootSole, bootShaft);
+
+    const arrow = new THREE.Mesh(
+      new THREE.ConeGeometry(0.42, 0.78, 6),
+      new THREE.MeshStandardMaterial({ color: '#22d3ee', emissive: '#facc15', emissiveIntensity: 1.4 })
+    );
+    arrow.position.y = 3.05;
+    arrow.visible = false;
+
+    this.staminaStationGroup.add(pad, ring, deck, belt, consoleBar, screen, this.staminaStationIcon, arrow);
+    return { ring, arrow };
   }
 
   private buildTreeUpgradeStation(): {
     ring: THREE.Mesh;
     arrow: THREE.Mesh;
-    sign: ReturnType<typeof createTextBoard>;
   } {
-    const pad = new THREE.Mesh(
-      new THREE.CylinderGeometry(2.3, 2.6, 0.3, 18),
-      new THREE.MeshStandardMaterial({ color: '#f8fafc', roughness: 0.28 })
-    );
-    pad.position.y = 0.15;
+    // 紧贴圣诞树脚的交互环 + 树前微缩转生台（不与树干穿模，且严守基地<=2块招牌减噪规约）
     const ring = new THREE.Mesh(
-      new THREE.TorusGeometry(2.45, 0.14, 8, 24),
+      new THREE.TorusGeometry(2.35, 0.13, 8, 24),
       new THREE.MeshStandardMaterial({ color: '#4ade80', emissive: '#22c55e', emissiveIntensity: 1.05 })
     );
     ring.rotation.x = Math.PI / 2;
-    ring.position.y = 0.32;
+    ring.position.y = 0.22;
 
     const pedestal = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.8, 1.0, 1.1, 10),
+      new THREE.CylinderGeometry(0.55, 0.72, 0.8, 10),
       new THREE.MeshStandardMaterial({ color: '#b45309', roughness: 0.42 })
     );
-    pedestal.position.y = 0.7;
+    pedestal.position.set(0, 0.5, -2.05);
 
     const miniTree = new THREE.Mesh(
-      new THREE.ConeGeometry(0.68, 1.25, 7),
+      new THREE.ConeGeometry(0.48, 0.9, 7),
       new THREE.MeshStandardMaterial({ color: '#16a34a', emissive: '#15803d', emissiveIntensity: 0.3 })
     );
-    miniTree.position.y = 1.9;
+    miniTree.position.y = 1.42;
     const miniStar = new THREE.Mesh(
-      new THREE.OctahedronGeometry(0.28, 0),
+      new THREE.OctahedronGeometry(0.22, 0),
       new THREE.MeshStandardMaterial({ color: '#facc15', emissive: '#f59e0b', emissiveIntensity: 1.3 })
     );
-    miniStar.position.y = 2.68;
+    miniStar.position.y = 2.02;
+    this.treeStationIcon.position.set(0, 0, -2.05);
     this.treeStationIcon.add(miniTree, miniStar);
 
     const arrow = new THREE.Mesh(
-      new THREE.ConeGeometry(0.45, 0.85, 6),
+      new THREE.ConeGeometry(0.4, 0.75, 6),
       new THREE.MeshStandardMaterial({ color: '#facc15', emissive: '#f59e0b', emissiveIntensity: 1.4 })
     );
-    arrow.position.y = 3.2;
+    arrow.position.set(0, 2.8, -2.05);
     arrow.visible = false;
 
-    const sign = createTextBoard(440, 140, 4.4, 1.4);
-    sign.sprite.position.set(0, 4.5, 0);
-    sign.updateText('🎄 圣诞树 / 转生台', '靠近/点击升级或转生', '#4ade80', false);
-
-    this.treeStationGroup.add(pad, ring, pedestal, this.treeStationIcon, arrow, sign.sprite);
-    return { ring, arrow, sign };
+    this.treeStationGroup.add(ring, pedestal, this.treeStationIcon, arrow);
+    return { ring, arrow };
   }
 
   private buildChampionPedestal(): {
     ring: THREE.Mesh;
     beam: THREE.Mesh;
-    sign: ReturnType<typeof createTextBoard>;
     rebirthSilverRing: THREE.Mesh;
   } {
     const base = new THREE.Mesh(
-      new THREE.CylinderGeometry(2.6, 3.1, 0.65, 20),
+      new THREE.CylinderGeometry(2.3, 2.7, 0.55, 20),
       new THREE.MeshStandardMaterial({ color: '#fffbeb', roughness: 0.28 })
     );
-    base.position.y = 0.32;
+    base.position.y = 0.27;
     const topDisc = new THREE.Mesh(
-      new THREE.CylinderGeometry(2.35, 2.35, 0.14, 20),
+      new THREE.CylinderGeometry(2.05, 2.05, 0.12, 20),
       new THREE.MeshStandardMaterial({
         color: '#facc15',
         emissive: '#f59e0b',
@@ -1621,27 +2043,27 @@ export class BasePlotHandle {
         roughness: 0.2,
       })
     );
-    topDisc.position.y = 0.66;
+    topDisc.position.y = 0.56;
 
     const ring = new THREE.Mesh(
-      new THREE.TorusGeometry(2.75, 0.15, 8, 32),
+      new THREE.TorusGeometry(2.45, 0.14, 8, 32),
       new THREE.MeshStandardMaterial({ color: '#facc15', emissive: '#f59e0b', emissiveIntensity: 1.05 })
     );
     ring.rotation.x = Math.PI / 2;
-    ring.position.y = 0.45;
+    ring.position.y = 0.38;
 
     const rebirthSilverRing = new THREE.Mesh(
-      new THREE.TorusGeometry(3.15, 0.11, 6, 32),
+      new THREE.TorusGeometry(2.8, 0.1, 6, 32),
       new THREE.MeshStandardMaterial({ color: '#e2e8f0', emissive: '#38bdf8', emissiveIntensity: 1.15 })
     );
     rebirthSilverRing.rotation.x = Math.PI / 2;
-    rebirthSilverRing.position.y = 0.25;
+    rebirthSilverRing.position.y = 0.22;
     rebirthSilverRing.visible = false;
 
-    this.championAnchor.position.y = 0.74;
+    this.championAnchor.position.y = 0.64;
 
     const beam = new THREE.Mesh(
-      new THREE.CylinderGeometry(1.25, 1.8, 10.5, 12, 1, true),
+      new THREE.CylinderGeometry(1.15, 1.65, 10.5, 12, 1, true),
       new THREE.MeshBasicMaterial({
         color: '#facc15',
         transparent: true,
@@ -1651,15 +2073,11 @@ export class BasePlotHandle {
         blending: THREE.AdditiveBlending,
       })
     );
-    beam.position.y = 0.74 + 5.25;
+    beam.position.y = 0.64 + 5.25;
     beam.visible = false;
 
-    const sign = createTextBoard(440, 140, 4.4, 1.4);
-    sign.sprite.position.set(0, 4.8, 0);
-    sign.updateText('🏆 冠军巨兽展台', '抓获首只萌宠自动登台', '#facc15', false);
-
-    this.championGroup.add(base, topDisc, ring, rebirthSilverRing, beam, this.championAnchor, sign.sprite);
-    return { ring, beam, sign, rebirthSilverRing };
+    this.championGroup.add(base, topDisc, ring, rebirthSilverRing, beam, this.championAnchor);
+    return { ring, beam, rebirthSilverRing };
   }
 
   private buildPrestigeEvolutions(): {
@@ -1687,47 +2105,47 @@ export class BasePlotHandle {
       opacity: 0.78,
     });
 
-    // Tier 1: 小屋屋顶金边（对齐左侧偏前小屋坐标 (-14.2, 0.4, 2.0) 与 0.56 缩放）+ 门前双金星灯柱
-    const roofTrim = new THREE.Mesh(new THREE.BoxGeometry(10.6, 0.32, 6.8), goldMat);
-    roofTrim.position.set(-14.2, 0.4 + 5.25 * 0.56, 2.0);
-    roofTrim.scale.setScalar(0.56);
+    // Tier 1: 后沿小屋屋顶金边 + 门前双金星灯柱（严守 28×28m 内边界）
+    const roofTrim = new THREE.Mesh(new THREE.BoxGeometry(10.4, 0.32, 6.6), goldMat);
+    roofTrim.position.set(0, 0.35 + 5.25 * 0.42, 12.6);
+    roofTrim.scale.setScalar(0.42);
     this.tier1Group.add(roofTrim);
     for (const s of [-1, 1] as const) {
-      const starPost = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.38, 3.6, 8), goldMat);
-      starPost.position.set(s * 5.6, 1.8, -17.5);
-      const starTop = new THREE.Mesh(new THREE.OctahedronGeometry(0.65, 0), goldMat);
-      starTop.position.set(s * 5.6, 4.1, -17.5);
+      const starPost = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.36, 3.4, 8), goldMat);
+      starPost.position.set(s * 5.2, 1.7, -13.2);
+      const starTop = new THREE.Mesh(new THREE.OctahedronGeometry(0.6, 0), goldMat);
+      starTop.position.set(s * 5.2, 3.8, -13.2);
       this.tier1Group.add(starPost, starTop);
     }
     this.tier1Group.visible = false;
     this.root.add(this.tier1Group);
 
-    // Tier 2: 糖果柱 + 鎏金大理石地台边 + 冠军双侧聚光灯柱
-    const goldEdgeF = new THREE.Mesh(new THREE.BoxGeometry(29.2, 0.26, 0.8), goldMat);
-    goldEdgeF.position.set(0, 0.16, -19.2);
+    // Tier 2: 糖果柱 + 鎏金大理石地台边 + 门前双侧聚光灯柱
+    const goldEdgeF = new THREE.Mesh(new THREE.BoxGeometry(28.4, 0.24, 0.7), goldMat);
+    goldEdgeF.position.set(0, 0.16, -13.8);
     this.tier2Group.add(goldEdgeF);
     for (const s of [-1, 1] as const) {
-      const candyPillar = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.6, 6.2, 8), candyMat);
-      candyPillar.position.set(s * 12.8, 3.1, -16.5);
-      const spot = new THREE.Mesh(new THREE.ConeGeometry(1.1, 3.2, 8), goldMat);
-      spot.position.set(s * 3.8, 1.8, -20.5);
+      const candyPillar = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.56, 5.8, 8), candyMat);
+      candyPillar.position.set(s * 12.6, 2.9, -12.8);
+      const spot = new THREE.Mesh(new THREE.ConeGeometry(0.95, 2.8, 8), goldMat);
+      spot.position.set(s * 3.6, 1.5, -13.4);
       spot.rotation.z = s * 0.45;
       this.tier2Group.add(candyPillar, spot);
     }
     this.tier2Group.visible = false;
     this.root.add(this.tier2Group);
 
-    // Tier 3: 极光穹顶底座光环 + 旋转极光全息环
-    const tier3HoloRing = new THREE.Mesh(new THREE.TorusGeometry(13.5, 0.24, 8, 40), auroraMat);
+    // Tier 3: 极光穹顶底座光环 + 门前极光全息拱门
+    const tier3HoloRing = new THREE.Mesh(new THREE.TorusGeometry(13.2, 0.22, 8, 40), auroraMat);
     tier3HoloRing.rotation.x = Math.PI / 2;
-    tier3HoloRing.position.set(0, 0.45, -3);
-    const domeArch = new THREE.Mesh(new THREE.TorusGeometry(10.5, 0.22, 8, 28, Math.PI), auroraMat);
-    domeArch.position.set(0, 0.4, -18.5);
+    tier3HoloRing.position.set(0, 0.42, 0);
+    const domeArch = new THREE.Mesh(new THREE.TorusGeometry(10.0, 0.2, 8, 28, Math.PI), auroraMat);
+    domeArch.position.set(0, 0.4, -13.4);
     this.tier3Group.add(tier3HoloRing, domeArch);
     this.tier3Group.visible = false;
     this.root.add(this.tier3Group);
 
-    // Tier 4: 黄金水晶宫殿天幕柱 + 树顶后方精致悬浮神皇冠（收拢尺寸，绝不横切镜头上方 HUD）
+    // Tier 4: 黄金水晶宫殿天幕柱 + 树顶精致悬浮神皇冠
     const pillarMat = new THREE.MeshStandardMaterial({
       color: '#fde047',
       emissive: '#f43f5e',
@@ -1736,12 +2154,12 @@ export class BasePlotHandle {
       opacity: 0.38,
     });
     for (const s of [-1, 1] as const) {
-      const skyBeam = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.72, 18, 8), pillarMat);
-      skyBeam.position.set(s * 12.8, 9, 4.5);
+      const skyBeam = new THREE.Mesh(new THREE.CylinderGeometry(0.4, 0.68, 17, 8), pillarMat);
+      skyBeam.position.set(s * 12.6, 8.5, 12.6);
       this.tier4Group.add(skyBeam);
     }
     const tier4SkyCrown = new THREE.Group();
-    tier4SkyCrown.position.set(this.plot.treeOffset.x * 0.68, 9.6, this.plot.treeOffset.z - 1.6);
+    tier4SkyCrown.position.set(this.plot.treeOffset.x, 9.6, this.plot.treeOffset.z);
     const crownRing = new THREE.Mesh(new THREE.TorusGeometry(1.75, 0.18, 8, 24), goldMat);
     crownRing.rotation.x = Math.PI / 2;
     tier4SkyCrown.add(crownRing);
@@ -1780,11 +2198,165 @@ export class BasePlotHandle {
     r2.rotation.y = Math.PI / 2;
     ballMesh.add(r1, r2);
 
-    const sign = createTextBoard(512, 140, 10, 2.8);
-    sign.sprite.position.set(0, 6, 0);
+    const sign = createTextBoard(512, 140, 8.0, 2.2);
+    sign.sprite.position.set(0, 5.2, 0);
     this.offlineBallGroup.add(ballMesh, sign.sprite);
 
     return { ballMesh, sign };
+  }
+
+  private buildPortalCannonArch(isPlayerCannon: boolean): {
+    archMat: THREE.MeshStandardMaterial;
+    miniGemMat: THREE.MeshStandardMaterial;
+    miniRingMat: THREE.MeshStandardMaterial;
+    curtainMat: THREE.MeshBasicMaterial | null;
+    beaconRing: THREE.Mesh | null;
+    beaconMat: THREE.MeshStandardMaterial | null;
+    sign: ReturnType<typeof createTextBoard>;
+  } {
+    const archMat = new THREE.MeshStandardMaterial({
+      color: isPlayerCannon ? '#ef4444' : '#38bdf8',
+      emissive: isPlayerCannon ? '#f59e0b' : '#38bdf8',
+      emissiveIntensity: 0.55,
+      roughness: 0.28,
+    });
+    const goldMat = new THREE.MeshStandardMaterial({
+      color: '#facc15',
+      emissive: '#f59e0b',
+      emissiveIntensity: 0.5,
+      metalness: 0.72,
+      roughness: 0.22,
+    });
+    const miniGemMat = new THREE.MeshStandardMaterial({
+      color: '#bae6fd',
+      emissive: '#38bdf8',
+      emissiveIntensity: 1.15,
+      roughness: 0.2,
+    });
+    const miniRingMat = new THREE.MeshStandardMaterial({
+      color: '#38bdf8',
+      emissive: '#bae6fd',
+      emissiveIntensity: 0.9,
+      roughness: 0.25,
+    });
+
+    // 1. 底座圆盘 (Mesh 1)
+    const pad = new THREE.Mesh(
+      new THREE.CylinderGeometry(2.3, 2.7, 0.26, 16),
+      new THREE.MeshStandardMaterial({ color: '#f8fafc', roughness: 0.28 })
+    );
+    pad.position.y = 0.13;
+    this.portalCannonGroup.add(pad);
+
+    // 2. 双侧拱柱 + 顶部弧梁 (Meshes 2, 3, 4)
+    const pillarGeo = new THREE.CylinderGeometry(0.24, 0.32, 3.8, 8);
+    for (const side of [-1, 1] as const) {
+      const pillar = new THREE.Mesh(pillarGeo, archMat);
+      pillar.position.set(side * 1.9, 1.9, 0);
+      this.portalCannonGroup.add(pillar);
+    }
+    const bow = new THREE.Mesh(new THREE.TorusGeometry(1.9, 0.24, 6, 16, Math.PI), archMat);
+    bow.position.y = 3.8;
+    this.portalCannonGroup.add(bow);
+
+    // 3. 内嵌旋转微缩地标 (Meshes 5, 6)
+    const miniGem = new THREE.Mesh(new THREE.OctahedronGeometry(0.55, 0), miniGemMat);
+    const miniRing = new THREE.Mesh(new THREE.TorusGeometry(0.8, 0.08, 6, 14), miniRingMat);
+    miniRing.rotation.x = Math.PI / 2.4;
+    this.portalMiniLandmarkPivot.position.set(0, 3.25, 0);
+    this.portalMiniLandmarkPivot.add(miniGem, miniRing);
+    this.portalCannonGroup.add(this.portalMiniLandmarkPivot);
+
+    let curtainMat: THREE.MeshBasicMaterial | null = null;
+    let beaconRing: THREE.Mesh | null = null;
+    let beaconMat: THREE.MeshStandardMaterial | null = null;
+    if (isPlayerCannon) {
+      // Slot 0: 红金/主题空降发射炮 + 预分配常驻炮口地面脉冲光环 (0-GC)
+      const cannonBase = new THREE.Mesh(new THREE.CylinderGeometry(0.95, 1.15, 0.55, 12), goldMat);
+      cannonBase.position.set(0, 0.52, 0);
+      const cannonBarrel = new THREE.Mesh(new THREE.CylinderGeometry(0.52, 0.68, 2.0, 10), archMat);
+      cannonBarrel.position.set(0, 1.45, -0.35);
+      cannonBarrel.rotation.x = -0.58;
+      const cannonMuzzle = new THREE.Mesh(new THREE.TorusGeometry(0.54, 0.12, 6, 14), goldMat);
+      cannonMuzzle.position.set(0, 2.28, -0.9);
+      cannonMuzzle.rotation.x = Math.PI / 2 - 0.58;
+      beaconMat = new THREE.MeshStandardMaterial({
+        color: '#38bdf8',
+        emissive: '#38bdf8',
+        emissiveIntensity: 0.9,
+        roughness: 0.2,
+      });
+      beaconRing = new THREE.Mesh(new THREE.TorusGeometry(2.55, 0.14, 8, 28), beaconMat);
+      beaconRing.rotation.x = Math.PI / 2;
+      beaconRing.position.set(0, 0.28, 0);
+      this.portalCannonGroup.add(cannonBase, cannonBarrel, cannonMuzzle, beaconRing);
+    } else {
+      // Slot 1-5: 透明炫光蹭车传送门幕帘 (Mesh 7 -> 总共 7 个低模 Mesh < 10)
+      curtainMat = new THREE.MeshBasicMaterial({
+        color: '#38bdf8',
+        transparent: true,
+        opacity: 0.34,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+      });
+      const curtain = new THREE.Mesh(new THREE.CircleGeometry(1.72, 18), curtainMat);
+      curtain.position.set(0, 2.05, 0);
+      this.portalCannonGroup.add(curtain);
+    }
+
+    const sign = createTextBoard(512, 152, 4.9, 1.45);
+    sign.sprite.position.set(0, 6.2, 0);
+    if (isPlayerCannon) {
+      sign.updateText('🚀 前线空降发射炮', '解锁 W2+ 后踩入 0.3s 直飞浮岛', '#38bdf8', false);
+    } else {
+      sign.updateText('🌀 邻居蹭车传送门', '点击免费蹭车同图狂飙!', '#38bdf8', true);
+    }
+    this.portalCannonGroup.add(sign.sprite);
+
+    return { archMat, miniGemMat, miniRingMat, curtainMat, beaconRing, beaconMat, sign };
+  }
+
+  private buildSkyBeamArrivalRig(): {
+    outerMat: THREE.MeshBasicMaterial;
+    coreMat: THREE.MeshBasicMaterial;
+    pulseRing: THREE.Mesh;
+    pulseMat: THREE.MeshBasicMaterial;
+  } {
+    const outerMat = new THREE.MeshBasicMaterial({
+      color: '#38bdf8',
+      transparent: true,
+      opacity: 0.55,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+    });
+    const coreMat = new THREE.MeshBasicMaterial({
+      color: '#ffffff',
+      transparent: true,
+      opacity: 0.72,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+    });
+    const pulseMat = new THREE.MeshBasicMaterial({
+      color: '#38bdf8',
+      transparent: true,
+      opacity: 0.85,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+    });
+
+    const outerBeam = new THREE.Mesh(new THREE.CylinderGeometry(2.1, 4.1, 46, 14, 1, true), outerMat);
+    outerBeam.position.y = 23;
+    const coreBeam = new THREE.Mesh(new THREE.CylinderGeometry(0.75, 1.35, 46, 10, 1, true), coreMat);
+    coreBeam.position.y = 23;
+    const pulseRing = new THREE.Mesh(new THREE.TorusGeometry(4.4, 0.28, 8, 28), pulseMat);
+    pulseRing.rotation.x = Math.PI / 2;
+    pulseRing.position.y = 0.22;
+
+    this.skyArrivalGroup.add(outerBeam, coreBeam, pulseRing);
+    return { outerMat, coreMat, pulseRing, pulseMat };
   }
 }
 
@@ -1913,7 +2485,7 @@ export class Top3PodiumHandle {
       },
       {
         rank: 2,
-        x: -9.5,
+        x: -8.2,
         z: 1.5,
         height: 2.5,
         radius: 3.8,
@@ -1923,7 +2495,7 @@ export class Top3PodiumHandle {
       },
       {
         rank: 3,
-        x: 9.5,
+        x: 8.0,
         z: 1.5,
         height: 1.9,
         radius: 3.6,

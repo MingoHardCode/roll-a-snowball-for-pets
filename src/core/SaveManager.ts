@@ -18,6 +18,7 @@ import {
   INITIAL_SIMULATED_ROBUX,
   PASS_CONFIGS,
 } from '../config/shop';
+import { normalizeLoadedSave } from '../systems/_saveCompat';
 
 const SAVE_STORAGE_KEY = 'roll_a_snowball_for_pets_save_v1';
 const CURRENT_SAVE_VERSION = 2;
@@ -56,6 +57,7 @@ export function createDefaultSaveData(now = Date.now()): PlayerSaveData {
       initialRadiusLevel: 1,
       rollGrowthLevel: 1,
       moveSpeedLevel: 1,
+      staminaBootsLevel: 1,
     },
     ownedPasses: [],
     starterPackPurchased: false,
@@ -90,6 +92,9 @@ export function createDefaultSaveData(now = Date.now()): PlayerSaveData {
     activePotionEndsAt: { coins_2x: 0, luck_2x: 0, growth_2x: 0 },
     redeemedCodes: [],
     discoveredEasterEggIds: [],
+    trialPet: null,
+    lastActiveIslandWorldId: 'w1',
+    activeTrialVouchers: {},
   };
 }
 
@@ -256,11 +261,11 @@ export class SaveManager {
     const defaults = createDefaultSaveData(now);
     try {
       if (typeof localStorage === 'undefined') {
-        return defaults;
+        return normalizeLoadedSave(defaults, now);
       }
       const rawText = localStorage.getItem(this.storageKey);
       if (!rawText) {
-        return defaults;
+        return normalizeLoadedSave(defaults, now);
       }
       const parsed = JSON.parse(rawText) as Partial<PlayerSaveData>;
       const unlockedWorlds = sanitizePlayableWorlds(parsed.unlockedWorlds);
@@ -313,6 +318,10 @@ export class SaveManager {
           initialRadiusLevel: Math.max(1, Number(parsed.upgrades?.initialRadiusLevel ?? 1)),
           rollGrowthLevel: Math.max(1, Number(parsed.upgrades?.rollGrowthLevel ?? 1)),
           moveSpeedLevel: Math.max(1, Number(parsed.upgrades?.moveSpeedLevel ?? 1)),
+          staminaBootsLevel: Math.max(
+            1,
+            Math.floor(Number(parsed.upgrades?.staminaBootsLevel ?? 1))
+          ),
         },
         coins: Math.max(0, Number(parsed.coins ?? 0)),
         totalCoinsEarned: Math.max(0, Number(parsed.totalCoinsEarned ?? 0)),
@@ -369,9 +378,9 @@ export class SaveManager {
           : [],
         discoveredEasterEggIds: sanitizeEasterEggIds(parsed.discoveredEasterEggIds),
       };
-      return merged;
+      return normalizeLoadedSave(merged, now);
     } catch {
-      return defaults;
+      return normalizeLoadedSave(defaults, now);
     }
   }
 

@@ -30,6 +30,10 @@ export class WorldModal {
       return c ? `${c.effectiveCost}:${c.discountActive ? 1 : 0}` : '';
     }).join(',');
 
+    const neighborWorldSig = snapshot.neighbors
+      .map((n) => `${n.id}:${n.currentWorld}`)
+      .join(',');
+
     const sig = [
       snapshot.save.currentWorld,
       snapshot.save.unlockedWorlds.join(','),
@@ -41,6 +45,8 @@ export class WorldModal {
       costSig,
       snapshot.boss.active ? 1 : 0,
       Math.ceil(snapshot.boss.nextSpawnInSec / 5),
+      neighborWorldSig,
+      snapshot.hitchhike?.active ? snapshot.hitchhike.targetWorldId ?? '' : '',
     ].join('|');
 
     if (!force && sig === this.lastSig) return;
@@ -53,7 +59,7 @@ export class WorldModal {
       <div class="rbx-card is-highlight" style="gap:8px;">
         <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;">
           <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
-            <span class="rbx-tag" style="background:${escapeHtml(plazaCfg.themeAccentColor)};color:#1e293b;">全服共享中心</span>
+            <span class="rbx-tag" style="background:${escapeHtml(plazaCfg.themeAccentColor)};color:#1e293b;">中心半弧大厅 · 全服共享</span>
             <span style="font-size:16px;font-weight:900;color:#92400e;">${safeText(plazaCfg.name)}</span>
           </div>
           <span style="font-size:12px;font-weight:900;color:#9f1239;">
@@ -61,11 +67,11 @@ export class WorldModal {
           </span>
         </div>
         <div style="font-size:12px;color:#475569;">
-          一体化大陆东西翼社交区：西翼暖心篝火圈 (+${PLAZA_CONFIG.afkPerStackBonus * 100}%/min) · 东翼 3D Top-3 领奖台 & 50m 巨型大嘴 Boss 战区
+          中心半弧大厅直连 W1 北极雪坡；东侧暖心篝火圈 (+${PLAZA_CONFIG.afkPerStackBonus * 100}%/min) & 50m 巨型大嘴 Boss 战区 · 西侧 3D Top-3 领奖台 · 0.6s 空降炮直达 W2–W4 独立宽阔浮岛
         </div>
         <div style="display:flex;gap:8px;flex-wrap:wrap;">
-          <button type="button" class="rbx-btn rbx-btn--sm rbx-btn--gold" data-switch-world="w1">
-            ${UI_ICONS.home} 0秒回基地炫耀大道
+          <button type="button" class="rbx-btn rbx-btn--sm rbx-btn--gold" data-return-hub="1">
+            ${UI_ICONS.home} 0秒回中心大厅 · 基地
           </button>
           <button
             type="button"
@@ -73,7 +79,7 @@ export class WorldModal {
             data-switch-world="plaza"
             ${isInPlaza ? 'disabled' : ''}
           >
-            ${isInPlaza ? '当前已在东翼广场' : '0秒瞬移东翼广场'}
+            ${isInPlaza ? '当前已在广场区' : '0秒瞬移篝火/Boss区'}
           </button>
           <button type="button" class="rbx-btn rbx-btn--sm rbx-btn--red" data-join-boss="1">
             ${snapshot.boss.active ? '立刻合撞 50m Boss' : '召唤 / 前往 Boss 战区'}
@@ -100,6 +106,11 @@ export class WorldModal {
       const canUnlock = !isUnlocked && snapshot.save.coins >= costInfo.effectiveCost;
       const codexInfo = snapshot.worldCodexProgress[wid];
 
+      const hostNeighbor =
+        !isUnlocked && wid !== 'w1'
+          ? snapshot.neighbors.find((n) => n.currentWorld === wid)
+          : undefined;
+
       let actionBtnHtml = '';
       if (isCurrent) {
         actionBtnHtml = `<button type="button" class="rbx-btn rbx-btn--dark" disabled>当前所在世界</button>`;
@@ -115,6 +126,24 @@ export class WorldModal {
           </button>
         `;
       }
+
+      const hitchhikeBtnHtml = hostNeighbor
+        ? `
+          <div class="world-hitchhike-wrap">
+            <div class="world-hitchhike-host">
+              同服玩家 ${escapeHtml(hostNeighbor.displayName)} 正在此浮岛刷宠
+            </div>
+            <button
+              type="button"
+              class="rbx-btn rbx-btn--purple world-hitchhike-btn"
+              data-hitchhike-world="${w.id}"
+              data-hitchhike-host="${escapeHtml(hostNeighbor.displayName)}"
+            >
+              ${UI_ICONS.cannon} 免费蹭车空降 (领 1.5x 红包)
+            </button>
+          </div>
+        `
+        : '';
 
       const discountHintHtml =
         !isUnlocked && req.previousWorldId
@@ -140,7 +169,7 @@ export class WorldModal {
           <div style="font-size:15px;font-weight:900;color:#075985;">${safeText(w.name)}</div>
           <div style="font-size:12px;color:#475569;line-height:1.35;">${safeText(w.subtitle)}</div>
           ${discountHintHtml}
-          <div style="margin-top:auto;">${actionBtnHtml}</div>
+          <div class="world-card-actions">${actionBtnHtml}${hitchhikeBtnHtml}</div>
         </div>
       `;
     }).join('');
@@ -148,8 +177,8 @@ export class WorldModal {
     containerEl.innerHTML = `
       <div class="modal-header">
         <div>
-          <h2 class="modal-title rbx-stroke-sm">${UI_ICONS.world} 无缝大世界 · 4大主题区 & 炫耀大道</h2>
-          <div class="modal-subtitle">向北一路滚穿 3 座主题解锁大门直达 W2/W3/W4，也可 0 秒快捷传送</div>
+          <h2 class="modal-title rbx-stroke-sm">${UI_ICONS.world} 星际浮岛 · 中心半弧大厅 & 4 大世界</h2>
+          <div class="modal-subtitle">中心半弧大厅直连 W1 + 0.6s 空降炮直达 W2–W4 独立宽阔浮岛</div>
         </div>
         <button type="button" class="modal-close-btn" data-close="1">${UI_ICONS.closeX}</button>
       </div>
@@ -161,6 +190,15 @@ export class WorldModal {
 
     containerEl.querySelector('[data-close]')?.addEventListener('click', () => this.onCloseModal());
 
+    containerEl.querySelector('[data-return-hub]')?.addEventListener('click', () => {
+      if (this.callbacks.onReturnToHub) {
+        this.callbacks.onReturnToHub();
+      } else {
+        this.callbacks.onSwitchWorld('w1');
+      }
+      this.onCloseModal();
+    });
+
     containerEl.querySelector('[data-join-boss]')?.addEventListener('click', () => {
       this.callbacks.onSummonOrJoinBoss();
       this.onCloseModal();
@@ -170,6 +208,15 @@ export class WorldModal {
       btn.addEventListener('click', () => {
         const wid = btn.dataset.switchWorld as WorldId;
         this.callbacks.onSwitchWorld(wid);
+        this.onCloseModal();
+      });
+    });
+
+    containerEl.querySelectorAll<HTMLElement>('[data-hitchhike-world]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const wid = btn.dataset.hitchhikeWorld as PlayableWorldId;
+        const hostName = btn.dataset.hitchhikeHost;
+        this.callbacks.onHitchhikeWorld?.(wid, hostName);
         this.onCloseModal();
       });
     });

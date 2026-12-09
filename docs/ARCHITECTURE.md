@@ -1,10 +1,11 @@
 # 🏗️ 《滚雪球粘万兽！》技术架构与 Roblox Studio 1:1 复刻指南 (`ARCHITECTURE.md`)
 
 > **工程技术栈**：Vite 6 + TypeScript 5（严格模式）+ Three.js 0.170 + Procedural Canvas Textures + Web Audio API（零外部贴图、模型与音频文件，零网络 404）。
+> **V5 核心空间与性能架构**：**一排 4 户 `28×28m` 联排前院（`z=44`, 6m 巷距）× 门前横向商业开箱长街（`z=16`, 限高 `<= 3.5m`）× 步行/滚球 6m 迟滞状态机 × 云端 3 岛高空 `fog: false` LOD 天际线 × 3 远距按需流式宽阔浮岛（间距 `>= 2,400m` / Roblox `>= 2,000 studs`）**，客户端显存与活跃实体恒定 **`O(1)`**，支撑 10–50+ 主题世界稳 **`60 FPS`**。
 
 ---
 
-## 一、 分层模块架构（`src/` 全量 63 个源文件零循环依赖）
+## 一、 分层模块架构（`src/` 全量 62 个 `.ts` 源文件零循环依赖）
 
 ```text
   src/main.ts
@@ -13,65 +14,83 @@
   src/core/GameEngine.ts  ──▶ 单向 50ms 节流只读快照 GameStateSnapshot ──▶ src/ui/* (Modern Toy-Box DOM/SVG)
      │        ▲                                                                   │
      │        └────────────────────── UIActionCallbacks 用户意图派发 ──────────────┘
-     ├──▶ src/systems/*  (纯 TypeScript 逻辑/数值/存档状态机，可独立运行于 Node 测试与 Roblox Server)
-     ├──▶ src/art3d/*    (纯 Three.js 程序化低模网格、0-GC 荣耀进化切换、60 FPS 远景裁剪)
-     ├──▶ src/vfx/*      (对象池粒子系统、Hitstop/FOV/震屏与程序化 Web Audio 合成器)
+     ├──▶ src/systems/*  (纯 TypeScript 逻辑/数值/体验券/存档状态机，100% 解耦可独立跑 Node 测试与 Roblox Server)
+     ├──▶ src/art3d/*    (中心广场 + 云端 3 岛 LOD + 按需浮岛 disposeObject3DTree、InstancedMesh 与共享材质/食物池)
+     ├──▶ src/vfx/*      (InstancedMesh 对象池粒子系统、Hitstop/FOV/震屏与程序化 Web Audio 合成器)
      └──▶ src/config/*   (纯数据配置表与纯计算公式，依赖 src/shared/types.ts)
 ```
 
-### 各目录精确职责
-1. **`src/shared/types.ts`**：全仓库唯一的共享领域契约（世界、宠物、图鉴、任务、签到、成就、LiveOps、荣耀阶梯、`GameStateSnapshot`、`UIActionCallbacks`）。
-2. **`src/config/`**（10 份只读配置与聚合导出模块）：
-   - `worlds.ts`：`HOME_BASE_PLOTS`、`UNIFIED_WORLD_BOUNDS`、`PLAZA_CONFIG`、`WORLDS_CONFIG`（含亮丽高饱和 Toy-Box 光照色板）与 `getWorldIdForPosition()`、`getWorldEffectiveUnlockCost()`。
-   - `pets.ts`：44 只图鉴表（`CORE_CODEX_SPECIES` 严格 40 只 + 4 只特别神宠含第 44 只 `secret_sunglasses_duck`）、4 档变异/星级/5 档体型倍率及权重函数。
-   - `upgrades.ts`：雪球 3 维升级曲线、圣诞树 `Lv.1–50` 与转生公式、`getFeedCostCoins()`。
-   - `shop.ts`：49 R$ 首充包、Pass A–D、全服事件 Dev Product 与 `PRESTIGE_TIERS_CONFIG`。
-   - `liveops.ts`：6 套开局捏脸预设、3 种 5 分钟药水、8 档在线时长礼包、8 扇区转盘与 6 枚兑换码。
-   - `easterEggs.ts`：8 大病毒式整活彩蛋配置 `EASTER_EGG_CONFIGS` / `EASTER_EGG_MAP` / `getEasterEggConfig()`。
-   - `quests.ts` / `calendar.ts` / `achievements.ts`：12 条任务、12 日签到、9 大成就（含 `ach_prank_master` 与 `title_prank_master` 整活大师）与 `DEFAULT_GAME_SETTINGS`。
-   - `index.ts`：统一聚合导出全部配置模块。
-3. **`src/systems/`**（10 大业务子系统 + 存档向下兼容层 `_saveCompat.ts`）：
-   - `EconomyManager`、`PetManager`、`FarmManager`、`EventManager`、`MonetizationManager`、`QuestManager`、`CalendarManager`、`AchievementManager`（支持 `easter_egg_count` 统计）、`LiveOpsManager`、**`EasterEggManager`**（8 彩蛋首发现/独立冷却/复触/`15s` 大头计时/8/8 全奖与旧档清洗）。
-   - 与 Three.js / DOM **100% 解耦**，支持通过 `esbuild` 直接在 Node 环境跑 `tests/verify_systems.mjs`（18 / 18 PASS）。
-4. **`src/art3d/`**（零外部资源程序化低模 3D 渲染）：
-   - **`SkyDomeBuilder.ts`**：`createSkyDome()` 构建 `r=820m` 三段式渐变天空穹顶 Shader、20 朵 `InstancedMesh` 低模蓬松云与 4 大生态天象（极光/黄金日/双环土星/灯笼满月），随相机跟随锚定。
-   - `PetFactory.ts`：10 套萌系 Q 版低模骨骼（高光萌眼 + 4 档变异着色 + 外挂踢腿动作）及第 44 只 **`secret_sunglasses_duck`** 墨镜整活鸭皇专属造型与摇摆步。
-   - `AvatarFactory.ts`：Blocky Roblox 玩家/AI 模型、实时换肤换名牌 `updateAvatarAppearance`、**`setBigHeadMode`** 0-GC 大头整活模式、亮白贴纸名牌、0-GC 荣耀饰品与软接触阴影。
-   - `SnowballMesh.ts`：4 种世界球皮程序化表面纹理（雪晶/椰壳/赛博六角/红金祥云）、Sticky Fever 双层脉冲光环、斐波那契球面 25 宠防穿模挂载与地面阴影。
-   - `BaseBuilder.ts`：Modern Toy-Box 亮白大理石开放展台、奶油白圆角描边牌匾、雪砖迎宾纹理地板与积雪木栈道、左右 3D 升级台、C 位冠军展台、0-GC `.visible` Tier 0–4 基地/雪橇进化、垂直稀有度光柱与 3D 射线 `userData`。
-   - `WorldBuilder.ts`：`buildUnifiedContinent()` 构建 940m 一体化大陆、4 主题高耸动态地标（W1 摩天轮/钟楼/高架火车、W2 灯塔/提基火山、W3 悬浮机甲星环、W4 盘龙宝塔天灯）、程序化纹理地面、8 大搞笑彩蛋 3D 道具与 `triggerEasterEggVisual()`、3 座主题世界牌楼大门、东西翼广场与 Boss/Top-3 领奖台及 `updateVisibilityForZ()` 视距裁剪。
-5. **`src/core/`**：
-   - `GameEngine.ts`：60 FPS 主循环（`toneMappingExposure = 1.12` / `2048px` 阴影）、50ms 节流 UI 快照、动态景深后拉 + `THREE.Raycaster` 3D 场景与彩蛋直点、Sticky Fever & 80ms Hitstop 联动、烟囱大炮 `2.2s` 抛物线飞天特技 / UFO `2.0s` 悬浮转圈 / 红按钮 `15s` 大头整活、`window.__gameDebug` 调试接口。
-   - `SnowballController.ts`：假物理滑动碰撞、连粘 5 次 8s Fever、磁吸、`addDiameterBonus`/`setForcedVerticalOffset` 特技接口与 3 座大门交互。
-   - `AIAgents.ts`：5 名 AI 玩家常驻 W1–W4 各自赛道刷球并周期瞬回展示大道炸宠炫耀，驱动排行榜与雷达实时同步。
-   - `WorldManager.ts` / `InputManager.ts` / `TutorialGuide.ts` / `SaveManager.ts`：`SkyDomeHandle` 三段渐变天空平滑插值与跟随、`Q/E`+右键旋转相机、地面流光箭头与 `discoveredEasterEggIds` 版本号存档迁移。
-6. **`src/vfx/`**：对象池管理爆炸/雪花/金币流/五彩纸屑/水花/十连烟花/舞池光环/UFO光束粒子（`ParticleSystem` + `triggerEasterEggParticles`）、Web Audio 实时合成 BGM 与 7 套喜剧彩蛋音效（`SoundEngine` + `playEasterEggSfx`）、顿帧震屏/FOV（`JuiceEffects`）。
-7. **`src/ui/`**：严格遵守 **2025–2026 Modern Toy-Box** 规范的零豆腐块（全纯内联 SVG `svgIcons.ts` 含 `egg`/`duck`/`sparkleStar` + CSS 金币徽章）、零暗石板背景、零旧塑料高光条、零 `backdrop-filter`、全按钮 `>= 44×44px` 与移动端抽屉收纳体系；`QuestsModal.ts` 内嵌「搞笑彩蛋 (X/8)」页签，`UIManager.ts` 提供轻量彩蛋欢呼横幅（`.easter-egg-banner`）。
+### 各目录精确职责与 V4 关键符号
+1. **`src/shared/types.ts`**：全仓唯一领域契约，含 `PlayerLocomotionMode`（`'walking' | 'rolling'`）、`TrialVoucherId`（`'portable_beam' | 'super_magnet'`）、`NorthGateConfig`、`FloatingIslandPadConfig`、`FragileWallConfig`、`TrialPetState`、`HitchhikeState`；扩展 `PassId`（含 `'pass_e'`）、`UpgradeId`（含 `'stamina_boots'`）、`BasePlotLayout`（含 `staminaStationOffset`、`portalCannonOffset`）、`PlayerSaveData`（含 `upgrades.staminaBootsLevel`、`activeTrialVouchers`、`trialPet`、`lastActiveIslandWorldId`）、`GameStateSnapshot`（含 `hasPortableBeamAccess`、`hasSuperMagnetAccess`、`trialVouchersRemainingSec`、`hitchhike`、`activeTrialPet`、`isOnFloatingIsland`、`canLaunchFrontline`）及 `UIActionCallbacks`（含 `onReturnToHub`、`onLaunchFrontline`、`onHitchhikeNeighbor`、`onHitchhikeWorld`、`onUnstuckToHub`）。
+2. **`src/config/`**（10 份只读配置模块）：
+   - `worlds.ts`：V5 一排 4 户联排 `HOME_BASE_PLOTS`（`Slot 0..3`，`28×28m`，`z=44`, `x=-17/+17/-51/+51`, `facingAngleY=0`）、北墙 5 门 `NORTH_WORLD_GATES`（`z = 2`）、`PLAZA_CONFIG`（`podiumPosition (-56,0,16)`、`shopWheelPosition (-34,0,16)`、`partyAltarPosition / topGifterStatuePosition (26,0,16)`、`campfirePosition (54,0,16), r=9.5`、`bossPosition (96,0,-34)`、`startLineZ = 2`、`hysteresisWalkZ = 4`、`hysteresisRollZ = -2`、`boulevardSpeedMultiplier = 1.35`、`boulevardHalfWidth = 64`）、`UNIFIED_WORLD_BOUNDS`（`{-92..118, -200..96}`）、`STANDARD_FLOATING_ISLAND_PADS`（回收圈 `(0,0.2,86) r=9.5m` / 返回门 `(-36,0.2,96) r=6.5m`）、`WORLDS_CONFIG`（`w1` 中心岛 + `w2(2400,0,0)` / `w3(0,0,-2400)` / `w4(-2400,0,0)` 浮岛）及 `getWorldIdForPosition()`、`getWorldBounds()`。
+   - `shop.ts`：V4 **5 大正交黄金 Pass**（`pass_e` 149 R$、`pass_b` 199 R$、`pass_a` 149 R$、`pass_c` 299 R$、`pass_d` 249 R$，全 `< 400 R$`）、首充加赠 10 分钟 `portable_beam` 体验券与 3 个全服派对 Dev Product。
+   - `upgrades.ts`：`SNOWBALL_ONLY_UPGRADE_IDS`（`initial_radius`, `roll_growth`）、`STAMINA_UPGRADE_IDS`（`move_speed`, `stamina_boots`）及 `getSprintCooldownSec(staminaBootsLevel)`（`Lv.1 = 3.2s → Lv.15 = 1.8s`）。
+   - `liveops.ts` / `easterEggs.ts` / `pets.ts`（`CORE_CODEX_SPECIES === 40`）/ `quests.ts` / `calendar.ts` / `achievements.ts` / `index.ts`：`PLAYTIME_REWARDS_CONFIG` 在 `pt_2`（3min）赠 5min `portable_beam`、`pt_3`（5min）赠 5min `super_magnet`；8 大彩蛋坐标全部对齐 V4 零重叠平面。
+3. **`src/systems/`**（10 大无头纯 TS 业务子系统 + `_saveCompat.ts`）：
+   - `EconomyManager`：支持 `stamina_boots` 读写与 `getSprintCooldownSec()`；接入 `getTrialVoucherRemainingSec` 与 `getActiveTrialPet` 外部钩子；新增 `hasPortableBeamAccess()`、`hasSuperMagnetAccess()`、`getSuperMagnetRadiusBonus()`（`+0.65`）与 `getTrialPetCoinsPerSec()`。
+   - `MonetizationManager`：支持 `'pass_e'` 幂等购买推进 Prestige；`buyStarterPack` 通过 `setTrialVoucherGranter` 自动赠送 `600s` `portable_beam` 体验券。
+   - `LiveOpsManager`：实现 `grantTrialVoucher()`（有效期可叠加）、`getTrialVoucherRemainingSec()`、`getAllTrialVouchersRemainingSec()`、`grantTrialPet()` 及 `tick()` 自动清理过期药水/体验券/试用神龙。
+   - `FarmManager`：`computeEffectiveWorldMultiplier()` 按球内宠物所属世界结算倍率；`collectPinataPop` 支持 `hitchhikeCapMult` 硬封顶。
+   - `_saveCompat.ts`：`normalizeLoadedSave()` 清洗 `staminaBootsLevel`、`ownedPasses`（含 `pass_e`）、过期 `activeTrialVouchers`、`trialPet` 与 `lastActiveIslandWorldId`。
+4. **`src/art3d/`**（零泄漏、合批化、按需加载/卸载的程序化 3D 渲染层）：
+   - **`WorldBuilder.ts`**：
+     - 中心岛构建 `x ∈ [-92,+118], z ∈ [-4,+136]` 开放中央大广场、`30m` 中轴黄金大道、限高 `<= 3.5m` 四角商业/社交设施、北墙 5 门 `NorthWorldGateHandle`（`z = 2`）、东侧 `(+96,-34)` 收束版 Boss 台与 W1 `InstancedMesh` 赛道；
+     - 新增高空 **`SkyIslandLodHandle`**（`w2 (+145,+82,-235)`、`w3 (-165,+104,-265)`、`w4 (+18,+126,-330)`，全材质 **`fog: false`**，每岛 6 Mesh，3 岛合计 `<= 18 DrawCalls`，支持 `updateSkyIslands(dt, unlockedWorlds)` 与 `getSkyIslandWorldPosition(worldId)`）；
+     - 远距浮岛按需调用 `ensureFloatingIsland(worldId)`（自动挂载南端免费回收圈 `(0,0.2,+86)` `island_recycle_pad` 与免费返回门 `(-36,0.2,+96)` `island_return_portal`、2 道 `FragileWallHandle` 与云环 `InstancedMesh`），离开调用 `unloadFloatingIslandsExcept(keepWorldId)` + **`disposeObject3DTree(root)`** 彻底释放非共享显存；`createFoodMesh` 复用模块级 `foodCache`。
+   - **`BaseBuilder.ts`**：瘦身单基地为 `28×28m`（`half = 14m`），右前新建【人物体力/疾风靴训练台】(`stamina_station`)、右侧翼新建 `< 10` Mesh 进度拱门/空降炮（`player_launch_cannon` / `neighbor_portal`），提供 `triggerSkyBeamArrival()`（0-GC 1.6s 天降炫光柱）与 `getInteractiveStationWorldPositions()`。
+   - **`SnowballMesh.ts`**：新增 `setLocomotionMode('walking' | 'rolling')`（`0.18s` 平滑缩放至 `0.45m` 迷你球）、P2 双圣诞精灵无人机 + 超导磁力环 `setSuperMagnetVisual(active)`（0-GC 预分配）与 P1 彩虹螺旋冲天光柱 `triggerBeamPopVisual()`。
+   - **`PetFactory.ts`**：`petMatCache` 全局共享材质缓存，移除微部件 `castShadow/receiveShadow` 改为根节点单个共享地面软接触阴影。
+5. **`src/core/`**（O(1) 活跃窗口与零互噬引擎层）：
+   - **`SnowballController.ts`**：实现 `WALKING ↔ ROLLING` 6m 迟滞状态机（`z >= +4` 归城自动触发 `cashoutAtHomePadWithoutTeleport()` 再收球、`z <= -2` / Boss 圈 `<= 22m` / 浮岛切 `'rolling'`）、广场 `20 m/s` + 中轴 `1.35x` 加速、严格 `z <= -4` 刷怪边界（广场零刷怪）、浮岛南端免费回收圈/返回门检测、当前岛上限 `<= 28 食物 + <= 28 野生宠`、P2 `+0.65` 超导磁吸与浮岛 O-Ring 自动闭环、P1 `beamPopInPlace()`（30% 热启动 + 6 颗纯涨金糖）、`getSprintCooldownSec()` 冲刺冷却、`fragileWalls` 与 `onSmartReplacePet` / `onPetTooBigReject`。
+   - **`WorldManager.ts`**：切入浮岛触发 `ensureFloatingIsland` + `unloadFloatingIslandsExcept` + 即时 `applyLightingImmediate(worldId)` 保证天空零串色。
+   - **`AIAgents.ts`**：5 名 AI 跨图分布，进广场同步切 `walking` 态（禁巨球入广场），浮岛常驻 `< 2` 时启用纯视觉 `mirrorBuddy`，远程炸宠回调 `(slotIndex, worldId, accentColor)` 驱动云端岛屿光柱弧线；`getSnapshots()` 维持 `0.2s` (5Hz) 缓存。
+   - **`GameEngine.ts` / `TutorialGuide.ts` / `SaveManager.ts` / `InputManager.ts`**：对接体验券与 `w2` 解锁赠 5min 券、`updateSkyIslands`、中央广场纯射线点击零碰瓷弹窗、零互噬 `R/H/T` 与 `onUnstuckToHub` 权限门禁、Boss 安全传送 `(78, 1.5, -22)` 立即切 `'rolling'`、`0.6s` 空降炮飞跃与 `0.25s` 节流 `syncSnowballModifiers()`。
+6. **`src/ui/`**（Modern Toy-Box 零豆腐块 UI）：`ShopModal.ts`（5 大黄金 Pass `1 + 2×2` 无孤儿卡 + `.shop-voucher-badge`）、`UpgradeModal.ts`（雪球/体力/圣诞树 3 页签）、`HUD.ts`（`<= 2` 行顶栏 + `.hud-mode-badge` + `.hud-voucher-badge`）、`MobileControls.ts`（按 `hasPortableBeamAccess` 与 `locomotionMode` 动态呈现 `R/H/T` 与免费实体引导）、`SettingsModal.ts`（卡死脱困钮）、`svgIcons.ts`（纯内联 SVG `beam`/`drone`/`cannon`/`dragon`）。
 
 ---
 
-## 二、 UI 设计 Token 体系与自动化审计
+## 二、 Web Three.js 性能与 UI 自动化门禁
 
-项目内置两套配套规范与零依赖审计脚本（位于 `.agents/skills/`）：
-- 设计规范：[`roblox-ui-design-system/SKILL.md`](../.agents/skills/roblox-ui-design-system/SKILL.md)
-- 视觉审计：[`roblox-ui-visual-audit/SKILL.md`](../.agents/skills/roblox-ui-visual-audit/SKILL.md)
-
-执行严格扫描命令（已集成至 `package.json`）：
-```bash
-npm run audit:ui
-```
-当前结果：**`src/ui` 21 份文件 + `index.html` 均达到 `ERROR: 0 | WARN: 0 | INFO: 0`**。
-
----
-
-## 三、 1:1 Roblox Studio（Luau）复刻映射路线
-
-| Web 模块 / 目录 | Roblox Studio 对应落点 | 复刻要点 |
+| 维度 | 硬性指标 | 核心技术保障 |
 | :--- | :--- | :--- |
-| `src/shared/types.ts` + `src/config/*.ts` | `ReplicatedStorage/Shared/Types.luau` + `Config/*.luau` | 直接 1:1 译为 Luau `--!strict` 类型表与常量 `ModuleScript`，保持数值阶梯完全一致 |
-| `src/systems/*` + `SaveManager.ts` | `ServerScriptService/Systems/*.server.luau` | 经济/抽取/兑换码/解锁门槛全量放服务端权威校验；存储接入 **`ProfileService` / `DataStore2`**；模拟 R$ 替换为真实 **`MarketplaceService`** 校验 |
-| `src/core/AIAgents.ts` | 真实多人服务器（`Players.MaxPlayers = 6~10`） | 由真实同服玩家替代 5 个 AI 房客；空余展示槽仍可选留 1~2 名引导展示 NPC |
-| `src/core/SnowballController.ts` + `GameEngine.ts` | `StarterPlayerScripts/SnowballClient.client.luau` + `RunService.Heartbeat` | 假物理球体滚动、CFrame 叉乘自转、25 宠球面 `Weld` 挂载（防引擎卡顿）、3 座主题大门与 `ProximityPrompt` / `ClickDetector` 交互 |
-| `src/art3d/*` | `Workspace/UnifiedContinent` + `ReplicatedStorage/Assets` | `BasePlot` 底座及 Tier 0–4 宫殿进化结构按属性开关显隐/透明度；远距区段利用 Roblox `StreamingEnabled` 裁剪 |
-| `src/vfx/*` | `SoundService` + `ParticleEmitter` + `TweenService` | 保留 Sticky Fever 递增音高、`80ms` Hitstop 震屏（`Camera.CFrame` 微偏移）与弧线飘字金币 |
-| `src/ui/styles.css` + `src/ui/*` | `StarterGui` + **`StyleSheet` / `StyleRule` / `StyleDerive`** | 将 `:root` 亮冰白/奶油色 Token 映射为 `StyleSheet:SetAttribute`，`UICorner` / `UIStroke` / `UIGradient` 对应糖果斜纹页眉与 3D 按钮押唇 |
+| **渲染与帧率** | 活跃 DrawCall **`< 120`**（移动端 **`< 90`**）、高空 3 岛 LOD **`<= 18 DrawCalls`**、稳 **`60 FPS`** | 仅驻留 1 个活跃真实场景（中心岛 OR 当前浮岛）；`InstancedMesh` 合批；`PetFactory` 去微部件阴影改单圆影 |
+| **显存与内存** | 连续切岛 / 挂机 30 分钟 `renderer.info.memory` **零泄漏** | `unloadFloatingIslandsExcept` + `disposeObject3DTree`；`petMatCache` / `foodCache` 共享池；实体硬锁 `<= 28 食物 + <= 28 野生宠` |
+| **自动化验收** | `typecheck` / `build` / `npm.cmd test`（24/24 PASS）/ `audit:ui` / `index.html --strict` 全绿 | UI 全仓严格 `ERROR: 0 | WARN: 0 | INFO: 0`，零 Emoji、零 `backdrop-filter`、零暗石板底、热区 `>= 44×44px` |
+
+---
+
+## 三、 1:1 Roblox Studio / Luau / Rojo 客户端-服务端权威映射架构
+
+严格遵循 `.agents/plugins/roblox-game-studio/skills/roblox-luau-porting/SKILL.md` 及 Roblox 移动端 **2GB RAM（客户端安全线：稳态 `< 500 MB`，峰值 `< 650 MB`）** 与 **60 FPS** 规范：
+
+### 1. Rojo 目录与双端权威切分
+| Web 原型 (`src/`) | Roblox Studio / Rojo 落点 | 权威职责边界 |
+| :--- | :--- | :--- |
+| `src/shared/types.ts` + `src/config/*.ts` | `ReplicatedStorage/Shared/Types.luau` + `Config/*.luau` | `--!strict` 共享类型与 `table.freeze` 只读配置（`HOME_BASE_PLOTS` 0-index 需边界归一化） |
+| `src/systems/*` + `SaveManager.ts` | `ServerScriptService/Services/*.luau` + `ProfileStore` | 经济、体验券、试用神龙、5 Pass 权限、蹭车封顶、兑换码、图鉴 **100% 服务端权威** |
+| `src/core/AIAgents.ts` | 原生多人服（`Players.MaxPlayers = 6`） | 真人占外环 6 座基地；冷门浮岛可选客户端纯视觉 AI 陪滚 |
+| `src/core/SnowballController.ts` + `GameEngine.ts` | 拆分：`ServerScriptService`（权威状态）+ `StarterPlayerScripts`（`Heartbeat` 表现） | 客户端负责步行/滚球插值、25 宠 `WeldConstraint` 与本地对象池渲染野生宠/糖果；服务端维护按岛休眠的数据表 |
+| `src/art3d/*` | `Workspace/CentralHub` + **`ServerStorage/Islands/*`** + `ReplicatedStorage/Assets` | 浮岛模板严禁放 `ReplicatedStorage`；高空 3 岛 LOD 放 `CentralHub/SkyVistaIslands`（`< 60 Parts`，禁碰撞/禁阴影） |
+| `src/vfx/*` + `src/ui/*` | 客户端 `SoundService` / `ParticleEmitter` + `StarterGui` `StyleSheet` | 服务端走 `UnreliableRemoteEvent` 发紧凑 VFX 信号；`:root` 亮色 Token 映射为 `StyleSheet` |
+
+### 2. 单 Place 远距流式浮岛精确参数（单服稳定承载 15–25 主题 / 换皮扩 50 关）
+- **按需克隆与槽位隔离**：全部浮岛模板存放 **`ServerStorage/Islands/<WorldId>`**（未进入关卡对客户端 **0 预同步**）；玩家进岛时按 `worldId` 去重拼房同滚，否则按需 `Clone()` 到距中心岛 `(0,0,0)` 及彼此间距 **`>= 2,000 studs`** 的离散槽位；空槽连续 **`15s`** 无人自动 `Destroy()` 并经 `Janitor` 全量清理。
+- **`Workspace.StreamingEnabled` 参数**：
+  - `Workspace.StreamingEnabled = true`
+  - `StreamingMinRadius = 128`，`StreamingTargetRadius = 480`（远小于 2,000 studs 槽间距，确保客户端永远只加载当前 1 座真实岛）
+  - `StreamOutBehavior = Enum.StreamOutBehavior.Opportunistic`，`StreamingIntegrityMode = Enum.StreamingIntegrityMode.MinimumRadiusPause`
+  - `ModelStreamingMode = Atomic`：仅挂于 6 座 `HOME_BASE_PLOTS`、北墙 5 门、50m Boss 台与高耸地标；其余零散装饰保持 `Default`。
+- **0.6s 空降炮无缝掩盖流式加载 + 零串色**：客户端起飞播 `0.6s` 抛物线吃星币动效，服务端并行异步调用 **`player:RequestStreamAroundAsync(targetSlotPos, 2)`**，落地无缝触发 `18m / 27m` 震晕；客户端本地覆写 `Lighting` / `Sky` / `Atmosphere`，零跨岛串色。
+- **客户端局部对象池渲染（0 服务端物理负载）**：野生宠与食物不作为服务端物理 `Model` 进 `Workspace`，由客户端从 `ReplicatedStorage/Assets` 用本地对象池实例化（`Anchored = true, CanCollide = false, CanQuery = false, CanTouch = false, CastShadow = false`），单一 `RunService.Heartbeat` + `CollectionService` 批量驱动动画与地标旋转（0 分散 Part 脚本）。
+
+### 3. 服务端权威变现安全、反外挂与 `PolicyService` 合规
+- **`ProcessReceipt` 幂等防丢单 & GamePass 校验**：
+  - `MarketplaceService.ProcessReceipt` 先查 `ProfileStore` 会话是否就绪（未就绪返 `NotProcessedYet`），再核对滚动保留 ~100 笔的 `processedReceiptIds`（命中直接返 `PurchaseGranted` 杜绝双发），发奖落库后返回 `PurchaseGranted`；
+  - 5 大 Pass 权限仅信服务端 `UserOwnsGamePassAsync` 缓存 + `PromptGamePassPurchaseFinished` 刷新，严禁信任客户端上报的 `hasPass` 布尔值。
+- **免费物理底线 vs 付费特权服务端严格守门（防白嫖与防全图吸怪）**：
+  - **回城/光束 (`RecallIntent` / `BeamPopIntent`)**：免费玩家仅在服务端校验坐标进入浮岛南端物理回收圈（`dist <= 10 studs`）/ 物理返回门（`dist <= 8 studs`）或跨过 W1 起跑线 `z >= +4` 时放行结算；只有当服务端核验 `ownedPasses.pass_e == true` 或 `activeTrialVouchers.portable_beam > now` 时才允许任意位置 `0CD` 原地彩虹光束炸宠与 `0s` 回大厅（并校验 `12s` 溅糖 CD 与 `noCoins = true`）；
+  - **自动捕获防“全图吸怪 (Bring-All Exploit)”**：客户端发 `StickPetIntent(petId)`，服务端严格校验当前岛归属 + 动态合法磁吸半径（基础 vs Pass A `+50%` vs P2/体验券 `+65%`）+ 每玩家令牌桶限流（免费 `<= 6 次/s`、P2/体验券 `<= 12 次/s`）+ 权威球径 `>= species.minBallDiameter`，绝不调用 `RemoteFunction:InvokeClient()`；
+  - **蹭车防刷经济**：若 `activeIslandId` 未在 `profile.Data.unlockedWorlds` 中，服务端硬锁结算封顶 `maxUnlockedTierMult * 1.5`，10 分钟黄金神龙试用由服务端 `trialPet.expiresAt = now + 600` 管控（禁止合成/喂胖/转生/交易，不入 `save.pets` 与 40 核心图鉴，到期自动销毁）。
+- **`PolicyService` 全球按玩家合规**：`PlayerAdded` 缓存 `PolicyService:GetPolicyInfoForPlayerAsync(player)`；仅当 `ArePaidRandomItemsRestricted == true` 时，服务端隐藏/拦截随机开箱的 Robux 消费按钮（保留免费冷却与滚球券抽取），全球其余不受限地区全量开放 `29 R$` 单抽与 `249 R$` 10 连保底开箱（并全量公示掉落概率），而 5 大确定性直购 Pass 全球 100% 合规。
+- **超大规模资料片扩容边界（`> 25` 套完全独立重美术主题）**：按每 1 个大资料片（15–20 轻主题浮岛）= 1 个独立 Place 拆分 Universe；跨 Place 前服务端冻结写入 → 主动调用 **`profile:EndSession()` 并等待锁释放** → `TeleportService:TeleportAsync` + `TeleportInitFailed` 回滚重试 + `SetTeleportGui` 过场包装，结合 `MessagingService` / `MemoryStoreService` 跨服同步全服派对与好友跟随。

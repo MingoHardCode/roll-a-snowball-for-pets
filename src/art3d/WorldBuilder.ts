@@ -1,13 +1,22 @@
 import * as THREE from 'three';
 import { EASTER_EGG_CONFIGS } from '../config/easterEggs';
-import { HOME_BASE_PLOTS, PLAZA_CONFIG, UNIFIED_WORLD_BOUNDS, WORLDS_CONFIG } from '../config/worlds';
+import {
+  HOME_BASE_PLOTS,
+  NORTH_WORLD_GATES,
+  PLAZA_CONFIG,
+  UNIFIED_WORLD_BOUNDS,
+  WORLDS_CONFIG,
+} from '../config/worlds';
 import type {
   BossState,
   BouncePadConfig,
   EasterEggConfig,
   EasterEggId,
   FireworkLauncherConfig,
+  FloatingIslandPadConfig,
+  FragileWallConfig,
   IceWallGateConfig,
+  NorthGateConfig,
   PlayableWorldId,
   PrestigeTier,
   ServerEventId,
@@ -24,6 +33,61 @@ import {
   TopGifterStatueHandle,
   type Top3PodiumEntry,
 } from './BaseBuilder';
+
+// ============================================================================
+// 通用安全销毁工具（严格跳过 userData.sharedResource === true 的共享资源）
+// ============================================================================
+
+function disposeMaterialAndTextures(mat: THREE.Material): void {
+  if (mat.userData?.sharedResource === true) return;
+  const matAny = mat as unknown as Record<string, unknown>;
+  for (const key of ['map', 'emissiveMap', 'alphaMap', 'roughnessMap', 'metalnessMap', 'normalMap']) {
+    const tex = matAny[key];
+    if (tex instanceof THREE.Texture && tex.userData?.sharedResource !== true) {
+      tex.dispose();
+    }
+  }
+  mat.dispose();
+}
+
+export function disposeObject3DTree(root: THREE.Object3D): void {
+  root.traverse((obj) => {
+    if (obj.userData?.sharedResource === true) return;
+
+    if (obj instanceof THREE.InstancedMesh) {
+      if (obj.geometry && obj.geometry.userData?.sharedResource !== true) {
+        obj.geometry.dispose();
+      }
+      if (Array.isArray(obj.material)) {
+        for (const m of obj.material) disposeMaterialAndTextures(m);
+      } else if (obj.material) {
+        disposeMaterialAndTextures(obj.material);
+      }
+      if (typeof obj.dispose === 'function') {
+        obj.dispose();
+      }
+      return;
+    }
+
+    if (obj instanceof THREE.Mesh || obj instanceof THREE.Line || obj instanceof THREE.Points) {
+      if (obj.geometry && obj.geometry.userData?.sharedResource !== true) {
+        obj.geometry.dispose();
+      }
+      if (Array.isArray(obj.material)) {
+        for (const m of obj.material) disposeMaterialAndTextures(m);
+      } else if (obj.material) {
+        disposeMaterialAndTextures(obj.material);
+      }
+      return;
+    }
+
+    if (obj instanceof THREE.Sprite) {
+      if (obj.material) {
+        disposeMaterialAndTextures(obj.material);
+      }
+    }
+  });
+}
 
 // ============================================================================
 // 程序化地面/装饰纹理（零外部依赖）
@@ -854,10 +918,10 @@ export class PlazaBossHandle {
     this.root.name = 'plaza_50m_boss';
     this.root.position.set(position.x, position.y, position.z);
 
-    // 将胖墩 Boss 置于北侧石台（相对碰撞中心 z=-14），玩家在广场挂机圈/出生点一眼看清完整大嘴全身！
+    // 将胖墩 Boss 置于北偏中心石台（相对中心 z=-2，整体严格收敛在 r=18m 东侧Boss圆台内）
     const scaleFactor = Math.max(2.9, Math.min(3.4, heightMeters / 15));
     this.bodyGroup.scale.setScalar(scaleFactor);
-    this.bodyGroup.position.set(0, 1.4, -14);
+    this.bodyGroup.position.set(0, 1.4, -2);
     this.root.add(this.bodyGroup);
 
     const furMat = new THREE.MeshStandardMaterial({ color: '#f0f9ff', roughness: 0.72 });
@@ -872,18 +936,18 @@ export class PlazaBossHandle {
     const whiteMat = new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.65 });
     const scarfGreenMat = new THREE.MeshStandardMaterial({ color: '#16a34a', roughness: 0.55 });
 
-    // 北侧亮白大理石底座（位于 Boss 身下）
+    // 亮白大理石底座（位于 Boss 身下，严守 r<=16m 不越界）
     const stage = new THREE.Mesh(
-      new THREE.CylinderGeometry(16, 18.5, 1.6, 20),
+      new THREE.CylinderGeometry(14.5, 16.0, 1.5, 20),
       new THREE.MeshStandardMaterial({ color: '#f1f5f9', roughness: 0.45 })
     );
-    stage.position.set(0, 0.8, -14);
+    stage.position.set(0, 0.75, -2);
     const stageRim = new THREE.Mesh(
-      new THREE.TorusGeometry(16.2, 0.55, 8, 32),
+      new THREE.TorusGeometry(14.8, 0.52, 8, 32),
       new THREE.MeshStandardMaterial({ color: '#facc15', emissive: '#f59e0b', emissiveIntensity: 0.55 })
     );
     stageRim.rotation.x = Math.PI / 2;
-    stageRim.position.set(0, 1.55, -14);
+    stageRim.position.set(0, 1.48, -2);
     this.root.add(stage, stageRim);
 
     // 矮胖坐姿大粗腿与雪地大脚掌（向左右外八坐开，不遮挡身体）
@@ -1001,9 +1065,9 @@ export class PlazaBossHandle {
     }
     this.bodyGroup.add(this.jawPivot);
 
-    // 碰撞靶心光圈留在 PLAZA_CONFIG.bossPosition (z=-38)，让雪球顺畅撞击
+    // 18m Boss 警戒靶心光圈（中心 (+96,0,-34)，与 W1 东边界 x=64 保留 14m 安全间距）
     this.auraRing = new THREE.Mesh(
-      new THREE.TorusGeometry(15, 0.48, 8, 40),
+      new THREE.TorusGeometry(17.6, 0.5, 8, 40),
       new THREE.MeshStandardMaterial({
         color: '#fb7185',
         emissive: '#f43f5e',
@@ -1204,6 +1268,447 @@ export class WorldUnlockGateHandle {
 }
 
 // ============================================================================
+// V4 北墙 5 门阵列（W1 开放起跑拱门 + W2/W3/W4 浮岛传送门 + W5 预告门）
+// ============================================================================
+
+export class NorthWorldGateHandle {
+  public readonly root = new THREE.Group();
+  public readonly config: NorthGateConfig;
+
+  private readonly pillarMat: THREE.MeshStandardMaterial;
+  private readonly swirlRing?: THREE.Mesh;
+  private readonly barrierMesh?: THREE.Mesh;
+  private readonly barrierMat?: THREE.MeshBasicMaterial;
+  private readonly startLineMat?: THREE.MeshStandardMaterial;
+  private readonly sign: ReturnType<typeof createMutableBadgeSprite>;
+
+  private elapsed = 0;
+  private lastKey = '';
+  private isUnlocked = false;
+  private canAfford = false;
+
+  constructor(config: NorthGateConfig) {
+    this.config = config;
+    this.root.name = `north_gate_${config.worldId}`;
+    this.root.position.set(config.position.x, config.position.y, config.position.z);
+
+    const gateWidth = config.isStartArch ? 30 : 14;
+    const defaultSubtitle = config.isStartArch
+      ? '过线即出雪球 · ROLL!'
+      : config.isComingSoon
+        ? '星际新赛季筹备中'
+        : '点击或撞门传送浮岛';
+
+    this.pillarMat = new THREE.MeshStandardMaterial({
+      color: config.accentColor,
+      emissive: config.accentColor,
+      emissiveIntensity: 0.65,
+      roughness: 0.28,
+      metalness: 0.3,
+    });
+
+    const goldMat = new THREE.MeshStandardMaterial({
+      color: '#facc15',
+      emissive: '#f59e0b',
+      emissiveIntensity: 0.75,
+      metalness: 0.72,
+      roughness: 0.22,
+    });
+
+    if (config.isStartArch) {
+      // W1 开放式 30m 糖果起跑拱门（零阻挡屏障 + 发光起跑线）
+      const halfSpan = gateWidth * 0.5 + 0.6;
+      const whiteRedMat = new THREE.MeshStandardMaterial({
+        color: '#ffffff',
+        emissive: '#ef4444',
+        emissiveIntensity: 0.28,
+        roughness: 0.4,
+      });
+      for (const side of [-1, 1] as const) {
+        const plinth = new THREE.Mesh(new THREE.BoxGeometry(2.8, 1.4, 2.8), goldMat);
+        plinth.position.set(side * halfSpan, 0.7, 0);
+        const pillar = new THREE.Mesh(new THREE.CylinderGeometry(0.95, 1.15, 12.5, 10), whiteRedMat);
+        pillar.position.set(side * halfSpan, 7.2, 0);
+        const finial = new THREE.Mesh(new THREE.OctahedronGeometry(1.3, 0), goldMat);
+        finial.position.set(side * halfSpan, 14.3, 0);
+        this.root.add(plinth, pillar, finial);
+      }
+
+      const lintel = new THREE.Mesh(
+        new THREE.BoxGeometry(gateWidth + 2.4, 2.1, 2.2),
+        this.pillarMat
+      );
+      lintel.position.set(0, 13.8, 0);
+      const topTrim = new THREE.Mesh(
+        new THREE.BoxGeometry(gateWidth + 2.0, 0.55, 2.5),
+        goldMat
+      );
+      topTrim.position.set(0, 15.0, 0);
+      this.root.add(lintel, topTrim);
+
+      this.startLineMat = new THREE.MeshStandardMaterial({
+        color: '#ef4444',
+        emissive: '#facc15',
+        emissiveIntensity: 0.9,
+        roughness: 0.3,
+        polygonOffset: true,
+        polygonOffsetFactor: -1,
+        polygonOffsetUnits: -1,
+      });
+      const startLine = new THREE.Mesh(
+        new THREE.BoxGeometry(gateWidth, 0.08, 1.6),
+        this.startLineMat
+      );
+      startLine.position.set(0, 0.05, 0);
+      this.root.add(startLine);
+
+      this.sign = createMutableBadgeSprite(
+        `❄️ ${config.label}`,
+        defaultSubtitle,
+        config.accentColor,
+        18,
+        4.3
+      );
+      this.sign.sprite.position.set(0, 17.8, 0);
+      this.root.add(this.sign.sprite);
+
+      this.root.traverse((obj) => {
+        Object.assign(obj.userData, {
+          interactiveKind: 'north_start_arch',
+          targetWorldId: config.worldId,
+        });
+      });
+      return;
+    }
+
+    // W2/W3/W4/W5 紧凑北墙传送门（宽 14m）
+    const halfSpan = gateWidth * 0.44;
+    for (const side of [-1, 1] as const) {
+      const plinth = new THREE.Mesh(new THREE.BoxGeometry(2.4, 1.2, 2.4), goldMat);
+      plinth.position.set(side * halfSpan, 0.6, 0);
+      const pillar = new THREE.Mesh(new THREE.CylinderGeometry(0.85, 1.05, 10.2, 10), this.pillarMat);
+      pillar.position.set(side * halfSpan, 6.2, 0);
+      const gem = new THREE.Mesh(new THREE.OctahedronGeometry(1.1, 0), goldMat);
+      gem.position.set(side * halfSpan, 12.1, 0);
+      this.root.add(plinth, pillar, gem);
+    }
+
+    const lintel = new THREE.Mesh(
+      new THREE.BoxGeometry(gateWidth * 0.94, 1.8, 2.1),
+      this.pillarMat
+    );
+    lintel.position.set(0, 11.4, 0);
+    this.root.add(lintel);
+
+    this.barrierMat = new THREE.MeshBasicMaterial({
+      color: config.accentColor,
+      transparent: true,
+      opacity: config.isComingSoon ? 0.24 : 0.34,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+    });
+    this.barrierMesh = new THREE.Mesh(
+      new THREE.PlaneGeometry(gateWidth * 0.78, 9.5),
+      this.barrierMat
+    );
+    this.barrierMesh.position.set(0, 5.2, 0);
+    this.root.add(this.barrierMesh);
+
+    this.swirlRing = new THREE.Mesh(
+      new THREE.TorusGeometry(4.1, 0.32, 8, 24),
+      new THREE.MeshStandardMaterial({
+        color: config.accentColor,
+        emissive: config.accentColor,
+        emissiveIntensity: 1.25,
+      })
+    );
+    this.swirlRing.position.set(0, 5.3, 0);
+    this.swirlRing.visible = false;
+    this.root.add(this.swirlRing);
+
+    this.sign = createMutableBadgeSprite(
+      config.isComingSoon ? config.label : `🔒 ${config.label}`,
+      defaultSubtitle,
+      config.accentColor,
+      12.4,
+      3.2
+    );
+    this.sign.sprite.position.set(0, 14.4, 0);
+    this.root.add(this.sign.sprite);
+
+    this.root.traverse((obj) => {
+      Object.assign(obj.userData, {
+        interactiveKind: 'north_world_gate',
+        targetWorldId: config.worldId,
+      });
+    });
+  }
+
+  public setState(unlocked: boolean, canAfford: boolean, subtitle: string): void {
+    if (this.config.isStartArch || this.config.worldId === 'w5_future') return;
+    const key = `${unlocked}|${canAfford}|${subtitle}`;
+    if (key === this.lastKey) return;
+    this.lastKey = key;
+    this.isUnlocked = unlocked;
+    this.canAfford = canAfford;
+
+    if (unlocked) {
+      if (this.swirlRing) this.swirlRing.visible = true;
+      if (this.barrierMat) {
+        this.barrierMat.color.set('#38bdf8');
+        this.barrierMat.opacity = 0.28;
+      }
+      this.pillarMat.color.set('#22c55e');
+      this.pillarMat.emissive.set('#16a34a');
+      this.pillarMat.emissiveIntensity = 0.95;
+      this.sign.update(`✨ ${this.config.label} · 点击/撞门直飞`, subtitle || '浮岛已解锁', '#4ade80');
+      return;
+    }
+
+    if (this.swirlRing) this.swirlRing.visible = false;
+    if (canAfford) {
+      this.pillarMat.color.set('#4ade80');
+      this.pillarMat.emissive.set('#22c55e');
+      this.pillarMat.emissiveIntensity = 1.05;
+      this.barrierMat?.color.set('#4ade80');
+      this.sign.update(`🔓 可解锁 · ${this.config.label}`, subtitle, '#4ade80');
+    } else {
+      this.pillarMat.color.set(this.config.accentColor);
+      this.pillarMat.emissive.set(this.config.accentColor);
+      this.pillarMat.emissiveIntensity = 0.72;
+      this.barrierMat?.color.set(this.config.accentColor);
+      this.sign.update(`🔒 ${this.config.label}`, subtitle || '未解锁 · 收集雪球开启', '#fb7185');
+    }
+  }
+
+  public update(dt: number): void {
+    this.elapsed += dt;
+    if (this.startLineMat) {
+      this.startLineMat.emissiveIntensity = 0.75 + Math.sin(this.elapsed * 4.2) * 0.25;
+      return;
+    }
+    if (this.swirlRing && this.swirlRing.visible) {
+      this.swirlRing.rotation.z += dt * 2.1;
+      const s = 0.94 + Math.sin(this.elapsed * 3.6) * 0.08;
+      this.swirlRing.scale.setScalar(s);
+    }
+    if (this.barrierMat) {
+      const baseOp = this.isUnlocked ? 0.24 : this.canAfford ? 0.36 : 0.26;
+      this.barrierMat.opacity = baseOp + Math.sin(this.elapsed * 3.2) * 0.08;
+    }
+  }
+}
+
+// ============================================================================
+// 云端 3 岛高空轻量 LOD 天际线（严格 fog:false + 全3岛总计 <= 18 DrawCall）
+// ============================================================================
+
+export class SkyIslandLodHandle {
+  public readonly root = new THREE.Group();
+  public readonly worldId: PlayableWorldId;
+
+  private readonly baseY: number;
+  private readonly heroAccent: THREE.Mesh;
+  private readonly lockMist: THREE.Mesh;
+  private readonly unlockArc: THREE.Mesh;
+  private elapsed = 0;
+  private unlocked = false;
+
+  constructor(worldId: PlayableWorldId) {
+    this.worldId = worldId;
+    this.root.name = `sky_island_lod_${worldId}`;
+
+    const coords: Record<'w2' | 'w3' | 'w4', [number, number, number]> = {
+      w2: [105, 50, -225],
+      w3: [-108, 56, -245],
+      w4: [8, 72, -285],
+    };
+    const [x, y, z] = coords[worldId as 'w2' | 'w3' | 'w4'] ?? [105, 50, -225];
+    this.baseY = y;
+    this.root.position.set(x, y, z);
+
+    const noFogMat = (params: THREE.MeshStandardMaterialParameters) =>
+      new THREE.MeshStandardMaterial({ ...params, fog: false });
+
+    if (worldId === 'w2') {
+      // W2 热带火山浮岛（6 个 Mesh，无雾）
+      const underCone = new THREE.Mesh(
+        new THREE.ConeGeometry(34, 26, 7),
+        noFogMat({ color: '#78350f', roughness: 0.85 })
+      );
+      underCone.rotation.x = Math.PI;
+      underCone.position.y = -15;
+
+      const deck = new THREE.Mesh(
+        new THREE.CylinderGeometry(36, 33, 4.5, 10),
+        noFogMat({ color: '#fde68a', emissive: '#f59e0b', emissiveIntensity: 0.16, roughness: 0.65 })
+      );
+      deck.position.y = 0;
+
+      const volcano = new THREE.Mesh(
+        new THREE.ConeGeometry(16, 26, 8),
+        noFogMat({ color: '#451a03', roughness: 0.8 })
+      );
+      volcano.position.y = 14;
+
+      this.heroAccent = new THREE.Mesh(
+        new THREE.SphereGeometry(6.8, 10, 8),
+        noFogMat({ color: '#fb923c', emissive: '#ef4444', emissiveIntensity: 1.5 })
+      );
+      this.heroAccent.position.y = 26.5;
+
+      this.lockMist = new THREE.Mesh(
+        new THREE.TorusGeometry(28, 7.5, 6, 16),
+        new THREE.MeshBasicMaterial({
+          color: '#e2e8f0',
+          transparent: true,
+          opacity: 0.52,
+          fog: false,
+        })
+      );
+      this.lockMist.rotation.x = Math.PI / 2;
+      this.lockMist.position.y = 9;
+
+      this.unlockArc = new THREE.Mesh(
+        new THREE.TorusGeometry(42, 1.7, 6, 24, Math.PI),
+        noFogMat({ color: '#38bdf8', emissive: '#22d3ee', emissiveIntensity: 1.25 })
+      );
+      this.unlockArc.position.y = 6;
+      this.unlockArc.visible = false;
+
+      this.root.add(underCone, deck, volcano, this.heroAccent, this.lockMist, this.unlockArc);
+    } else if (worldId === 'w3') {
+      // W3 赛博霓虹浮岛（6 个 Mesh，无雾）
+      const underCone = new THREE.Mesh(
+        new THREE.ConeGeometry(34, 26, 6),
+        noFogMat({ color: '#1e1b4b', roughness: 0.6, metalness: 0.35 })
+      );
+      underCone.rotation.x = Math.PI;
+      underCone.position.y = -15;
+
+      const deck = new THREE.Mesh(
+        new THREE.CylinderGeometry(36, 32, 4.5, 6),
+        noFogMat({ color: '#0f172a', emissive: '#0ea5e9', emissiveIntensity: 0.35, roughness: 0.35 })
+      );
+      deck.position.y = 0;
+
+      const cyberSpire = new THREE.Mesh(
+        new THREE.OctahedronGeometry(15.5, 0),
+        noFogMat({ color: '#22d3ee', emissive: '#06b6d4', emissiveIntensity: 0.85, roughness: 0.2 })
+      );
+      cyberSpire.scale.set(0.85, 1.85, 0.85);
+      cyberSpire.position.y = 19;
+
+      this.heroAccent = new THREE.Mesh(
+        new THREE.TorusGeometry(26, 1.5, 6, 24),
+        noFogMat({ color: '#e879f9', emissive: '#d946ef', emissiveIntensity: 1.5 })
+      );
+      this.heroAccent.rotation.x = Math.PI / 2.6;
+      this.heroAccent.position.y = 18;
+
+      this.lockMist = new THREE.Mesh(
+        new THREE.TorusGeometry(28, 7.5, 6, 16),
+        new THREE.MeshBasicMaterial({
+          color: '#cbd5e1',
+          transparent: true,
+          opacity: 0.48,
+          fog: false,
+        })
+      );
+      this.lockMist.rotation.x = Math.PI / 2;
+      this.lockMist.position.y = 10;
+
+      this.unlockArc = new THREE.Mesh(
+        new THREE.TorusGeometry(42, 1.7, 6, 24, Math.PI),
+        noFogMat({ color: '#22d3ee', emissive: '#e879f9', emissiveIntensity: 1.3 })
+      );
+      this.unlockArc.position.y = 6;
+      this.unlockArc.visible = false;
+
+      this.root.add(underCone, deck, cyberSpire, this.heroAccent, this.lockMist, this.unlockArc);
+    } else {
+      // W4 金龙宝塔浮岛（6 个 Mesh，无雾）
+      const underCone = new THREE.Mesh(
+        new THREE.ConeGeometry(36, 28, 7),
+        noFogMat({ color: '#7f1d1d', roughness: 0.78 })
+      );
+      underCone.rotation.x = Math.PI;
+      underCone.position.y = -16;
+
+      const deck = new THREE.Mesh(
+        new THREE.CylinderGeometry(38, 34, 4.8, 10),
+        noFogMat({ color: '#991b1b', emissive: '#dc2626', emissiveIntensity: 0.25, roughness: 0.45 })
+      );
+      deck.position.y = 0;
+
+      const pagoda = new THREE.Mesh(
+        new THREE.ConeGeometry(16, 36, 8),
+        noFogMat({
+          color: '#facc15',
+          emissive: '#f59e0b',
+          emissiveIntensity: 0.72,
+          metalness: 0.65,
+          roughness: 0.25,
+        })
+      );
+      pagoda.position.y = 20;
+
+      this.heroAccent = new THREE.Mesh(
+        new THREE.TorusGeometry(22, 1.8, 6, 20),
+        noFogMat({ color: '#fde047', emissive: '#fbbf24', emissiveIntensity: 1.55 })
+      );
+      this.heroAccent.rotation.x = Math.PI / 2;
+      this.heroAccent.position.y = 24;
+
+      this.lockMist = new THREE.Mesh(
+        new THREE.TorusGeometry(30, 7.5, 6, 16),
+        new THREE.MeshBasicMaterial({
+          color: '#fef08a',
+          transparent: true,
+          opacity: 0.45,
+          fog: false,
+        })
+      );
+      this.lockMist.rotation.x = Math.PI / 2;
+      this.lockMist.position.y = 12;
+
+      this.unlockArc = new THREE.Mesh(
+        new THREE.TorusGeometry(44, 1.8, 6, 24, Math.PI),
+        noFogMat({ color: '#facc15', emissive: '#f97316', emissiveIntensity: 1.35 })
+      );
+      this.unlockArc.position.y = 7;
+      this.unlockArc.visible = false;
+
+      this.root.add(underCone, deck, pagoda, this.heroAccent, this.lockMist, this.unlockArc);
+    }
+
+    this.root.traverse((obj) => {
+      Object.assign(obj.userData, {
+        interactiveKind: 'sky_island_lod',
+        targetWorldId: worldId,
+      });
+    });
+  }
+
+  public setUnlocked(unlocked: boolean): void {
+    if (this.unlocked === unlocked) return;
+    this.unlocked = unlocked;
+    this.lockMist.visible = !unlocked;
+    this.unlockArc.visible = unlocked;
+  }
+
+  public update(dt: number): void {
+    this.elapsed += dt;
+    const phase = this.worldId === 'w2' ? 0 : this.worldId === 'w3' ? 2.1 : 4.2;
+    this.root.position.y = this.baseY + Math.sin(this.elapsed * 0.75 + phase) * 1.8;
+    this.heroAccent.rotation.y += dt * 0.8;
+    if (this.lockMist.visible) {
+      this.lockMist.rotation.z += dt * 0.25;
+    }
+  }
+}
+
+// ============================================================================
 // 单个世界运行期句柄（供 WorldManager 裁剪休眠 & 更新特效）
 // ============================================================================
 
@@ -1279,6 +1784,86 @@ interface EasterEggVisualRuntime {
   readonly update: (dt: number, elapsed: number, triggerProgress: number) => void;
 }
 
+export class FragileWallHandle {
+  public readonly root = new THREE.Group();
+  public readonly wall: FragileWallConfig;
+  private readonly intactGroup = new THREE.Group();
+  private readonly brokenGroup = new THREE.Group();
+  private isBroken = false;
+
+  constructor(wall: FragileWallConfig) {
+    this.wall = wall;
+    this.root.name = `fragile_wall_${wall.id}`;
+    this.root.position.set(wall.position.x, wall.position.y, wall.position.z);
+
+    const halfW = wall.size.x * 0.5;
+    const panelMat = new THREE.MeshStandardMaterial({
+      color: wall.color,
+      emissive: wall.color,
+      emissiveIntensity: 0.48,
+      transparent: true,
+      opacity: 0.46,
+      roughness: 0.16,
+      depthWrite: false,
+    });
+    const pillarMat = new THREE.MeshStandardMaterial({
+      color: '#ffffff',
+      emissive: wall.color,
+      emissiveIntensity: 0.75,
+      roughness: 0.25,
+    });
+
+    const slab = new THREE.Mesh(
+      new THREE.BoxGeometry(wall.size.x, wall.size.y, Math.min(2.2, wall.size.z)),
+      panelMat
+    );
+    slab.position.y = wall.size.y * 0.5;
+    this.intactGroup.add(slab);
+
+    const pillarGeo = new THREE.CylinderGeometry(0.95, 1.2, wall.size.y + 1.4, 8);
+    for (const side of [-1, 1] as const) {
+      const pillar = new THREE.Mesh(pillarGeo, pillarMat);
+      pillar.position.set(side * halfW, (wall.size.y + 1.4) * 0.5, 0);
+      this.intactGroup.add(pillar);
+    }
+
+    const badge = createMutableBadgeSprite(
+      `💥 ${wall.label}`,
+      `球径≥${wall.requiredDiameter.toFixed(1)}m 撞碎喷金加速 · 两侧可绕行`,
+      wall.color,
+      20,
+      4.8
+    );
+    badge.sprite.position.set(0, wall.size.y + 3.2, 0);
+    this.intactGroup.add(badge.sprite);
+
+    // 破碎后仅留左右边缘残桩（不挡路）
+    const shardGeo = new THREE.OctahedronGeometry(1.1, 0);
+    for (const side of [-1, 1] as const) {
+      const stump = new THREE.Mesh(shardGeo, pillarMat);
+      stump.position.set(side * halfW, 0.75, 0);
+      stump.scale.set(1.2, 0.8, 1.2);
+      this.brokenGroup.add(stump);
+    }
+    this.brokenGroup.visible = false;
+
+    this.root.add(this.intactGroup, this.brokenGroup);
+    this.root.traverse((obj) => {
+      Object.assign(obj.userData, {
+        interactiveKind: 'fragile_wall',
+        fragileWallId: wall.id,
+      });
+    });
+  }
+
+  public setBroken(broken: boolean): void {
+    if (this.isBroken === broken) return;
+    this.isBroken = broken;
+    this.intactGroup.visible = !broken;
+    this.brokenGroup.visible = broken;
+  }
+}
+
 export interface UnifiedWorldHandle {
   readonly root: THREE.Group;
   readonly southAvenueGroup: THREE.Group;
@@ -1286,10 +1871,13 @@ export interface UnifiedWorldHandle {
   readonly zoneGroups: Record<PlayableWorldId, THREE.Group>;
   readonly basePlots: BasePlotHandle[];
   readonly worldUnlockGates: Map<PlayableWorldId, WorldUnlockGateHandle>;
+  readonly fragileWallHandles: Map<string, FragileWallHandle>;
   readonly bouncePadMeshes: Map<string, THREE.Group>;
   readonly fireworkLauncherMeshes: Map<string, THREE.Group>;
   readonly boostZoneMeshes: THREE.Group[];
   readonly easterEggHandles: Map<EasterEggId, THREE.Group>;
+  readonly northGates: Map<NorthGateConfig['worldId'], NorthWorldGateHandle>;
+  readonly skyIslands: Map<PlayableWorldId, SkyIslandLodHandle>;
   readonly bossHandle: PlazaBossHandle;
   readonly topGifterStatue: TopGifterStatueHandle;
   readonly top3Podium: Top3PodiumHandle;
@@ -1301,6 +1889,15 @@ export interface UnifiedWorldHandle {
     canAfford: boolean,
     subtitle: string
   ) => void;
+  setFragileWallBroken: (wallId: string, broken: boolean) => void;
+  ensureFloatingIsland: (worldId: PlayableWorldId) => void;
+  unloadFloatingIslandsExcept: (keepWorldId: PlayableWorldId | null) => void;
+  updateVisibilityForWorld: (activeWorldId: WorldId) => void;
+  updateSkyIslands: (
+    dt: number,
+    unlockedWorlds?: ReadonlySet<PlayableWorldId> | PlayableWorldId[]
+  ) => void;
+  getSkyIslandWorldPosition: (worldId: PlayableWorldId) => THREE.Vector3;
   setSkyColossus: (
     active: boolean,
     buyerName: string,
@@ -1339,48 +1936,152 @@ export class WorldBuilder {
   private static clockFaceTex: THREE.CanvasTexture | null = null;
 
   private static getCandyTex(): THREE.CanvasTexture {
-    if (!this.candyTex) this.candyTex = createStripeCandyTexture();
+    if (!this.candyTex) {
+      this.candyTex = createStripeCandyTexture();
+      this.candyTex.userData.sharedResource = true;
+    }
     return this.candyTex;
   }
 
   private static getCyberGridTex(): THREE.CanvasTexture {
-    if (!this.cyberGridTex) this.cyberGridTex = createCyberGridTexture();
+    if (!this.cyberGridTex) {
+      this.cyberGridTex = createCyberGridTexture();
+      this.cyberGridTex.userData.sharedResource = true;
+    }
     return this.cyberGridTex;
   }
 
   private static getPlazaMosaicTex(): THREE.CanvasTexture {
-    if (!this.plazaMosaicTex) this.plazaMosaicTex = createPlazaMosaicTexture();
+    if (!this.plazaMosaicTex) {
+      this.plazaMosaicTex = createPlazaMosaicTexture();
+      this.plazaMosaicTex.userData.sharedResource = true;
+    }
     return this.plazaMosaicTex;
   }
 
   private static getW4MosaicTex(): THREE.CanvasTexture {
-    if (!this.w4MosaicTex) this.w4MosaicTex = createW4MosaicTexture();
+    if (!this.w4MosaicTex) {
+      this.w4MosaicTex = createW4MosaicTexture();
+      this.w4MosaicTex.userData.sharedResource = true;
+    }
     return this.w4MosaicTex;
   }
 
   private static getW1SnowTex(): THREE.CanvasTexture {
-    if (!this.w1SnowTex) this.w1SnowTex = createW1SnowTexture();
+    if (!this.w1SnowTex) {
+      this.w1SnowTex = createW1SnowTexture();
+      this.w1SnowTex.userData.sharedResource = true;
+    }
     return this.w1SnowTex;
   }
 
   private static getWovenCarpetTex(): THREE.CanvasTexture {
-    if (!this.wovenCarpetTex) this.wovenCarpetTex = createWovenCarpetTexture();
+    if (!this.wovenCarpetTex) {
+      this.wovenCarpetTex = createWovenCarpetTexture();
+      this.wovenCarpetTex.userData.sharedResource = true;
+    }
     return this.wovenCarpetTex;
   }
 
   private static getW2SandTex(): THREE.CanvasTexture {
-    if (!this.w2SandTex) this.w2SandTex = createW2SandTexture();
+    if (!this.w2SandTex) {
+      this.w2SandTex = createW2SandTexture();
+      this.w2SandTex.userData.sharedResource = true;
+    }
     return this.w2SandTex;
   }
 
   private static getW2FoamTex(): THREE.CanvasTexture {
-    if (!this.w2FoamTex) this.w2FoamTex = createW2FoamTexture();
+    if (!this.w2FoamTex) {
+      this.w2FoamTex = createW2FoamTexture();
+      this.w2FoamTex.userData.sharedResource = true;
+    }
     return this.w2FoamTex;
   }
 
   private static getClockFaceTex(): THREE.CanvasTexture {
-    if (!this.clockFaceTex) this.clockFaceTex = createClockFaceTexture();
+    if (!this.clockFaceTex) {
+      this.clockFaceTex = createClockFaceTexture();
+      this.clockFaceTex.userData.sharedResource = true;
+    }
     return this.clockFaceTex;
+  }
+
+  private static foodCache: {
+    goldGeo: THREE.OctahedronGeometry;
+    goldMat: THREE.MeshStandardMaterial;
+    caneGeo: THREE.CylinderGeometry;
+    caneMat: THREE.MeshStandardMaterial;
+    hookGeo: THREE.TorusGeometry;
+    hookMat: THREE.MeshStandardMaterial;
+    pineGeo: THREE.IcosahedronGeometry;
+    pineMat: THREE.MeshStandardMaterial;
+    leafGeo: THREE.ConeGeometry;
+    leafMat: THREE.MeshStandardMaterial;
+    cyberGeo: THREE.OctahedronGeometry;
+    cyberMat: THREE.MeshStandardMaterial;
+    ingotBoatGeo: THREE.BoxGeometry;
+    ingotDomeGeo: THREE.SphereGeometry;
+    ingotMat: THREE.MeshStandardMaterial;
+  } | null = null;
+
+  private static getFoodCache() {
+    if (this.foodCache) return this.foodCache;
+    const markGeo = <T extends THREE.BufferGeometry>(geo: T): T => {
+      geo.userData.sharedResource = true;
+      return geo;
+    };
+    const markMat = <T extends THREE.Material>(mat: T): T => {
+      mat.userData.sharedResource = true;
+      return mat;
+    };
+    this.foodCache = {
+      goldGeo: markGeo(new THREE.OctahedronGeometry(0.7, 0)),
+      goldMat: markMat(
+        new THREE.MeshStandardMaterial({
+          color: '#facc15',
+          emissive: '#f59e0b',
+          emissiveIntensity: 0.9,
+          metalness: 0.75,
+          roughness: 0.2,
+        })
+      ),
+      caneGeo: markGeo(new THREE.CylinderGeometry(0.16, 0.16, 1.35, 8)),
+      caneMat: markMat(new THREE.MeshStandardMaterial({ map: this.getCandyTex(), roughness: 0.4 })),
+      hookGeo: markGeo(new THREE.TorusGeometry(0.24, 0.14, 6, 12, Math.PI)),
+      hookMat: markMat(new THREE.MeshStandardMaterial({ color: '#ef4444', roughness: 0.4 })),
+      pineGeo: markGeo(new THREE.IcosahedronGeometry(0.52, 0)),
+      pineMat: markMat(
+        new THREE.MeshStandardMaterial({
+          color: '#facc15',
+          emissive: '#eab308',
+          emissiveIntensity: 0.25,
+        })
+      ),
+      leafGeo: markGeo(new THREE.ConeGeometry(0.35, 0.55, 5)),
+      leafMat: markMat(new THREE.MeshStandardMaterial({ color: '#22c55e' })),
+      cyberGeo: markGeo(new THREE.OctahedronGeometry(0.6, 0)),
+      cyberMat: markMat(
+        new THREE.MeshStandardMaterial({
+          color: '#22d3ee',
+          emissive: '#e879f9',
+          emissiveIntensity: 0.9,
+          roughness: 0.15,
+        })
+      ),
+      ingotBoatGeo: markGeo(new THREE.BoxGeometry(1.05, 0.38, 0.58)),
+      ingotDomeGeo: markGeo(new THREE.SphereGeometry(0.32, 8, 6)),
+      ingotMat: markMat(
+        new THREE.MeshStandardMaterial({
+          color: '#facc15',
+          emissive: '#f59e0b',
+          emissiveIntensity: 0.75,
+          metalness: 0.85,
+          roughness: 0.18,
+        })
+      ),
+    };
+    return this.foodCache;
   }
 
   public static buildAllWorlds(): Record<WorldId, BuiltWorldHandle> {
@@ -1394,11 +2095,11 @@ export class WorldBuilder {
   }
 
   /**
-   * 构建 Plan 1 一体化无缝大陆：
-   * - 南端 6 人神兽炫耀大道（z∈[+25,+160]，永久含 6 座 BasePlotHandle）
-   * - 东西双翼狂欢广场（Top-3 领奖台 / 篝火挂机圈 / TopGifter 金雕像 / 50m 年兽雪怪 Boss）
-   * - 北侧 4 大连续主题赛道（W1→W2→W3→W4，z∈[-785,+25]，严禁 Z-fighting 重叠）
-   * - 3 道横跨 176m 的主题解锁拱门（z=-175 / -375 / -575）
+   * 构建 100/100 中心岛 (Hub + W1) × W2/W3/W4 按需浮岛架构：
+   * - 中心岛 (0,0,0)：半圆形 6 人炫耀大厅 (z∈[-10,+60]) 无缝对接 W1 北极雪坡 (z∈[-190,-8])
+   *   - 正北 x∈[-14,+14] 28m 黄金大道永久无遮挡
+   *   - 东侧 (26,-2) 篝火与 50m Boss / 西侧 (-26,-4) Top-3 领奖台 / (46,16) Top Gifter 雕像
+   * - W2 (2400,0,0) / W3 (0,0,-2400) / W4 (-2400,0,0)：按需构建与安全销毁，显存与 DrawCall 始终 O(1)
    */
   public static buildUnifiedContinent(): UnifiedWorldHandle {
     const root = new THREE.Group();
@@ -1415,9 +2116,12 @@ export class WorldBuilder {
       w4: new THREE.Group(),
     };
     zoneGroups.w1.name = 'unified_zone_w1';
-    zoneGroups.w2.name = 'unified_zone_w2';
-    zoneGroups.w3.name = 'unified_zone_w3';
-    zoneGroups.w4.name = 'unified_zone_w4';
+    zoneGroups.w2.name = 'floating_island_w2';
+    zoneGroups.w3.name = 'floating_island_w3';
+    zoneGroups.w4.name = 'floating_island_w4';
+    zoneGroups.w2.visible = false;
+    zoneGroups.w3.visible = false;
+    zoneGroups.w4.visible = false;
 
     root.add(
       southAvenueGroup,
@@ -1428,16 +2132,32 @@ export class WorldBuilder {
       zoneGroups.w4
     );
 
-    // 1. 南端神兽炫耀大道地板（z∈[+25,+160], x∈[-135,+145]，严格与 W1 z=+25 对接不重叠）
+    // 1. V4 中心大厅地板（x∈[-92,+118], z∈[-4,+136]，内含 30m 极速黄金大道 + 四大低矮商业角设施）
     this.buildSouthAvenueFloorAndProps(southAvenueGroup);
 
-    // 2. 6 块玩家基地（采用 HOME_BASE_PLOTS，八字朝向炫耀大道中心）
+    // 1.5 北墙 5 门阵列（z = +2: W3 / W5 预告 / W1 起跑拱门 / W2 / W4）
+    const northGates = new Map<NorthGateConfig['worldId'], NorthWorldGateHandle>();
+    for (const gateCfg of NORTH_WORLD_GATES) {
+      const gate = new NorthWorldGateHandle(gateCfg);
+      northGates.set(gateCfg.worldId, gate);
+      southAvenueGroup.add(gate.root);
+    }
+
+    // 1.6 云端 3 岛高空轻量 LOD 天际线（严格 fog:false，总 DrawCall <= 18）
+    const skyIslands = new Map<PlayableWorldId, SkyIslandLodHandle>();
+    for (const wid of ['w2', 'w3', 'w4'] as const) {
+      const island = new SkyIslandLodHandle(wid);
+      skyIslands.set(wid, island);
+      southAvenueGroup.add(island.root);
+    }
+
+    // 2. 6 块外环玩家基地（28×28m U型外环排布）
     const basePlots = HOME_BASE_PLOTS.map((plot) => new BasePlotHandle('w1', plot));
     for (const plot of basePlots) {
       southAvenueGroup.add(plot.root);
     }
 
-    // 3. 东西双翼狂欢广场（篝火圈 / 50m Boss / TopGifter 金雕像 / Top-3 领奖台）
+    // 3. 狂欢广场（低矮开放四角设施 <=3.5m + 东侧 50m Boss (+96,0,-34)）
     const campfireFlames = this.buildPlazaCampfire(plazaGroup);
     this.buildUnifiedPlazaAccents(plazaGroup);
     const bossHandle = new PlazaBossHandle(
@@ -1447,7 +2167,10 @@ export class WorldBuilder {
     const topGifterStatue = BaseBuilder.buildTopGifterStatue(
       PLAZA_CONFIG.topGifterStatuePosition
     );
+    // 严格控制中央广场高度 <= 3.5m，不挡外环基地视线
+    topGifterStatue.root.scale.setScalar(0.39);
     const top3Podium = BaseBuilder.buildTop3Podium(PLAZA_CONFIG.podiumPosition);
+    top3Podium.root.scale.setScalar(0.5);
     bossHandle.root.traverse((obj) => {
       Object.assign(obj.userData, { interactiveKind: 'plaza_boss' });
     });
@@ -1455,17 +2178,33 @@ export class WorldBuilder {
       Object.assign(obj.userData, { interactiveKind: 'plaza_podium' });
     });
     topGifterStatue.root.traverse((obj) => {
-      Object.assign(obj.userData, { interactiveKind: 'top_gifter' });
+      Object.assign(obj.userData, { interactiveKind: 'plaza_party_altar' });
     });
     plazaGroup.add(bossHandle.root, topGifterStatue.root, top3Podium.root);
 
-    // 4. 北向 4 大无缝主题赛道（X∈[-92,+92]，各自独立 zRange 零重叠）+ 4 大高耸动态地标
+    // 4. 运行期状态追踪（按所属世界分组以便浮岛卸载时精准回收）
     const bouncePadMeshes = new Map<string, THREE.Group>();
     const fireworkLauncherMeshes = new Map<string, THREE.Group>();
     const boostZoneMeshes: THREE.Group[] = [];
-    const neonGateRings: THREE.Mesh[] = [];
+    const fragileWallHandles = new Map<string, FragileWallHandle>();
+    const brokenFragileWalls = new Set<string>();
+    const worldUnlockGates = new Map<PlayableWorldId, WorldUnlockGateHandle>();
+    const gateCachedStates = new Map<
+      PlayableWorldId,
+      { unlocked: boolean; canAfford: boolean; subtitle: string }
+    >();
+    const easterEggHandles = new Map<EasterEggId, THREE.Group>();
+    const easterEggRuntimes = new Map<EasterEggId, EasterEggVisualRuntime>();
     const padAnimations = new Map<string, number>();
     const launcherAnimations = new Map<string, number>();
+    const neonGateRingsByWorld = new Map<PlayableWorldId, THREE.Mesh[]>();
+    const boostZonesByWorld = new Map<PlayableWorldId, THREE.Group[]>();
+    const fragileWallsByWorld = new Map<PlayableWorldId, string[]>();
+    const bouncePadsByWorld = new Map<PlayableWorldId, string[]>();
+    const launchersByWorld = new Map<PlayableWorldId, string[]>();
+    const easterEggsByWorld = new Map<PlayableWorldId, EasterEggId[]>();
+    const nextGateByHostWorld = new Map<PlayableWorldId, PlayableWorldId>();
+
     const landmarks: AnimatedLandmarksState = {
       w1FerrisCabins: [],
       w1ClockHands: [],
@@ -1475,69 +2214,268 @@ export class WorldBuilder {
       w4PagodaRings: [],
       w4SkyLanterns: [],
     };
+    let w2TideWaveMesh: THREE.Mesh | null = null;
+    let w4FireworkClusters: THREE.Group[] = [];
+    const builtFloatingIslands = new Set<PlayableWorldId>();
 
+    // 构建中心岛 W1 北极雪坡 (z∈[-190,-8])
     this.buildUnifiedW1Zone(zoneGroups.w1, landmarks);
-    const tideWaveMesh = this.buildUnifiedW2Zone(zoneGroups.w2, landmarks);
-    this.buildUnifiedW3Zone(zoneGroups.w3, landmarks);
-    const w4FireworkClusters = this.buildUnifiedW4Zone(zoneGroups.w4, landmarks);
 
-    // 4.5 8 大搞笑病毒式彩蛋 3D 场景道具（按 z 归属挂载南大道或对应主题区，全子网格挂 userData.easterEggId）
-    const easterEggHandles = new Map<EasterEggId, THREE.Group>();
-    const easterEggRuntimes = new Map<EasterEggId, EasterEggVisualRuntime>();
+    // 挂载中心岛 (W1 + Hub) 彩蛋、脆障墙、加速带与 W2 解锁拱门
+    const w1Cfg = WORLDS_CONFIG.w1;
+    const w1Boosts: THREE.Group[] = [];
+    for (const zone of w1Cfg.boostZones) {
+      const { group } = this.buildBoostZone(zone);
+      zoneGroups.w1.add(group);
+      boostZoneMeshes.push(group);
+      w1Boosts.push(group);
+    }
+    boostZonesByWorld.set('w1', w1Boosts);
+
+    const w1WallIds: string[] = [];
+    for (const fw of w1Cfg.fragileWalls ?? []) {
+      const handle = new FragileWallHandle(fw);
+      zoneGroups.w1.add(handle.root);
+      fragileWallHandles.set(fw.id, handle);
+      w1WallIds.push(fw.id);
+    }
+    fragileWallsByWorld.set('w1', w1WallIds);
+
     for (const eggCfg of EASTER_EGG_CONFIGS) {
+      if (eggCfg.worldId !== 'w1') continue;
       const runtime = this.buildEasterEggSetpiece(eggCfg);
       easterEggHandles.set(eggCfg.id, runtime.root);
       easterEggRuntimes.set(eggCfg.id, runtime);
-      if (eggCfg.position.z >= 25) {
+      if (eggCfg.position.z >= PLAZA_CONFIG.startLineZ) {
         southAvenueGroup.add(runtime.root);
       } else {
-        zoneGroups[eggCfg.worldId].add(runtime.root);
+        zoneGroups.w1.add(runtime.root);
       }
     }
 
-    // 挂载各世界的加速带/旋转光门/弹跳海星垫/跨年烟花炮台（直接以世界坐标落位）
-    const playableIds: PlayableWorldId[] = ['w1', 'w2', 'w3', 'w4'];
-    for (const wid of playableIds) {
-      const cfg = WORLDS_CONFIG[wid];
-      const zg = zoneGroups[wid];
+    const w2GateCfg = WORLDS_CONFIG.w2.unlockGate;
+    if (w2GateCfg) {
+      const gate = new WorldUnlockGateHandle('w2', w2GateCfg);
+      zoneGroups.w1.add(gate.root);
+      worldUnlockGates.set('w2', gate);
+    }
 
+    // 动态全服天空巨像
+    const skyColossus = new SkyColossusHandle();
+    root.add(skyColossus.root);
+
+    const ensureFloatingIsland = (worldId: PlayableWorldId): void => {
+      if (worldId === 'w1' || builtFloatingIslands.has(worldId)) return;
+      builtFloatingIslands.add(worldId);
+
+      const cfg = WORLDS_CONFIG[worldId];
+      const zg = zoneGroups[worldId];
+      zg.position.set(cfg.center.x, cfg.center.y, cfg.center.z);
+
+      if (worldId === 'w2') {
+        w2TideWaveMesh = this.buildFloatingW2Island(zg, landmarks);
+      } else if (worldId === 'w3') {
+        this.buildFloatingW3Island(zg, landmarks);
+      } else {
+        w4FireworkClusters = this.buildFloatingW4Island(zg, landmarks);
+      }
+
+      // 加速坡 / 霓虹光门 / 龙坡
+      const worldBoosts: THREE.Group[] = [];
+      const worldNeonRings: THREE.Mesh[] = [];
       for (const zone of cfg.boostZones) {
         const { group, spinningRing } = this.buildBoostZone(zone);
         zg.add(group);
         boostZoneMeshes.push(group);
-        if (spinningRing) neonGateRings.push(spinningRing);
+        worldBoosts.push(group);
+        if (spinningRing) worldNeonRings.push(spinningRing);
       }
+      boostZonesByWorld.set(worldId, worldBoosts);
+      neonGateRingsByWorld.set(worldId, worldNeonRings);
 
+      // 弹跳垫 (W2)
+      const worldPads: string[] = [];
       for (const pad of cfg.bouncePads) {
         const pg = this.buildBouncePad(pad);
         zg.add(pg);
         bouncePadMeshes.set(pad.id, pg);
         padAnimations.set(pad.id, 0);
+        worldPads.push(pad.id);
       }
+      bouncePadsByWorld.set(worldId, worldPads);
 
+      // 烟花炮台 (W4)
+      const worldLaunchers: string[] = [];
       for (const launcher of cfg.fireworkLaunchers) {
         const lg = this.buildFireworkLauncher(launcher);
         zg.add(lg);
         fireworkLauncherMeshes.set(launcher.id, lg);
         launcherAnimations.set(launcher.id, 0);
+        worldLaunchers.push(launcher.id);
       }
-    }
+      launchersByWorld.set(worldId, worldLaunchers);
 
-    // 5. 3 道横跨 176m 的主题解锁拱门（z = -175 / -375 / -575）
-    const worldUnlockGates = new Map<PlayableWorldId, WorldUnlockGateHandle>();
-    for (const wid of ['w2', 'w3', 'w4'] as PlayableWorldId[]) {
-      const gateCfg = WORLDS_CONFIG[wid].unlockGate;
-      if (!gateCfg) continue;
-      const gate = new WorldUnlockGateHandle(wid, gateCfg);
-      root.add(gate.root);
-      worldUnlockGates.set(wid, gate);
-    }
+      // 2 道半宽可绕行脆障墙
+      const wallIds: string[] = [];
+      for (const fw of cfg.fragileWalls ?? []) {
+        const handle = new FragileWallHandle(fw);
+        handle.setBroken(brokenFragileWalls.has(fw.id));
+        zg.add(handle.root);
+        fragileWallHandles.set(fw.id, handle);
+        wallIds.push(fw.id);
+      }
+      fragileWallsByWorld.set(worldId, wallIds);
 
-    // 6. 动态全服天空巨像（支持随玩家所在 Z 动态前移锚点）
-    const skyColossus = new SkyColossusHandle();
-    root.add(skyColossus.root);
+      // 该浮岛专属彩蛋（从世界坐标减去 center 转为浮岛局部坐标）
+      const worldEggs: EasterEggId[] = [];
+      for (const eggCfg of EASTER_EGG_CONFIGS) {
+        if (eggCfg.worldId !== worldId) continue;
+        const localCfg: EasterEggConfig = {
+          ...eggCfg,
+          position: {
+            x: eggCfg.position.x - cfg.center.x,
+            y: eggCfg.position.y - cfg.center.y,
+            z: eggCfg.position.z - cfg.center.z,
+          },
+        };
+        const runtime = this.buildEasterEggSetpiece(localCfg);
+        easterEggHandles.set(eggCfg.id, runtime.root);
+        easterEggRuntimes.set(eggCfg.id, runtime);
+        zg.add(runtime.root);
+        worldEggs.push(eggCfg.id);
+      }
+      easterEggsByWorld.set(worldId, worldEggs);
+
+      // 浮岛南端免费回收炸宠圈 & 免费回大厅传送门
+      if (cfg.islandPads) {
+        this.buildFloatingIslandPads(zg, worldId, cfg.islandPads);
+      }
+
+      // 浮岛北端通往下一世界的解锁拱门（W2 岛放 W3 门，W3 岛放 W4 门）
+      const nextWorldId: PlayableWorldId | null =
+        worldId === 'w2' ? 'w3' : worldId === 'w3' ? 'w4' : null;
+      if (nextWorldId) {
+        const nextGateCfg = WORLDS_CONFIG[nextWorldId].unlockGate;
+        if (nextGateCfg) {
+          const gate = new WorldUnlockGateHandle(nextWorldId, nextGateCfg);
+          const cached = gateCachedStates.get(nextWorldId);
+          if (cached) {
+            gate.setState(cached.unlocked, cached.canAfford, cached.subtitle);
+          }
+          zg.add(gate.root);
+          worldUnlockGates.set(nextWorldId, gate);
+          nextGateByHostWorld.set(worldId, nextWorldId);
+        }
+      }
+    };
+
+    const unloadFloatingIslandsExcept = (keepWorldId: PlayableWorldId | null): void => {
+      for (const wid of ['w2', 'w3', 'w4'] as PlayableWorldId[]) {
+        if (wid === keepWorldId || !builtFloatingIslands.has(wid)) continue;
+        builtFloatingIslands.delete(wid);
+
+        const zg = zoneGroups[wid];
+        zg.visible = false;
+
+        const boosts = boostZonesByWorld.get(wid);
+        if (boosts) {
+          for (const b of boosts) {
+            const idx = boostZoneMeshes.indexOf(b);
+            if (idx !== -1) boostZoneMeshes.splice(idx, 1);
+          }
+          boostZonesByWorld.delete(wid);
+        }
+        neonGateRingsByWorld.delete(wid);
+
+        for (const padId of bouncePadsByWorld.get(wid) ?? []) {
+          bouncePadMeshes.delete(padId);
+          padAnimations.delete(padId);
+        }
+        bouncePadsByWorld.delete(wid);
+
+        for (const lid of launchersByWorld.get(wid) ?? []) {
+          fireworkLauncherMeshes.delete(lid);
+          launcherAnimations.delete(lid);
+        }
+        launchersByWorld.delete(wid);
+
+        for (const fwId of fragileWallsByWorld.get(wid) ?? []) {
+          fragileWallHandles.delete(fwId);
+        }
+        fragileWallsByWorld.delete(wid);
+
+        for (const eggId of easterEggsByWorld.get(wid) ?? []) {
+          easterEggHandles.delete(eggId);
+          easterEggRuntimes.delete(eggId);
+        }
+        easterEggsByWorld.delete(wid);
+
+        const hostedGateId = nextGateByHostWorld.get(wid);
+        if (hostedGateId) {
+          worldUnlockGates.delete(hostedGateId);
+          nextGateByHostWorld.delete(wid);
+        }
+
+        if (wid === 'w2') {
+          w2TideWaveMesh = null;
+          landmarks.w2LighthouseBeam = undefined;
+          landmarks.w2VolcanoOrbs = [];
+          landmarks.w2FoamTex = undefined;
+        } else if (wid === 'w3') {
+          landmarks.w3MechaHead = undefined;
+          landmarks.w3MechaRings = [];
+        } else {
+          w4FireworkClusters = [];
+          landmarks.w4PagodaRings = [];
+          landmarks.w4SkyLanterns = [];
+        }
+
+        disposeObject3DTree(zg);
+        zg.clear();
+      }
+    };
+
+    const updateVisibilityForWorld = (activeWorldId: WorldId): void => {
+      if (activeWorldId === 'w1' || activeWorldId === 'plaza') {
+        southAvenueGroup.visible = true;
+        plazaGroup.visible = true;
+        zoneGroups.w1.visible = true;
+        unloadFloatingIslandsExcept(null);
+      } else {
+        southAvenueGroup.visible = false;
+        plazaGroup.visible = false;
+        zoneGroups.w1.visible = false;
+        ensureFloatingIsland(activeWorldId);
+        unloadFloatingIslandsExcept(activeWorldId);
+        zoneGroups[activeWorldId].visible = true;
+      }
+    };
 
     let elapsed = 0;
+
+    const updateSkyIslands = (
+      dt: number,
+      unlockedWorlds?: ReadonlySet<PlayableWorldId> | PlayableWorldId[]
+    ): void => {
+      for (const [wid, island] of skyIslands.entries()) {
+        if (unlockedWorlds) {
+          const isUnlocked =
+            unlockedWorlds instanceof Set
+              ? unlockedWorlds.has(wid)
+              : Array.isArray(unlockedWorlds) && unlockedWorlds.indexOf(wid) !== -1;
+          island.setUnlocked(isUnlocked);
+        }
+        island.update(dt);
+      }
+    };
+
+    const getSkyIslandWorldPosition = (worldId: PlayableWorldId): THREE.Vector3 => {
+      const island = skyIslands.get(worldId);
+      if (island) return island.root.position.clone();
+      const gate = northGates.get(worldId);
+      if (gate) return gate.root.position.clone();
+      return new THREE.Vector3(0, 80, -240);
+    };
 
     return {
       root,
@@ -1546,10 +2484,13 @@ export class WorldBuilder {
       zoneGroups,
       basePlots,
       worldUnlockGates,
+      fragileWallHandles,
       bouncePadMeshes,
       fireworkLauncherMeshes,
       boostZoneMeshes,
       easterEggHandles,
+      northGates,
+      skyIslands,
       bossHandle,
       topGifterStatue,
       top3Podium,
@@ -1568,8 +2509,23 @@ export class WorldBuilder {
         canAfford: boolean,
         subtitle: string
       ) {
+        gateCachedStates.set(worldId, { unlocked, canAfford, subtitle });
         worldUnlockGates.get(worldId)?.setState(unlocked, canAfford, subtitle);
+        northGates.get(worldId)?.setState(unlocked, canAfford, subtitle);
+        skyIslands.get(worldId)?.setUnlocked(unlocked);
       },
+
+      setFragileWallBroken(wallId: string, broken: boolean) {
+        if (broken) brokenFragileWalls.add(wallId);
+        else brokenFragileWalls.delete(wallId);
+        fragileWallHandles.get(wallId)?.setBroken(broken);
+      },
+
+      ensureFloatingIsland,
+      unloadFloatingIslandsExcept,
+      updateVisibilityForWorld,
+      updateSkyIslands,
+      getSkyIslandWorldPosition,
 
       setSkyColossus(
         active: boolean,
@@ -1594,26 +2550,21 @@ export class WorldBuilder {
         }
       },
 
-      updateVisibilityForZ(playerZ: number) {
-        southAvenueGroup.visible = true;
-        plazaGroup.visible = true;
-        for (const wid of playableIds) {
-          const zr = WORLDS_CONFIG[wid].zRange;
-          const dist =
-            playerZ < zr.minZ
-              ? zr.minZ - playerZ
-              : playerZ > zr.maxZ
-                ? playerZ - zr.maxZ
-                : 0;
-          zoneGroups[wid].visible = dist <= 380;
-        }
+      updateVisibilityForZ(_playerZ: number) {
+        // 兼容旧调用接口；中心岛 × 按需浮岛架构下改由 updateVisibilityForWorld 控制
       },
 
       update(dt: number, options) {
         elapsed += dt;
 
-        for (const plot of basePlots) {
-          plot.update(dt);
+        if (southAvenueGroup.visible) {
+          for (const plot of basePlots) {
+            plot.update(dt);
+          }
+          for (const gate of northGates.values()) {
+            gate.update(dt);
+          }
+          updateSkyIslands(dt);
         }
         for (const gate of worldUnlockGates.values()) {
           gate.update(dt);
@@ -1641,7 +2592,7 @@ export class WorldBuilder {
             const rx = 102;
             const rz = 13;
             const tx = Math.cos(tAng) * rx;
-            const tz = -148 + Math.sin(tAng) * rz;
+            const tz = -152 + Math.sin(tAng) * rz;
             const dx = -Math.sin(tAng) * rx;
             const dz = Math.cos(tAng) * rz;
             landmarks.w1TrainGroup.position.set(tx, 25.4, tz);
@@ -1658,7 +2609,8 @@ export class WorldBuilder {
         }
 
         if (zoneGroups.w3.visible) {
-          for (const ring of neonGateRings) {
+          const w3Rings = neonGateRingsByWorld.get('w3') ?? [];
+          for (const ring of w3Rings) {
             ring.rotation.z += dt * 2.2;
           }
           if (landmarks.w3MechaHead) {
@@ -1699,14 +2651,16 @@ export class WorldBuilder {
             }
           }
 
-          if (options?.tideActive) {
-            tideWaveMesh.visible = true;
-            tideWaveMesh.position.z = -360 + ((elapsed * 46) % 175);
-            tideWaveMesh.position.y = 1.3 + Math.sin(elapsed * 6) * 0.35;
-          } else {
-            tideWaveMesh.visible = true;
-            tideWaveMesh.position.z = -355 + Math.sin(elapsed * 1.2) * 5;
-            tideWaveMesh.position.y = 0.7 + Math.sin(elapsed * 2) * 0.2;
+          if (w2TideWaveMesh) {
+            if (options?.tideActive) {
+              w2TideWaveMesh.visible = true;
+              w2TideWaveMesh.position.z = -95 + ((elapsed * 46) % 190);
+              w2TideWaveMesh.position.y = 1.3 + Math.sin(elapsed * 6) * 0.35;
+            } else {
+              w2TideWaveMesh.visible = true;
+              w2TideWaveMesh.position.z = -92 + Math.sin(elapsed * 1.2) * 5;
+              w2TideWaveMesh.position.y = 0.7 + Math.sin(elapsed * 2) * 0.2;
+            }
           }
         }
 
@@ -1741,7 +2695,7 @@ export class WorldBuilder {
           }
         }
 
-        // 更新 8 大彩蛋整活动画（0-GC）
+        // 更新可见彩蛋动画（0-GC）
         for (const egg of easterEggRuntimes.values()) {
           if (egg.triggerTimer > 0) {
             egg.triggerTimer = Math.max(0, egg.triggerTimer - dt);
@@ -1750,21 +2704,23 @@ export class WorldBuilder {
           egg.update(dt, elapsed, tp);
         }
 
-        for (let i = 0; i < campfireFlames.length; i++) {
-          const flame = campfireFlames[i]!;
-          flame.scale.y = 0.85 + Math.sin(elapsed * 11 + i * 1.7) * 0.28;
-          flame.rotation.y += dt * 1.8;
-        }
+        if (plazaGroup.visible) {
+          for (let i = 0; i < campfireFlames.length; i++) {
+            const flame = campfireFlames[i]!;
+            flame.scale.y = 0.85 + Math.sin(elapsed * 11 + i * 1.7) * 0.28;
+            flame.rotation.y += dt * 1.8;
+          }
 
-        bossHandle.update(dt, options?.bossState);
-        if (options?.topGifterName) {
-          topGifterStatue.setTopGifterName(options.topGifterName);
+          bossHandle.update(dt, options?.bossState);
+          if (options?.topGifterName) {
+            topGifterStatue.setTopGifterName(options.topGifterName);
+          }
+          topGifterStatue.update(dt);
+          if (options?.top3Entries) {
+            top3Podium.setTop3(options.top3Entries);
+          }
+          top3Podium.update(dt);
         }
-        topGifterStatue.update(dt);
-        if (options?.top3Entries) {
-          top3Podium.setTop3(options.top3Entries);
-        }
-        top3Podium.update(dt);
       },
     };
   }
@@ -2019,77 +2975,40 @@ export class WorldBuilder {
   }
 
   /**
-   * 创建 3 大世界高饱和食物道具网格（雪球滚动吃掉急速膨大）
+   * 创建 4 大世界高饱和食物道具网格（全面复用共享几何与材质，零每次生成分配）
    */
   public static createFoodMesh(worldId: WorldId, isGoldRain = false): THREE.Group {
+    const cache = this.getFoodCache();
     const g = new THREE.Group();
     if (isGoldRain) {
-      const mat = new THREE.MeshStandardMaterial({
-        color: '#facc15',
-        emissive: '#f59e0b',
-        emissiveIntensity: 0.9,
-        metalness: 0.75,
-        roughness: 0.2,
-      });
-      const star = new THREE.Mesh(new THREE.OctahedronGeometry(0.7, 0), mat);
+      const star = new THREE.Mesh(cache.goldGeo, cache.goldMat);
       star.position.y = 0.75;
       g.add(star);
       return g;
     }
 
     if (worldId === 'w1' || worldId === 'plaza') {
-      // 拐杖糖 / 姜饼小饼干
-      const cane = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.16, 0.16, 1.35, 8),
-        new THREE.MeshStandardMaterial({ map: this.getCandyTex(), roughness: 0.4 })
-      );
+      const cane = new THREE.Mesh(cache.caneGeo, cache.caneMat);
       cane.position.y = 0.7;
       cane.rotation.z = 0.2;
-      const hook = new THREE.Mesh(
-        new THREE.TorusGeometry(0.24, 0.14, 6, 12, Math.PI),
-        new THREE.MeshStandardMaterial({ color: '#ef4444', roughness: 0.4 })
-      );
+      const hook = new THREE.Mesh(cache.hookGeo, cache.hookMat);
       hook.position.set(0.1, 1.32, 0);
       hook.rotation.z = -0.2;
       g.add(cane, hook);
     } else if (worldId === 'w2') {
-      // 热带金菠萝 / 椰果糖
-      const body = new THREE.Mesh(
-        new THREE.IcosahedronGeometry(0.52, 0),
-        new THREE.MeshStandardMaterial({ color: '#facc15', emissive: '#eab308', emissiveIntensity: 0.25 })
-      );
+      const body = new THREE.Mesh(cache.pineGeo, cache.pineMat);
       body.position.y = 0.55;
-      const leaf = new THREE.Mesh(
-        new THREE.ConeGeometry(0.35, 0.55, 5),
-        new THREE.MeshStandardMaterial({ color: '#22c55e' })
-      );
+      const leaf = new THREE.Mesh(cache.leafGeo, cache.leafMat);
       leaf.position.y = 1.15;
       g.add(body, leaf);
     } else if (worldId === 'w3') {
-      // W3 霓虹能量糖果核心
-      const crystal = new THREE.Mesh(
-        new THREE.OctahedronGeometry(0.6, 0),
-        new THREE.MeshStandardMaterial({
-          color: '#22d3ee',
-          emissive: '#e879f9',
-          emissiveIntensity: 0.9,
-          roughness: 0.15,
-        })
-      );
+      const crystal = new THREE.Mesh(cache.cyberGeo, cache.cyberMat);
       crystal.position.y = 0.72;
       g.add(crystal);
     } else {
-      // W4 跨年发光金元宝
-      const ingotMat = new THREE.MeshStandardMaterial({
-        color: '#facc15',
-        emissive: '#f59e0b',
-        emissiveIntensity: 0.75,
-        metalness: 0.85,
-        roughness: 0.18,
-      });
-      const boat = new THREE.Mesh(new THREE.BoxGeometry(1.05, 0.38, 0.58), ingotMat);
+      const boat = new THREE.Mesh(cache.ingotBoatGeo, cache.ingotMat);
       boat.position.y = 0.45;
-      const dome = new THREE.Mesh(new THREE.SphereGeometry(0.32, 8, 6), ingotMat);
+      const dome = new THREE.Mesh(cache.ingotDomeGeo, cache.ingotMat);
       dome.position.y = 0.72;
       g.add(boat, dome);
     }
@@ -2525,45 +3444,45 @@ export class WorldBuilder {
     const g = new THREE.Group();
     g.position.set(pos.x, pos.y, pos.z);
 
-    // 16m 暖心挂机篝火圈
+    // 7m 视觉暖心篝火圈（外圈柔和地面光环 r=11m 在 buildUnifiedPlazaAccents，总高 <= 3.2m）
     const ringMat = new THREE.MeshStandardMaterial({
       color: '#fb923c',
       emissive: '#f97316',
       emissiveIntensity: 0.9,
       transparent: true,
-      opacity: 0.72,
+      opacity: 0.78,
     });
-    const ring = new THREE.Mesh(new THREE.TorusGeometry(PLAZA_CONFIG.campfireRadius, 0.35, 8, 48), ringMat);
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(7, 0.28, 8, 40), ringMat);
     ring.rotation.x = Math.PI / 2;
-    ring.position.y = 0.25;
+    ring.position.y = 0.2;
     g.add(ring);
 
     // 石砌篝火炉圈 + 炭火红光核心
     const stoneMat = new THREE.MeshStandardMaterial({ color: '#64748b', roughness: 0.85 });
     for (let s = 0; s < 10; s++) {
       const ang = (s / 10) * Math.PI * 2;
-      const stone = new THREE.Mesh(new THREE.DodecahedronGeometry(0.85, 0), stoneMat);
-      stone.position.set(Math.cos(ang) * 3.1, 0.45, Math.sin(ang) * 3.1);
+      const stone = new THREE.Mesh(new THREE.DodecahedronGeometry(0.65, 0), stoneMat);
+      stone.position.set(Math.cos(ang) * 2.5, 0.35, Math.sin(ang) * 2.5);
       g.add(stone);
     }
     const emberCore = new THREE.Mesh(
-      new THREE.CylinderGeometry(2.2, 2.6, 0.45, 12),
+      new THREE.CylinderGeometry(1.8, 2.1, 0.35, 12),
       new THREE.MeshStandardMaterial({ color: '#dc2626', emissive: '#f97316', emissiveIntensity: 1.4 })
     );
-    emberCore.position.y = 0.22;
+    emberCore.position.y = 0.18;
     g.add(emberCore);
 
     const logMat = new THREE.MeshStandardMaterial({ color: '#78350f', roughness: 0.85 });
     for (let i = 0; i < 6; i++) {
       const ang = (i / 6) * Math.PI * 2;
-      const log = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.48, 5.2, 7), logMat);
-      log.position.set(Math.cos(ang) * 1.4, 0.55, Math.sin(ang) * 1.4);
+      const log = new THREE.Mesh(new THREE.CylinderGeometry(0.35, 0.38, 4.0, 7), logMat);
+      log.position.set(Math.cos(ang) * 1.15, 0.42, Math.sin(ang) * 1.15);
       log.rotation.z = Math.PI / 2.3;
       log.rotation.y = ang;
       g.add(log);
 
-      const bench = new THREE.Mesh(new THREE.BoxGeometry(4.4, 0.75, 1.3), logMat);
-      bench.position.set(Math.cos(ang) * 7.2, 0.38, Math.sin(ang) * 7.2);
+      const bench = new THREE.Mesh(new THREE.BoxGeometry(3.4, 0.6, 1.05), logMat);
+      bench.position.set(Math.cos(ang) * 5.2, 0.3, Math.sin(ang) * 5.2);
       bench.rotation.y = -ang + Math.PI / 2;
       g.add(bench);
     }
@@ -2572,10 +3491,10 @@ export class WorldBuilder {
     for (let i = 0; i < 4; i++) {
       const col = flameColors[i % flameColors.length]!;
       const flame = new THREE.Mesh(
-        new THREE.ConeGeometry(1.75 - i * 0.28, 5.2 - i * 0.65, 6),
+        new THREE.ConeGeometry(1.3 - i * 0.2, 3.0 - i * 0.35, 6),
         new THREE.MeshStandardMaterial({ color: col, emissive: col, emissiveIntensity: 1.55 })
       );
-      flame.position.set(((i % 3) - 1) * 0.55, 2.5 - i * 0.15, (i === 3 ? 0.4 : 0));
+      flame.position.set(((i % 3) - 1) * 0.45, 1.55 - i * 0.1, i === 3 ? 0.35 : 0);
       g.add(flame);
       flames.push(flame);
     }
@@ -2837,34 +3756,22 @@ export class WorldBuilder {
   // --------------------------------------------------------------------------
 
   private static buildSouthAvenueFloorAndProps(root: THREE.Group): void {
-    const minX = UNIFIED_WORLD_BOUNDS.minX - 10; // -135
-    const maxX = UNIFIED_WORLD_BOUNDS.maxX; // +145
-    const width = maxX - minX; // 280
-    const centerX = (minX + maxX) * 0.5; // +5
-    const minZ = 25;
-    const maxZ = 160;
-    const depth = maxZ - minZ; // 135
-    const centerZ = (minZ + maxZ) * 0.5; // 92.5
+    // V4 中心大厅地板：x ∈ [-92, +118] (宽 210m, 中心 +13), z ∈ [-4, +136] (深 140m, 中心 +66)
+    const hubBounds = UNIFIED_WORLD_BOUNDS;
+    const hubWidth = hubBounds.maxX - hubBounds.minX;
+    const hubDepth = hubBounds.maxZ + 4; // z=-4..136
+    const hubCenterX = (hubBounds.minX + hubBounds.maxX) * 0.5;
+    const hubCenterZ = (-4 + hubBounds.maxZ) * 0.5;
 
     const mosaicMat = new THREE.MeshStandardMaterial({
       map: this.getPlazaMosaicTex(),
       roughness: 0.72,
     });
-    const floor = new THREE.Mesh(new THREE.BoxGeometry(width, 2, depth), mosaicMat);
-    floor.position.set(centerX, -1, centerZ);
+    const floor = new THREE.Mesh(new THREE.BoxGeometry(hubWidth, 2, hubDepth), mosaicMat);
+    floor.position.set(hubCenterX, -1.02, hubCenterZ);
     floor.receiveShadow = true;
     root.add(floor);
 
-    // 中央金色“6 人神兽炫耀大道”红金菱格织纹地毯跑道（y 抬高 + polygonOffset 严格零 Z-fighting）
-    const carpetMat = new THREE.MeshStandardMaterial({
-      map: this.getWovenCarpetTex(),
-      roughness: 0.55,
-      polygonOffset: true,
-      polygonOffsetFactor: -1,
-      polygonOffsetUnits: -1,
-    });
-    const runway = new THREE.Mesh(new THREE.BoxGeometry(22, 0.06, 122), carpetMat);
-    runway.position.set(0, 0.04, 86);
     const goldBorderMat = new THREE.MeshStandardMaterial({
       color: '#facc15',
       emissive: '#f59e0b',
@@ -2872,105 +3779,247 @@ export class WorldBuilder {
       metalness: 0.65,
       roughness: 0.25,
     });
-    for (const side of [-1, 1] as const) {
-      const strip = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.08, 122), goldBorderMat);
-      strip.position.set(side * 11.4, 0.05, 86);
-      root.add(strip);
-    }
-    root.add(runway);
 
-    // 炫耀大道拐杖糖拱门 + 悬垂暖黄彩色灯串（z = 92 / 60 / 30，高净空 16.5m 绝不撞基地或巨球）
-    const candyMat = new THREE.MeshStandardMaterial({ map: this.getCandyTex(), roughness: 0.42 });
-    const garlandBulbMats = [
-      new THREE.MeshStandardMaterial({ color: '#fde047', emissive: '#facc15', emissiveIntensity: 1.5 }),
-      new THREE.MeshStandardMaterial({ color: '#fb7185', emissive: '#f43f5e', emissiveIntensity: 1.4 }),
-      new THREE.MeshStandardMaterial({ color: '#38bdf8', emissive: '#22d3ee', emissiveIntensity: 1.4 }),
-    ];
-    const sharedPillarGeo = new THREE.CylinderGeometry(0.95, 1.15, 16, 10);
-    const sharedArchGeo = new THREE.TorusGeometry(14.5, 0.95, 8, 24, Math.PI);
-    const sharedBulbGeo = new THREE.SphereGeometry(0.58, 8, 6);
-    for (const archZ of [92, 60, 30]) {
-      for (const side of [-1, 1] as const) {
-        const post = new THREE.Mesh(sharedPillarGeo, candyMat);
-        post.position.set(side * 14.5, 8, archZ);
-        root.add(post);
-      }
-      const bow = new THREE.Mesh(sharedArchGeo, candyMat);
-      bow.position.set(0, 16, archZ);
-      root.add(bow);
-
-      // 拱门内缘悬垂彩灯串
-      for (let b = -4; b <= 4; b++) {
-        const bx = b * 3.1;
-        const sag = (1 - (b * b) / 20) * 1.4;
-        const bulb = new THREE.Mesh(sharedBulbGeo, garlandBulbMats[Math.abs(b) % garlandBulbMats.length]!);
-        bulb.position.set(bx, 15.6 + sag, archZ);
-        root.add(bulb);
-      }
+    // V5 门前横向商业街长廊（z ∈ [7, 25], x ∈ [-64, +64]）+ 4 户门前短程冲刺红毯
+    const carpetMat = new THREE.MeshStandardMaterial({
+      map: this.getWovenCarpetTex(),
+      roughness: 0.55,
+      polygonOffset: true,
+      polygonOffsetFactor: -1,
+      polygonOffsetUnits: -1,
+    });
+    const streetMat = new THREE.MeshStandardMaterial({
+      color: '#e0f2fe',
+      roughness: 0.62,
+      polygonOffset: true,
+      polygonOffsetFactor: -1,
+      polygonOffsetUnits: -1,
+    });
+    const promenade = new THREE.Mesh(new THREE.BoxGeometry(128, 0.06, 18), streetMat);
+    promenade.position.set(0, 0.04, 16);
+    root.add(promenade);
+    for (const borderZ of [7, 25] as const) {
+      const borderStrip = new THREE.Mesh(new THREE.BoxGeometry(128, 0.075, 0.7), goldBorderMat);
+      borderStrip.position.set(0, 0.048, borderZ);
+      root.add(borderStrip);
     }
 
-    // 东西翼导引牌与北上赛道门牌
-    const northSign = createMutableBadgeSprite(
-      '❄️ 冰雪奇缘滚球赛道 ↑',
-      '一直向北冲刺：W1 → W2 → W3 → W4',
-      '#38bdf8',
-      15,
-      3.8
-    );
-    northSign.sprite.position.set(0, 8.2, 26);
-    root.add(northSign.sprite);
+    const chevronMat = new THREE.MeshStandardMaterial({
+      color: '#fde047',
+      emissive: '#f59e0b',
+      emissiveIntensity: 0.95,
+      polygonOffset: true,
+      polygonOffsetFactor: -1,
+      polygonOffsetUnits: -1,
+    });
+    const chevronBarGeo = new THREE.BoxGeometry(3.6, 0.05, 0.55);
+    const laneCarpetGeo = new THREE.BoxGeometry(10, 0.065, 28);
+    for (const plot of HOME_BASE_PLOTS) {
+      const laneX = plot.origin.x;
+      const lane = new THREE.Mesh(laneCarpetGeo, carpetMat);
+      lane.position.set(laneX, 0.052, 16);
+      root.add(lane);
+      for (const z of [10, 18, 26] as const) {
+        for (const side of [-1, 1] as const) {
+          const bar = new THREE.Mesh(chevronBarGeo, chevronMat);
+          bar.position.set(laneX + side * 1.45, 0.068, z);
+          bar.rotation.y = side * 0.55;
+          root.add(bar);
+        }
+      }
+    }
 
-    const westSign = createMutableBadgeSprite(
-      '🔥 温暖篝火挂机圈 ←',
-      '靠近每分钟双倍收益+抽奖券',
-      '#fb923c',
-      12.5,
-      3.2
+    // 门前横向商业街低矮设施（z=16，高度 <= 3.5m，让开 Slot 0 直视通道 x ∈ [-27.5, +19.5]）
+    // 1. 西侧 (-34, 16) 幸运开箱 & 转盘 + 5-Pass 3D 展示亭
+    const wheelPos = PLAZA_CONFIG.shopWheelPosition;
+    const wheelGroup = new THREE.Group();
+    wheelGroup.name = 'plaza_shop_wheel_pavilion';
+    wheelGroup.position.set(wheelPos.x, 0, wheelPos.z);
+    const wheelBase = new THREE.Mesh(
+      new THREE.CylinderGeometry(5.6, 6.2, 0.35, 20),
+      new THREE.MeshStandardMaterial({ color: '#fef08a', roughness: 0.5 })
     );
-    westSign.sprite.position.set(-56, 6.2, 82);
-    root.add(westSign.sprite);
+    wheelBase.position.y = 0.18;
+    const wheelPedestal = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.75, 1.1, 1.7, 10),
+      goldBorderMat
+    );
+    wheelPedestal.position.set(-1.3, 1.1, 0);
+    const wheelDisc = new THREE.Mesh(
+      new THREE.CylinderGeometry(1.5, 1.5, 0.35, 16),
+      new THREE.MeshStandardMaterial({
+        color: '#f43f5e',
+        emissive: '#fb7185',
+        emissiveIntensity: 0.75,
+        roughness: 0.3,
+      })
+    );
+    wheelDisc.rotation.x = Math.PI / 2;
+    wheelDisc.position.set(-1.3, 2.25, 0);
+    const wheelRim = new THREE.Mesh(
+      new THREE.TorusGeometry(1.58, 0.16, 8, 24),
+      goldBorderMat
+    );
+    wheelRim.position.set(-1.3, 2.25, 0);
 
-    const eastSign = createMutableBadgeSprite(
-      '🏆 领奖台 & 50m年兽Boss →',
-      '撞爆Boss拿全服狂欢钻石',
+    // 3D 神秘礼盒抽卡盲盒箱（紧邻转盘，点击同开开箱/转盘弹窗，总高 <= 3.1m）
+    const crateBox = new THREE.Mesh(
+      new THREE.BoxGeometry(1.7, 1.7, 1.7),
+      new THREE.MeshStandardMaterial({
+        color: '#a855f7',
+        emissive: '#9333ea',
+        emissiveIntensity: 0.4,
+        roughness: 0.32,
+      })
+    );
+    crateBox.position.set(1.6, 1.2, 0.2);
+    const crateRibbonX = new THREE.Mesh(new THREE.BoxGeometry(1.76, 1.76, 0.32), goldBorderMat);
+    crateRibbonX.position.set(1.6, 1.2, 0.2);
+    const crateRibbonZ = new THREE.Mesh(new THREE.BoxGeometry(0.32, 1.76, 1.76), goldBorderMat);
+    crateRibbonZ.position.set(1.6, 1.2, 0.2);
+    const crateStar = new THREE.Mesh(
+      new THREE.OctahedronGeometry(0.45, 0),
+      new THREE.MeshStandardMaterial({
+        color: '#fde047',
+        emissive: '#f59e0b',
+        emissiveIntensity: 1.1,
+      })
+    );
+    crateStar.position.set(1.6, 2.55, 0.2);
+
+    wheelGroup.add(
+      wheelBase,
+      wheelPedestal,
+      wheelDisc,
+      wheelRim,
+      crateBox,
+      crateRibbonX,
+      crateRibbonZ,
+      crateStar
+    );
+    const wheelBadge = createMutableBadgeSprite(
+      '🎁 幸运开箱 & 转盘',
+      '免费券 / 29 R$ 抽神兽 · 支持 10 连',
+      '#f43f5e',
+      6.8,
+      1.65
+    );
+    wheelBadge.sprite.position.set(0, 3.3, 0);
+    wheelGroup.add(wheelBadge.sprite);
+    wheelGroup.traverse((obj) => {
+      Object.assign(obj.userData, { interactiveKind: 'plaza_shop_wheel' });
+    });
+
+    // 一侧独立 5-Pass 微缩展柜与水晶标牌（点击直开商城 5 Pass 页签，总高 <= 3.3m）
+    const passShowcaseGroup = new THREE.Group();
+    passShowcaseGroup.name = 'plaza_pass_showcase';
+    const passColors = ['#ef4444', '#38bdf8', '#a855f7', '#22c55e', '#facc15'];
+    for (let i = 0; i < 5; i++) {
+      const ang = -Math.PI * 0.68 + (i / 4) * Math.PI * 1.36;
+      const px = Math.cos(ang) * 4.0;
+      const pz = Math.sin(ang) * 4.0;
+      const plinth = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.42, 0.5, 0.75, 8),
+        goldBorderMat
+      );
+      plinth.position.set(px, 0.55, pz);
+      const gem = new THREE.Mesh(
+        new THREE.OctahedronGeometry(0.48, 0),
+        new THREE.MeshStandardMaterial({
+          color: passColors[i]!,
+          emissive: passColors[i]!,
+          emissiveIntensity: 1.05,
+        })
+      );
+      gem.position.set(px, 1.4, pz);
+      passShowcaseGroup.add(plinth, gem);
+    }
+    const passBadge = createMutableBadgeSprite(
+      '👑 5 大黄金 Pass 特权',
+      '点击查看 P1 随身光束 / P2 无人机',
       '#facc15',
-      12.5,
-      3.2
+      6.2,
+      1.55
     );
-    eastSign.sprite.position.set(58, 6.2, 66);
-    root.add(eastSign.sprite);
+    passBadge.sprite.position.set(3.8, 2.75, 0.8);
+    passShowcaseGroup.add(passBadge.sprite);
+    passShowcaseGroup.traverse((obj) => {
+      Object.assign(obj.userData, { interactiveKind: 'plaza_pass_showcase' });
+    });
+    wheelGroup.add(passShowcaseGroup);
+    root.add(wheelGroup);
 
-    // 大道外沿圣诞灯柱 + 横向彩灯串
+    // 2. 东北角 (+26, 21) Party Altar 派对祭坛基座（环绕紧凑 TopGifter 金雕像，高度 <= 3.3m）
+    const partyPos = PLAZA_CONFIG.partyAltarPosition;
+    const partyGroup = new THREE.Group();
+    partyGroup.name = 'plaza_party_altar';
+    partyGroup.position.set(partyPos.x, 0, partyPos.z);
+    const altarPad = new THREE.Mesh(
+      new THREE.CylinderGeometry(5.6, 6.2, 0.25, 24),
+      new THREE.MeshStandardMaterial({
+        color: '#fef3c7',
+        emissive: '#f59e0b',
+        emissiveIntensity: 0.3,
+        roughness: 0.45,
+      })
+    );
+    altarPad.position.y = 0.12;
+    const altarRing = new THREE.Mesh(
+      new THREE.TorusGeometry(5.8, 0.22, 8, 32),
+      new THREE.MeshStandardMaterial({
+        color: '#a855f7',
+        emissive: '#c084fc',
+        emissiveIntensity: 1.15,
+      })
+    );
+    altarRing.rotation.x = Math.PI / 2;
+    altarRing.position.y = 0.22;
+    partyGroup.add(altarPad, altarRing);
+    for (let i = 0; i < 4; i++) {
+      const ang = (i / 4) * Math.PI * 2 + Math.PI / 4;
+      const col = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.36, 2.3, 8), goldBorderMat);
+      col.position.set(Math.cos(ang) * 4.9, 1.15, Math.sin(ang) * 4.9);
+      const orb = new THREE.Mesh(
+        new THREE.OctahedronGeometry(0.4, 0),
+        new THREE.MeshStandardMaterial({
+          color: '#e879f9',
+          emissive: '#d946ef',
+          emissiveIntensity: 1.3,
+        })
+      );
+      orb.position.set(Math.cos(ang) * 4.9, 2.65, Math.sin(ang) * 4.9);
+      partyGroup.add(col, orb);
+    }
+    partyGroup.traverse((obj) => {
+      Object.assign(obj.userData, { interactiveKind: 'plaza_party_altar' });
+    });
+    root.add(partyGroup);
+
+    // 大厅外围圣诞灯柱（严避 6 基地、彩蛋与东侧 Boss）
+    const candyMat = new THREE.MeshStandardMaterial({ map: this.getCandyTex(), roughness: 0.42 });
     const lampMat = new THREE.MeshStandardMaterial({
       color: '#fef08a',
       emissive: '#f59e0b',
       emissiveIntensity: 1.45,
     });
-    const postZList = [34, 68, 102, 136];
-    for (let zi = 0; zi < postZList.length; zi++) {
-      const z = postZList[zi]!;
-      for (const x of [-126, 136]) {
-        const post = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.52, 8.2, 8), candyMat);
-        post.position.set(x, 4.1, z);
-        const bulb = new THREE.Mesh(new THREE.SphereGeometry(1.05, 10, 8), lampMat);
-        bulb.position.set(x, 8.5, z);
-        root.add(post, bulb);
-        if (zi < postZList.length - 1) {
-          const nextZ = postZList[zi + 1]!;
-          for (let g = 1; g <= 3; g++) {
-            const gz = THREE.MathUtils.lerp(z, nextZ, g / 4);
-            const gBulb = new THREE.Mesh(
-              sharedBulbGeo,
-              garlandBulbMats[(zi + g) % garlandBulbMats.length]!
-            );
-            gBulb.position.set(x, 7.8 - Math.sin((g / 4) * Math.PI) * 1.1, gz);
-            root.add(gBulb);
-          }
-        }
-      }
+    const postGeo = new THREE.CylinderGeometry(0.38, 0.48, 7.6, 8);
+    const lampGeo = new THREE.SphereGeometry(0.95, 10, 8);
+    for (const [lx, lz] of [
+      [-82, 16],
+      [-82, 54],
+      [82, 16],
+      [82, 54],
+      [-48, 86],
+      [48, 86],
+    ] as const) {
+      const post = new THREE.Mesh(postGeo, candyMat);
+      post.position.set(lx, 3.8, lz);
+      const bulb = new THREE.Mesh(lampGeo, lampMat);
+      bulb.position.set(lx, 7.9, lz);
+      root.add(post, bulb);
     }
 
-    // 南端广场边缘暖光姜饼小屋群（严守安全坐标，零碰撞基地/彩蛋）
+    // 南外角暖光姜饼小屋（适配 maxZ = 96，避开 4 联排基地与彩蛋）
     const gingerMat = new THREE.MeshStandardMaterial({ color: '#d97706', roughness: 0.65 });
     const icingMat = new THREE.MeshStandardMaterial({ color: '#fffdf8', roughness: 0.45 });
     const winMat = new THREE.MeshStandardMaterial({
@@ -2980,40 +4029,40 @@ export class WorldBuilder {
     });
     const roofRedMat = new THREE.MeshStandardMaterial({ color: '#ef4444', roughness: 0.45 });
     for (const [cx, cz, rotY] of [
-      [-118, 134, 0.42],
-      [122, 134, -0.42],
-      [124, 18, -0.7],
+      [-80, 78, 0.58],
+      [80, 78, -0.58],
     ] as const) {
       const house = new THREE.Group();
       house.position.set(cx, 0, cz);
       house.rotation.y = rotY;
-      const body = new THREE.Mesh(new THREE.BoxGeometry(10, 7.2, 9), gingerMat);
-      body.position.y = 3.6;
-      const roof = new THREE.Mesh(new THREE.ConeGeometry(8.2, 5.2, 4), roofRedMat);
-      roof.position.y = 9.7;
+      const body = new THREE.Mesh(new THREE.BoxGeometry(9.2, 6.6, 8.2), gingerMat);
+      body.position.y = 3.3;
+      const roof = new THREE.Mesh(new THREE.ConeGeometry(7.6, 4.8, 4), roofRedMat);
+      roof.position.y = 9.0;
       roof.rotation.y = Math.PI / 4;
-      const snowCap = new THREE.Mesh(new THREE.ConeGeometry(7.2, 2.2, 4), icingMat);
-      snowCap.position.y = 11.4;
+      const snowCap = new THREE.Mesh(new THREE.ConeGeometry(6.6, 2.0, 4), icingMat);
+      snowCap.position.y = 10.6;
       snowCap.rotation.y = Math.PI / 4;
-      const door = new THREE.Mesh(new THREE.BoxGeometry(2.4, 4.0, 0.4), candyMat);
-      door.position.set(0, 2.0, 4.55);
-      const winL = new THREE.Mesh(new THREE.BoxGeometry(1.8, 1.8, 0.35), winMat);
-      winL.position.set(-2.8, 4.4, 4.55);
-      const winR = new THREE.Mesh(new THREE.BoxGeometry(1.8, 1.8, 0.35), winMat);
-      winR.position.set(2.8, 4.4, 4.55);
+      const door = new THREE.Mesh(new THREE.BoxGeometry(2.2, 3.6, 0.4), candyMat);
+      door.position.set(0, 1.8, 4.15);
+      const winL = new THREE.Mesh(new THREE.BoxGeometry(1.6, 1.6, 0.35), winMat);
+      winL.position.set(-2.6, 4.0, 4.15);
+      const winR = new THREE.Mesh(new THREE.BoxGeometry(1.6, 1.6, 0.35), winMat);
+      winR.position.set(2.6, 4.0, 4.15);
       house.add(body, roof, snowCap, door, winL, winR);
       root.add(house);
     }
   }
 
   private static buildUnifiedPlazaAccents(root: THREE.Group): void {
+    // 东侧 50m Boss 竞技场 (+96, 0, -34)，r=18m 警戒圆盘（与 W1 x=64 保持 14m 间距）
     const bossPos = PLAZA_CONFIG.bossPosition;
     const bossStage = new THREE.Mesh(
-      new THREE.CylinderGeometry(24, 25, 0.08, 36),
+      new THREE.CylinderGeometry(17.5, 18.2, 0.08, 36),
       new THREE.MeshStandardMaterial({
         color: '#e11d48',
         emissive: '#fb7185',
-        emissiveIntensity: 0.25,
+        emissiveIntensity: 0.28,
         roughness: 0.4,
         polygonOffset: true,
         polygonOffsetFactor: -1,
@@ -3023,39 +4072,44 @@ export class WorldBuilder {
     bossStage.position.set(bossPos.x, 0.05, bossPos.z);
     root.add(bossStage);
 
+    // 篝火柔和外环挂机区（半径对齐 PLAZA_CONFIG.campfireRadius）
     const campPos = PLAZA_CONFIG.campfirePosition;
+    const campR = PLAZA_CONFIG.campfireRadius;
     const campPad = new THREE.Mesh(
-      new THREE.CylinderGeometry(PLAZA_CONFIG.campfireRadius + 2, PLAZA_CONFIG.campfireRadius + 3, 0.08, 36),
+      new THREE.CylinderGeometry(campR, campR + 0.4, 0.1, 32),
       new THREE.MeshStandardMaterial({
         color: '#fef3c7',
         emissive: '#fb923c',
-        emissiveIntensity: 0.18,
+        emissiveIntensity: 0.22,
         roughness: 0.6,
         polygonOffset: true,
         polygonOffsetFactor: -1,
         polygonOffsetUnits: -1,
       })
     );
-    campPad.position.set(campPos.x, 0.05, campPos.z);
+    campPad.position.set(campPos.x, 0.06, campPos.z);
     root.add(campPad);
   }
 
   private static buildUnifiedW1Zone(root: THREE.Group, landmarks: AnimatedLandmarksState): void {
-    // z ∈ [-175, +25]：程序化闪亮雪丘与雪橇压痕纹理地面
+    // V4 W1 北极雪坡：z ∈ [-200, -4] (深 196m, 中心 z=-102), x ∈ [-92, +118] (宽 210m, 中心 +13)
+    const hubBounds = UNIFIED_WORLD_BOUNDS;
+    const floorWidth = hubBounds.maxX - hubBounds.minX;
+    const floorCenterX = (hubBounds.minX + hubBounds.maxX) * 0.5;
     const floor = new THREE.Mesh(
-      new THREE.BoxGeometry(184, 2, 200),
+      new THREE.BoxGeometry(floorWidth, 2, 196),
       new THREE.MeshStandardMaterial({
         map: this.getW1SnowTex(),
         roughness: 0.68,
       })
     );
-    floor.position.set(0, -1, -75);
+    floor.position.set(floorCenterX, -1.0, -102);
     floor.receiveShadow = true;
     root.add(floor);
 
-    // 起点分界雪金路牙（z=+25）
+    // 起点分界雪金路牙（z=-4）
     const curb = new THREE.Mesh(
-      new THREE.BoxGeometry(184, 0.1, 2.2),
+      new THREE.BoxGeometry(128, 0.08, 1.8),
       new THREE.MeshStandardMaterial({
         color: '#38bdf8',
         emissive: '#0284c7',
@@ -3065,120 +4119,467 @@ export class WorldBuilder {
         polygonOffsetUnits: -1,
       })
     );
-    curb.position.set(0, 0.05, 25);
+    curb.position.set(0, 0.04, -4);
     root.add(curb);
 
-    // 赛道边缘低模闪亮雪堆滚边（x=±82）
-    const driftMat = new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.62 });
-    const driftGeo = new THREE.SphereGeometry(3.2, 8, 6);
-    for (let z = -165; z <= 15; z += 18) {
-      for (const side of [-1, 1] as const) {
-        const mound = new THREE.Mesh(driftGeo, driftMat);
-        mound.scale.set(1.4, 0.42, 2.6);
-        mound.position.set(side * 82, 0.15, z);
-        root.add(mound);
-      }
+    // 30m 黄金大道延伸线 (x=±15) + W1 有效跑道边线 (x=±64.4)
+    const laneLineMat = new THREE.MeshStandardMaterial({
+      color: '#fde047',
+      emissive: '#f59e0b',
+      emissiveIntensity: 0.45,
+      polygonOffset: true,
+      polygonOffsetFactor: -1,
+      polygonOffsetUnits: -1,
+    });
+    const edgeLineMat = new THREE.MeshStandardMaterial({
+      color: '#38bdf8',
+      emissive: '#0284c7',
+      emissiveIntensity: 0.35,
+      polygonOffset: true,
+      polygonOffsetFactor: -1,
+      polygonOffsetUnits: -1,
+    });
+    for (const side of [-1, 1] as const) {
+      const strip = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.06, 186), laneLineMat);
+      strip.position.set(side * 15, 0.04, -97);
+      const trackEdge = new THREE.Mesh(new THREE.BoxGeometry(0.8, 0.06, 190), edgeLineMat);
+      trackEdge.position.set(side * 64.4, 0.04, -99);
+      root.add(strip, trackEdge);
     }
 
+    // 1. InstancedMesh 合并赛道雪堆滚边（西侧全长 x=-69；东侧避开 Boss (96,-34,r=18)）
+    const driftMat = new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.62 });
+    const driftGeo = new THREE.SphereGeometry(3.0, 8, 6);
+    const driftPositions: Array<[number, number, number]> = [];
+    for (let z = -188; z <= -12; z += 18) {
+      driftPositions.push([-69, 0.15, z]);
+      if (z <= -60) driftPositions.push([69, 0.15, z]);
+    }
+    const driftInst = new THREE.InstancedMesh(driftGeo, driftMat, driftPositions.length);
+    const dummy = new THREE.Object3D();
+    driftPositions.forEach(([x, y, z], idx) => {
+      dummy.position.set(x, y, z);
+      dummy.rotation.set(0, 0, 0);
+      dummy.scale.set(1.35, 0.42, 2.5);
+      dummy.updateMatrix();
+      driftInst.setMatrixAt(idx, dummy.matrix);
+    });
+    driftInst.instanceMatrix.needsUpdate = true;
+    root.add(driftInst);
+
+    // 2. InstancedMesh 合并 W1 重复圣诞雪松（西翼 -74..-104；东翼避开 Boss (96,-34,r=18)）
     const trunkMat = new THREE.MeshStandardMaterial({ color: '#78350f', roughness: 0.8 });
     const leafMat = new THREE.MeshStandardMaterial({ color: '#16a34a', roughness: 0.65 });
     const snowMat = new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.7 });
     const candyMat = new THREE.MeshStandardMaterial({ map: this.getCandyTex(), roughness: 0.4 });
-    const goldMat = new THREE.MeshStandardMaterial({
-      color: '#facc15',
-      emissive: '#f59e0b',
-      emissiveIntensity: 1.1,
-    });
-    const bulbMats = [
-      new THREE.MeshStandardMaterial({ color: '#ef4444', emissive: '#ef4444', emissiveIntensity: 1.1 }),
-      new THREE.MeshStandardMaterial({ color: '#22d3ee', emissive: '#22d3ee', emissiveIntensity: 1.1 }),
-      goldMat,
-    ];
+    const redMat = new THREE.MeshStandardMaterial({ color: '#ef4444', roughness: 0.42 });
 
-    // 两侧圣诞雪松 + 雪人 + 路灯（x=±85，完全留空 x∈[-78,+78] 滚球主航道）
-    for (let z = -158; z <= 10; z += 28) {
-      for (const side of [-1, 1] as const) {
-        const px = side * 85;
-        const tree = new THREE.Group();
-        tree.position.set(px, 0, z);
-        const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.65, 0.9, 3.2, 6), trunkMat);
-        trunk.position.y = 1.6;
-        const c1 = new THREE.Mesh(new THREE.ConeGeometry(3.8, 5.2, 7), leafMat);
-        c1.position.y = 5.0;
-        const c2 = new THREE.Mesh(new THREE.ConeGeometry(2.8, 4.4, 7), leafMat);
-        c2.position.y = 8.4;
-        const snowTop = new THREE.Mesh(new THREE.ConeGeometry(1.6, 2.4, 7), snowMat);
-        snowTop.position.y = 11.1;
-        const star = new THREE.Mesh(new THREE.OctahedronGeometry(0.6, 0), goldMat);
-        star.position.y = 12.6;
-        tree.add(trunk, c1, c2, snowTop, star);
-        for (let b = 0; b < 3; b++) {
-          const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.32, 6, 6), bulbMats[b % bulbMats.length]!);
-          bulb.position.set(Math.cos(b * 2.1) * 2.1, 4.4 + b * 2.2, Math.sin(b * 2.1) * 2.1);
-          tree.add(bulb);
-        }
-        root.add(tree);
+    const treeCoords: Array<{ x: number; z: number; scale: number }> = [];
+    for (let z = -182; z <= -18; z += 26) {
+      treeCoords.push({ x: -74, z, scale: 1.0 });
+      if (z <= -62) treeCoords.push({ x: 74, z, scale: 1.0 });
+    }
+    for (let i = 0; i < 6; i++) {
+      const z = -182 + i * 30;
+      treeCoords.push({ x: -(96 + (i % 2) * 10), z: z - 6, scale: 1.25 });
+      if (z <= -64) {
+        treeCoords.push({ x: 106 + (i % 2) * 10, z: z - 6, scale: 1.25 });
       }
     }
 
-    // 2 座横跨赛道的巨型拐杖糖雪坡拱门（净高 22m，绝不挡球）
-    for (const archZ of [-18, -108]) {
+    const tCount = treeCoords.length;
+    const pineTrunkInst = new THREE.InstancedMesh(
+      new THREE.CylinderGeometry(0.65, 0.9, 3.2, 6),
+      trunkMat,
+      tCount
+    );
+    const pineCone1Inst = new THREE.InstancedMesh(
+      new THREE.ConeGeometry(3.8, 5.2, 7),
+      leafMat,
+      tCount
+    );
+    const pineCone2Inst = new THREE.InstancedMesh(
+      new THREE.ConeGeometry(2.8, 4.4, 7),
+      leafMat,
+      tCount
+    );
+    const pineSnowInst = new THREE.InstancedMesh(
+      new THREE.ConeGeometry(1.6, 2.4, 7),
+      snowMat,
+      tCount
+    );
+
+    treeCoords.forEach((tc, idx) => {
+      const s = tc.scale;
+      dummy.rotation.set(0, idx * 0.5, 0);
+      dummy.scale.setScalar(s);
+
+      dummy.position.set(tc.x, 1.6 * s, tc.z);
+      dummy.updateMatrix();
+      pineTrunkInst.setMatrixAt(idx, dummy.matrix);
+
+      dummy.position.set(tc.x, 5.0 * s, tc.z);
+      dummy.updateMatrix();
+      pineCone1Inst.setMatrixAt(idx, dummy.matrix);
+
+      dummy.position.set(tc.x, 8.4 * s, tc.z);
+      dummy.updateMatrix();
+      pineCone2Inst.setMatrixAt(idx, dummy.matrix);
+
+      dummy.position.set(tc.x, 11.1 * s, tc.z);
+      dummy.updateMatrix();
+      pineSnowInst.setMatrixAt(idx, dummy.matrix);
+    });
+    pineTrunkInst.instanceMatrix.needsUpdate = true;
+    pineCone1Inst.instanceMatrix.needsUpdate = true;
+    pineCone2Inst.instanceMatrix.needsUpdate = true;
+    pineSnowInst.instanceMatrix.needsUpdate = true;
+    root.add(pineTrunkInst, pineCone1Inst, pineCone2Inst, pineSnowInst);
+
+    // 3. InstancedMesh 合并 W1 重复拐杖糖柱（西侧 x=-67；东侧 x=+67 北段 z<=-60 避开 Boss）
+    const caneCoords: Array<{ x: number; z: number; side: number }> = [];
+    for (let z = -172; z <= -24; z += 28) {
+      caneCoords.push({ x: -67, z, side: -1 });
+      if (z <= -60) caneCoords.push({ x: 67, z, side: 1 });
+    }
+    const caneStickInst = new THREE.InstancedMesh(
+      new THREE.CylinderGeometry(0.62, 0.68, 7.6, 8),
+      candyMat,
+      caneCoords.length
+    );
+    const caneCrookInst = new THREE.InstancedMesh(
+      new THREE.TorusGeometry(1.25, 0.58, 7, 14, Math.PI),
+      redMat,
+      caneCoords.length
+    );
+    caneCoords.forEach((cc, idx) => {
+      dummy.position.set(cc.x, 3.8, cc.z);
+      dummy.rotation.set(0, 0, 0);
+      dummy.scale.setScalar(1);
+      dummy.updateMatrix();
+      caneStickInst.setMatrixAt(idx, dummy.matrix);
+
+      dummy.position.set(cc.x - cc.side * 1.25, 7.6, cc.z);
+      dummy.rotation.set(0, 0, 0);
+      dummy.updateMatrix();
+      caneCrookInst.setMatrixAt(idx, dummy.matrix);
+    });
+    caneStickInst.instanceMatrix.needsUpdate = true;
+    caneCrookInst.instanceMatrix.needsUpdate = true;
+    root.add(caneStickInst, caneCrookInst);
+
+    // 4. 2 座横跨 W1 64m 赛道的巨型拐杖糖拱门（立柱 x=±66, 避开 Boss z∈[-52,-16]）
+    for (const archZ of [-64, -132]) {
       for (const side of [-1, 1] as const) {
         const post = new THREE.Mesh(new THREE.CylinderGeometry(1.1, 1.3, 22, 10), candyMat);
-        post.position.set(side * 83, 11, archZ);
+        post.position.set(side * 66, 11, archZ);
         root.add(post);
       }
-      const beam = new THREE.Mesh(new THREE.BoxGeometry(168, 2.2, 2.6), candyMat);
+      const beam = new THREE.Mesh(new THREE.BoxGeometry(134, 2.2, 2.6), candyMat);
       beam.position.set(0, 22, archZ);
       root.add(beam);
     }
 
-    // W1 东西外翼远景（x=±108..±155）：北极巍峨雪山山峰 + 积雪外围松林
+    // 5. InstancedMesh 合并 W1 外翼雪山山峰（西侧 -106..-122；东侧 +126..+142 远避 Boss）
     const ridgeSnowMat = new THREE.MeshStandardMaterial({ color: '#f8fafc', roughness: 0.72 });
     const ridgeRockMat = new THREE.MeshStandardMaterial({ color: '#94a3b8', roughness: 0.85 });
+    const peakCount = 12;
+    const peakInst = new THREE.InstancedMesh(new THREE.ConeGeometry(18, 34, 6), ridgeSnowMat, peakCount);
+    const foothillInst = new THREE.InstancedMesh(new THREE.ConeGeometry(13, 19, 6), ridgeRockMat, peakCount);
+    let pIdx = 0;
     for (let i = 0; i < 6; i++) {
-      const z = -162 + i * 32;
+      const z = -176 + i * 32;
       for (const side of [-1, 1] as const) {
-        const h = 28 + ((i + (side > 0 ? 1 : 0)) % 3) * 11;
-        const mountain = new THREE.Mesh(new THREE.ConeGeometry(16 + (i % 2) * 5, h, 6), ridgeSnowMat);
-        mountain.position.set(side * (126 + (i % 2) * 16), h * 0.5 - 1, z);
-        mountain.rotation.y = i * 0.6;
-        const foothill = new THREE.Mesh(new THREE.ConeGeometry(13, h * 0.58, 6), ridgeRockMat);
-        foothill.position.set(side * (114 + (i % 3) * 10), h * 0.28 - 1, z + 10);
-        root.add(mountain, foothill);
+        const sy = 0.82 + ((i + (side > 0 ? 1 : 0)) % 3) * 0.32;
+        const baseX = side < 0 ? -(112 + (i % 2) * 12) : 130 + (i % 2) * 14;
+        dummy.position.set(baseX, 17 * sy - 1, z);
+        dummy.rotation.set(0, i * 0.6, 0);
+        dummy.scale.set(1 + (i % 2) * 0.25, sy, 1 + (i % 2) * 0.25);
+        dummy.updateMatrix();
+        peakInst.setMatrixAt(pIdx, dummy.matrix);
 
-        // 外翼积雪松林（x=±108..±120）
-        const pine = new THREE.Group();
-        pine.position.set(side * (108 + (i % 2) * 11), 0, z - 10);
-        const pTrunk = new THREE.Mesh(new THREE.CylinderGeometry(0.7, 1.0, 3.6, 6), trunkMat);
-        pTrunk.position.y = 1.8;
-        const pLeaf = new THREE.Mesh(new THREE.ConeGeometry(4.4, 7.6, 7), leafMat);
-        pLeaf.position.y = 6.2;
-        const pSnow = new THREE.Mesh(new THREE.ConeGeometry(2.5, 3.8, 7), snowMat);
-        pSnow.position.y = 8.9;
-        pine.add(pTrunk, pLeaf, pSnow);
-        root.add(pine);
+        const footX = side < 0 ? -(102 + (i % 3) * 8) : 122 + (i % 3) * 8;
+        dummy.position.set(footX, 9.5 * sy - 1, z + 10);
+        dummy.rotation.set(0, i * 0.4, 0);
+        dummy.scale.set(1, sy, 1);
+        dummy.updateMatrix();
+        foothillInst.setMatrixAt(pIdx, dummy.matrix);
+        pIdx++;
       }
     }
+    peakInst.instanceMatrix.needsUpdate = true;
+    foothillInst.instanceMatrix.needsUpdate = true;
+    root.add(peakInst, foothillInst);
 
     // W1 高耸动态英雄地标（旋转糖果摩天轮 + 糖果大钟楼 + 高架巡航北极特快玩具火车）
     this.buildW1Landmarks(root, landmarks);
   }
 
-  private static buildUnifiedW2Zone(root: THREE.Group, landmarks: AnimatedLandmarksState): THREE.Mesh {
-    // z ∈ [-375, -175]：程序化扇贝纹金沙地面
-    const floor = new THREE.Mesh(
-      new THREE.BoxGeometry(184, 2, 200),
-      new THREE.MeshStandardMaterial({
-        map: this.getW2SandTex(),
-        roughness: 0.82,
-      })
-    );
-    floor.position.set(0, -1, -275);
+  private static buildFloatingIslandShell(
+    root: THREE.Group,
+    opts: {
+      topMaterial: THREE.Material;
+      rockColor: string;
+      trimColor: string;
+      loopColor: string;
+      spawnColor: string;
+    }
+  ): void {
+    // 1. 180×220m 宽阔浮岛主甲板（局部坐标 x ∈ [-90, +90], z ∈ [-110, +110], 顶面 y=0）
+    const floor = new THREE.Mesh(new THREE.BoxGeometry(180, 2.4, 220), opts.topMaterial);
+    floor.position.set(0, -1.2, 0);
     floor.receiveShadow = true;
     root.add(floor);
 
-    // 东西两侧碧蓝热带海面 + 海岸动态绿松石浪花带（严格错开 y 与 x，零 Z-fighting）
+    // 浮岛四周发光镶边
+    const trimMat = new THREE.MeshStandardMaterial({
+      color: opts.trimColor,
+      emissive: opts.trimColor,
+      emissiveIntensity: 0.8,
+      roughness: 0.28,
+    });
+    for (const side of [-1, 1] as const) {
+      const railX = new THREE.Mesh(new THREE.BoxGeometry(1.4, 1.3, 220), trimMat);
+      railX.position.set(side * 90, 0.55, 0);
+      const railZ = new THREE.Mesh(new THREE.BoxGeometry(180, 1.3, 1.4), trimMat);
+      railZ.position.set(0, 0.55, side * 110);
+      root.add(railX, railZ);
+    }
+
+    // 2. 浮岛底部倒悬浮岩底盘 + 卫星浮岩
+    const rockMat = new THREE.MeshStandardMaterial({ color: opts.rockColor, roughness: 0.88 });
+    const underCone = new THREE.Mesh(new THREE.ConeGeometry(84, 34, 8), rockMat);
+    underCone.rotation.x = Math.PI;
+    underCone.scale.set(1.06, 1, 1.28);
+    underCone.position.set(0, -19.2, 0);
+    root.add(underCone);
+
+    const satRockGeo = new THREE.DodecahedronGeometry(6.5, 0);
+    const satCoords: Array<[number, number, number, number]> = [
+      [-104, -12, -75, 1.2],
+      [106, -16, -60, 1.4],
+      [-108, -10, 45, 1.1],
+      [105, -14, 58, 1.3],
+      [-55, -18, -124, 1.25],
+      [58, -15, 122, 1.15],
+    ];
+    const satRocks = new THREE.InstancedMesh(satRockGeo, rockMat, satCoords.length);
+    const dummy = new THREE.Object3D();
+    satCoords.forEach(([x, y, z, s], idx) => {
+      dummy.position.set(x, y, z);
+      dummy.rotation.set(idx * 0.6, idx * 0.9, 0);
+      dummy.scale.set(s, s * 1.4, s);
+      dummy.updateMatrix();
+      satRocks.setMatrixAt(idx, dummy.matrix);
+    });
+    satRocks.instanceMatrix.needsUpdate = true;
+    root.add(satRocks);
+
+    // 3. 浮岛环绕云环（InstancedMesh 软白云朵）
+    const cloudMat = new THREE.MeshStandardMaterial({
+      color: '#ffffff',
+      emissive: '#e0f2fe',
+      emissiveIntensity: 0.25,
+      roughness: 0.85,
+    });
+    const cloudGeo = new THREE.IcosahedronGeometry(7.5, 1);
+    const cloudCount = 24;
+    const cloudInst = new THREE.InstancedMesh(cloudGeo, cloudMat, cloudCount);
+    for (let i = 0; i < cloudCount; i++) {
+      const ang = (i / cloudCount) * Math.PI * 2;
+      const rx = 104 + (i % 3) * 9;
+      const rz = 124 + (i % 2) * 10;
+      dummy.position.set(
+        Math.cos(ang) * rx,
+        -6.5 + Math.sin(i * 1.7) * 3.5,
+        Math.sin(ang) * rz
+      );
+      dummy.rotation.set(0, ang, 0);
+      dummy.scale.set(1.45, 0.58, 1.15);
+      dummy.updateMatrix();
+      cloudInst.setMatrixAt(i, dummy.matrix);
+    }
+    cloudInst.instanceMatrix.needsUpdate = true;
+    root.add(cloudInst);
+
+    // 4. O 型 / 8 字双向加速回流赛道视觉标线（y = 0.04 + polygonOffset，零 Z-fighting）
+    const loopMat = new THREE.MeshStandardMaterial({
+      color: opts.loopColor,
+      emissive: opts.loopColor,
+      emissiveIntensity: 0.45,
+      roughness: 0.35,
+      polygonOffset: true,
+      polygonOffsetFactor: -1,
+      polygonOffsetUnits: -1,
+    });
+    for (const side of [-1, 1] as const) {
+      const outerLane = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.05, 164), loopMat);
+      outerLane.position.set(side * 68, 0.04, 0);
+      root.add(outerLane);
+    }
+    for (const zPos of [-82, 82]) {
+      const crossLane = new THREE.Mesh(new THREE.BoxGeometry(139, 0.05, 3.2), loopMat);
+      crossLane.position.set(0, 0.04, zPos);
+      root.add(crossLane);
+    }
+    // 8 字交叉对角加速引导条
+    for (const angle of [0.58, -0.58]) {
+      const diag = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.05, 148), loopMat);
+      diag.rotation.y = angle;
+      diag.position.set(0, 0.035, 0);
+      root.add(diag);
+    }
+
+    // 南端 (0, 0, 80) 浮岛空降出生点微环（避开 z=86 回收炸宠圈）
+    const spawnPad = new THREE.Mesh(
+      new THREE.TorusGeometry(4.4, 0.24, 8, 24),
+      new THREE.MeshStandardMaterial({
+        color: opts.spawnColor,
+        emissive: opts.spawnColor,
+        emissiveIntensity: 0.85,
+      })
+    );
+    spawnPad.rotation.x = Math.PI / 2;
+    spawnPad.position.set(0, 0.14, 80);
+    root.add(spawnPad);
+  }
+
+  private static buildFloatingIslandPads(
+    root: THREE.Group,
+    worldId: PlayableWorldId,
+    pads: FloatingIslandPadConfig
+  ): void {
+    // 1. 免费回收炸宠圈 (0, 0.2, +86, r=9.5m)
+    const recycleGroup = new THREE.Group();
+    recycleGroup.name = `island_recycle_pad_${worldId}`;
+    recycleGroup.position.set(pads.recyclePadOffset.x, 0, pads.recyclePadOffset.z);
+
+    const outerRing = new THREE.Mesh(
+      new THREE.TorusGeometry(pads.recyclePadRadius, 0.42, 8, 36),
+      new THREE.MeshStandardMaterial({
+        color: '#22d3ee',
+        emissive: '#06b6d4',
+        emissiveIntensity: 1.3,
+      })
+    );
+    outerRing.rotation.x = Math.PI / 2;
+    outerRing.position.y = 0.26;
+
+    const innerRing = new THREE.Mesh(
+      new THREE.TorusGeometry(pads.recyclePadRadius * 0.72, 0.26, 8, 32),
+      new THREE.MeshStandardMaterial({
+        color: '#facc15',
+        emissive: '#f59e0b',
+        emissiveIntensity: 1.25,
+      })
+    );
+    innerRing.rotation.x = Math.PI / 2;
+    innerRing.position.y = 0.28;
+
+    const padDisc = new THREE.Mesh(
+      new THREE.CylinderGeometry(pads.recyclePadRadius - 0.3, pads.recyclePadRadius, 0.08, 32),
+      new THREE.MeshStandardMaterial({
+        color: '#cffafe',
+        emissive: '#22d3ee',
+        emissiveIntensity: 0.32,
+        transparent: true,
+        opacity: 0.65,
+        polygonOffset: true,
+        polygonOffsetFactor: -1,
+        polygonOffsetUnits: -1,
+      })
+    );
+    padDisc.position.y = 0.08;
+
+    const recycleBadge = createMutableBadgeSprite(
+      '💥 免费回收炸宠圈',
+      '滚入即炸 · 免费送宠回家（不用回大厅）',
+      '#22d3ee',
+      11.5,
+      2.9
+    );
+    recycleBadge.sprite.position.set(0, 5.2, 0);
+    recycleGroup.add(outerRing, innerRing, padDisc, recycleBadge.sprite);
+    recycleGroup.traverse((obj) => {
+      Object.assign(obj.userData, {
+        interactiveKind: 'island_recycle_pad',
+        worldId,
+      });
+    });
+    root.add(recycleGroup);
+
+    // 2. 免费回大厅传送门 (-36, 0.2, +96, r=6.5m)
+    const retGroup = new THREE.Group();
+    retGroup.name = `island_return_portal_${worldId}`;
+    retGroup.position.set(pads.returnPortalOffset.x, 0, pads.returnPortalOffset.z);
+
+    const retMat = new THREE.MeshStandardMaterial({
+      color: '#38bdf8',
+      emissive: '#0284c7',
+      emissiveIntensity: 1.15,
+    });
+    const retRing = new THREE.Mesh(
+      new THREE.TorusGeometry(pads.returnPortalRadius, 0.36, 8, 28),
+      retMat
+    );
+    retRing.rotation.x = Math.PI / 2;
+    retRing.position.y = 0.24;
+
+    const retDisc = new THREE.Mesh(
+      new THREE.CylinderGeometry(pads.returnPortalRadius - 0.2, pads.returnPortalRadius, 0.08, 28),
+      new THREE.MeshStandardMaterial({
+        color: '#e0f2fe',
+        emissive: '#38bdf8',
+        emissiveIntensity: 0.4,
+        transparent: true,
+        opacity: 0.7,
+        polygonOffset: true,
+        polygonOffsetFactor: -1,
+        polygonOffsetUnits: -1,
+      })
+    );
+    retDisc.position.y = 0.08;
+
+    const retArch = new THREE.Mesh(
+      new THREE.TorusGeometry(4.4, 0.42, 8, 20, Math.PI),
+      retMat
+    );
+    retArch.position.set(0, 4.2, 0);
+
+    const retBadge = createMutableBadgeSprite(
+      '🏠 免费回大厅传送门',
+      '点击或走入免费返回中心基地',
+      '#38bdf8',
+      10.2,
+      2.6
+    );
+    retBadge.sprite.position.set(0, 9.8, 0);
+    retGroup.add(retRing, retDisc, retArch, retBadge.sprite);
+    retGroup.traverse((obj) => {
+      Object.assign(obj.userData, {
+        interactiveKind: 'island_return_portal',
+        worldId,
+      });
+    });
+    root.add(retGroup);
+  }
+
+  private static buildFloatingW2Island(
+    root: THREE.Group,
+    landmarks: AnimatedLandmarksState
+  ): THREE.Mesh {
+    this.buildFloatingIslandShell(root, {
+      topMaterial: new THREE.MeshStandardMaterial({
+        map: this.getW2SandTex(),
+        roughness: 0.82,
+      }),
+      rockColor: '#92400e',
+      trimColor: '#38bdf8',
+      loopColor: '#f59e0b',
+      spawnColor: '#facc15',
+    });
+
+    // 浮岛环抱碧蓝海浪边缘（紧凑贴合 180×220 浮岛轮廓）
     const seaMat = new THREE.MeshStandardMaterial({
       color: '#06b6d4',
       emissive: '#0284c7',
@@ -3196,65 +4597,77 @@ export class WorldBuilder {
       polygonOffsetUnits: -1,
     });
     for (const side of [-1, 1] as const) {
-      const ocean = new THREE.Mesh(new THREE.PlaneGeometry(260, 200), seaMat);
-      ocean.rotation.x = -Math.PI / 2;
-      ocean.position.set(side * (92 + 130), -0.35, -275);
-      root.add(ocean);
-
-      const foamStrip = new THREE.Mesh(new THREE.PlaneGeometry(14, 200), foamMat);
+      const seaStrip = new THREE.Mesh(new THREE.BoxGeometry(16, 0.8, 224), seaMat);
+      seaStrip.position.set(side * 98, -0.8, 0);
+      const foamStrip = new THREE.Mesh(new THREE.PlaneGeometry(12, 220), foamMat);
       foamStrip.rotation.x = -Math.PI / 2;
-      foamStrip.position.set(side * 96, -0.18, -275);
-      root.add(foamStrip);
+      foamStrip.position.set(side * 95, -0.35, 0);
+      root.add(seaStrip, foamStrip);
     }
 
+    // InstancedMesh 合并椰子树与遮阳伞（x=±85, z∈[-92,+92]）
     const trunkMat = new THREE.MeshStandardMaterial({ color: '#92400e', roughness: 0.75 });
     const leafMat = new THREE.MeshStandardMaterial({ color: '#22c55e', roughness: 0.55 });
-    const bulbColors = ['#facc15', '#f43f5e', '#38bdf8', '#e879f9'];
-    const umbrellaColors = ['#ef4444', '#06b6d4', '#facc15', '#ec4899'];
-
-    for (let z = -356; z <= -194; z += 32) {
-      for (const side of [-1, 1] as const) {
-        const palm = new THREE.Group();
-        palm.position.set(side * 86, 0, z);
-        const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.65, 1.05, 11, 8), trunkMat);
-        trunk.position.y = 5.4;
-        trunk.rotation.z = side * 0.14;
-        palm.add(trunk);
-
-        const topPos = new THREE.Vector3(-side * 0.8, 10.6, 0);
-        for (let f = 0; f < 5; f++) {
-          const ang = (f / 5) * Math.PI * 2;
-          const frond = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.25, 5.2), leafMat);
-          frond.position.set(topPos.x + Math.cos(ang) * 2.2, topPos.y, topPos.z + Math.sin(ang) * 2.2);
-          frond.rotation.y = -ang + Math.PI / 2;
-          frond.rotation.x = 0.28;
-          palm.add(frond);
-        }
-        for (let b = 0; b < 4; b++) {
-          const col = bulbColors[b % bulbColors.length]!;
-          const bulb = new THREE.Mesh(
-            new THREE.SphereGeometry(0.45, 8, 6),
-            new THREE.MeshStandardMaterial({ color: col, emissive: col, emissiveIntensity: 1.2 })
-          );
-          bulb.position.set(topPos.x + Math.cos(b * 1.5) * 1.3, 9.4 - b * 1.5, Math.sin(b * 1.5) * 1.3);
-          palm.add(bulb);
-        }
-        root.add(palm);
-
-        const umbrella = new THREE.Group();
-        umbrella.position.set(side * 81, 0, z + 14);
-        const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.18, 4.8, 6), trunkMat);
-        pole.position.y = 2.4;
-        const canopy = new THREE.Mesh(
-          new THREE.ConeGeometry(3.2, 1.4, 8),
-          new THREE.MeshStandardMaterial({ color: umbrellaColors[Math.abs(z) % umbrellaColors.length]! })
-        );
-        canopy.position.y = 4.9;
-        umbrella.add(pole, canopy);
-        root.add(umbrella);
-      }
+    const umbrellaMat = new THREE.MeshStandardMaterial({ color: '#f43f5e', roughness: 0.45 });
+    const palmCoords: Array<{ x: number; z: number; side: number }> = [];
+    for (let z = -92; z <= 92; z += 30) {
+      palmCoords.push({ x: -85, z, side: -1 }, { x: 85, z, side: 1 });
     }
+    const trunkInst = new THREE.InstancedMesh(
+      new THREE.CylinderGeometry(0.65, 1.05, 11, 8),
+      trunkMat,
+      palmCoords.length
+    );
+    const frondInst = new THREE.InstancedMesh(
+      new THREE.BoxGeometry(1.4, 0.25, 5.2),
+      leafMat,
+      palmCoords.length * 5
+    );
+    const umbPoleInst = new THREE.InstancedMesh(
+      new THREE.CylinderGeometry(0.18, 0.18, 4.8, 6),
+      trunkMat,
+      palmCoords.length
+    );
+    const umbTopInst = new THREE.InstancedMesh(
+      new THREE.ConeGeometry(3.2, 1.4, 8),
+      umbrellaMat,
+      palmCoords.length
+    );
 
+    const dummy = new THREE.Object3D();
+    let fIdx = 0;
+    palmCoords.forEach((pc, idx) => {
+      dummy.position.set(pc.x, 5.4, pc.z);
+      dummy.rotation.set(0, 0, pc.side * 0.14);
+      dummy.scale.setScalar(1);
+      dummy.updateMatrix();
+      trunkInst.setMatrixAt(idx, dummy.matrix);
+
+      const topX = pc.x - pc.side * 0.8;
+      for (let f = 0; f < 5; f++) {
+        const ang = (f / 5) * Math.PI * 2;
+        dummy.position.set(topX + Math.cos(ang) * 2.2, 10.6, pc.z + Math.sin(ang) * 2.2);
+        dummy.rotation.set(0.28, -ang + Math.PI / 2, 0);
+        dummy.updateMatrix();
+        frondInst.setMatrixAt(fIdx++, dummy.matrix);
+      }
+
+      dummy.position.set(pc.x - pc.side * 4.5, 2.4, pc.z + 10);
+      dummy.rotation.set(0, 0, 0);
+      dummy.updateMatrix();
+      umbPoleInst.setMatrixAt(idx, dummy.matrix);
+
+      dummy.position.set(pc.x - pc.side * 4.5, 4.9, pc.z + 10);
+      dummy.updateMatrix();
+      umbTopInst.setMatrixAt(idx, dummy.matrix);
+    });
+    trunkInst.instanceMatrix.needsUpdate = true;
+    frondInst.instanceMatrix.needsUpdate = true;
+    umbPoleInst.instanceMatrix.needsUpdate = true;
+    umbTopInst.instanceMatrix.needsUpdate = true;
+    root.add(trunkInst, frondInst, umbPoleInst, umbTopInst);
+
+    // W2 90 秒潮汐海浪（横跨 172m 浮岛，局部 z ∈ [-95, +95]）
     const waveMat = new THREE.MeshStandardMaterial({
       color: '#38bdf8',
       emissive: '#0ea5e9',
@@ -3263,96 +4676,38 @@ export class WorldBuilder {
       opacity: 0.76,
       roughness: 0.15,
     });
-    const tideWave = new THREE.Mesh(new THREE.CylinderGeometry(3.0, 3.6, 174, 12), waveMat);
+    const tideWave = new THREE.Mesh(new THREE.CylinderGeometry(3.0, 3.6, 172, 12), waveMat);
     tideWave.rotation.z = Math.PI / 2;
-    tideWave.position.set(0, 0.8, -355);
+    tideWave.position.set(0, 0.8, -92);
     const foam = new THREE.Mesh(
-      new THREE.CylinderGeometry(1.3, 1.7, 174, 10),
+      new THREE.CylinderGeometry(1.3, 1.7, 172, 10),
       new THREE.MeshStandardMaterial({ color: '#f0f9ff', emissive: '#bae6fd', emissiveIntensity: 0.4 })
     );
     foam.position.set(0, 2.0, 1.6);
     tideWave.add(foam);
     root.add(tideWave);
 
-    // W2 东西外翼远景（x=±112..±152）：热带珊瑚小岛 + 椰树丛 + 海上浮标
-    const sandIslandMat = new THREE.MeshStandardMaterial({ color: '#fde68a', roughness: 0.86 });
-    const coralMat = new THREE.MeshStandardMaterial({
-      color: '#fb7185',
-      emissive: '#f43f5e',
-      emissiveIntensity: 0.25,
-      roughness: 0.5,
-    });
-    const buoyMat = new THREE.MeshStandardMaterial({
-      color: '#facc15',
-      emissive: '#f59e0b',
-      emissiveIntensity: 0.65,
-    });
-    for (let i = 0; i < 4; i++) {
-      const z = -352 + i * 50;
-      for (const side of [-1, 1] as const) {
-        const islandX = side * (126 + (i % 2) * 16);
-        const islet = new THREE.Mesh(new THREE.CylinderGeometry(11, 16, 2.4, 10), sandIslandMat);
-        islet.position.set(islandX, 0.2, z);
-        const coral = new THREE.Mesh(new THREE.DodecahedronGeometry(2.4, 0), coralMat);
-        coral.position.set(islandX - side * 5.5, 1.4, z + 3.2);
-        const iTrunk = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.9, 10, 7), trunkMat);
-        iTrunk.position.set(islandX, 5.5, z);
-        iTrunk.rotation.z = side * 0.16;
-        root.add(islet, coral, iTrunk);
-
-        for (let f = 0; f < 5; f++) {
-          const ang = (f / 5) * Math.PI * 2;
-          const frond = new THREE.Mesh(new THREE.BoxGeometry(1.3, 0.24, 5.0), leafMat);
-          frond.position.set(
-            islandX - side * 0.8 + Math.cos(ang) * 2.1,
-            10.2,
-            z + Math.sin(ang) * 2.1
-          );
-          frond.rotation.y = -ang + Math.PI / 2;
-          frond.rotation.x = 0.26;
-          root.add(frond);
-        }
-
-        // 海上发光浮标
-        const buoy = new THREE.Mesh(new THREE.ConeGeometry(1.5, 3.2, 8), buoyMat);
-        buoy.position.set(side * 109, 1.1, z + 22);
-        root.add(buoy);
-      }
-    }
-
-    // W2 高耸动态英雄地标（48m 旋转灯塔 + 54m 提基糖果火山）
+    // W2 浮岛北端高耸英雄地标（48m 旋转灯塔 + 54m 提基糖果火山）
     this.buildW2Landmarks(root, landmarks);
-
     return tideWave;
   }
 
-  private static buildUnifiedW3Zone(root: THREE.Group, landmarks: AnimatedLandmarksState): void {
-    // z ∈ [-575, -375]
-    const floor = new THREE.Mesh(
-      new THREE.BoxGeometry(184, 2, 200),
-      new THREE.MeshStandardMaterial({
+  private static buildFloatingW3Island(
+    root: THREE.Group,
+    landmarks: AnimatedLandmarksState
+  ): void {
+    this.buildFloatingIslandShell(root, {
+      topMaterial: new THREE.MeshStandardMaterial({
         map: this.getCyberGridTex(),
         roughness: 0.35,
         metalness: 0.35,
-      })
-    );
-    floor.position.set(0, -1, -475);
-    floor.receiveShadow = true;
-    root.add(floor);
-
-    const railMat = new THREE.MeshStandardMaterial({
-      color: '#22d3ee',
-      emissive: '#22d3ee',
-      emissiveIntensity: 1.1,
+      }),
+      rockColor: '#312e81',
+      trimColor: '#22d3ee',
+      loopColor: '#e879f9',
+      spawnColor: '#22d3ee',
     });
-    for (const side of [-1, 1] as const) {
-      const rail = new THREE.Mesh(new THREE.BoxGeometry(1.2, 1.4, 200), railMat);
-      rail.position.set(side * 91.4, 0.7, -475);
-      root.add(rail);
-    }
 
-    const rockMat = new THREE.MeshStandardMaterial({ color: '#4c1d95', roughness: 0.65 });
-    const castleColors = ['#f43f5e', '#facc15', '#22d3ee', '#a855f7'];
     const holoTreeMat = new THREE.MeshStandardMaterial({
       color: '#22d3ee',
       emissive: '#38bdf8',
@@ -3364,28 +4719,36 @@ export class WorldBuilder {
       emissive: '#e879f9',
       emissiveIntensity: 1.5,
     });
-
-    for (let i = 0; i < 6; i++) {
-      const z = -556 + i * 32;
-      for (const side of [-1, 1] as const) {
-        const asteroid = new THREE.Mesh(new THREE.DodecahedronGeometry(4.2 + (i % 3) * 1.8, 0), rockMat);
-        asteroid.position.set(side * 105, 13 + ((i + (side > 0 ? 1 : 0)) % 3) * 5, z);
-        root.add(asteroid);
-
-        const holoTree = new THREE.Group();
-        holoTree.position.set(side * 85, 0, z);
-        const c1 = new THREE.Mesh(new THREE.ConeGeometry(4.5, 7.2, 8), holoTreeMat);
-        c1.position.y = 4.0;
-        const c2 = new THREE.Mesh(new THREE.ConeGeometry(3.2, 5.6, 8), holoTreeMat);
-        c2.position.y = 8.4;
-        const star = new THREE.Mesh(new THREE.OctahedronGeometry(1.0, 0), holoStarMat);
-        star.position.y = 12.1;
-        holoTree.add(c1, c2, star);
-        root.add(holoTree);
-      }
+    const treeCoords: Array<[number, number]> = [];
+    for (let z = -92; z <= 92; z += 30) {
+      treeCoords.push([-85, z], [85, z]);
     }
+    const c1Inst = new THREE.InstancedMesh(new THREE.ConeGeometry(4.5, 7.2, 8), holoTreeMat, treeCoords.length);
+    const c2Inst = new THREE.InstancedMesh(new THREE.ConeGeometry(3.2, 5.6, 8), holoTreeMat, treeCoords.length);
+    const starInst = new THREE.InstancedMesh(new THREE.OctahedronGeometry(1.0, 0), holoStarMat, treeCoords.length);
+    const dummy = new THREE.Object3D();
+    treeCoords.forEach(([x, z], idx) => {
+      dummy.rotation.set(0, idx * 0.4, 0);
+      dummy.scale.setScalar(1);
+      dummy.position.set(x, 4.0, z);
+      dummy.updateMatrix();
+      c1Inst.setMatrixAt(idx, dummy.matrix);
 
-    // W3 双侧赛博玩具积木城堡塔楼（置于赛道左右外沿，留空中心通行去往 W4）
+      dummy.position.set(x, 8.4, z);
+      dummy.updateMatrix();
+      c2Inst.setMatrixAt(idx, dummy.matrix);
+
+      dummy.position.set(x, 12.1, z);
+      dummy.updateMatrix();
+      starInst.setMatrixAt(idx, dummy.matrix);
+    });
+    c1Inst.instanceMatrix.needsUpdate = true;
+    c2Inst.instanceMatrix.needsUpdate = true;
+    starInst.instanceMatrix.needsUpdate = true;
+    root.add(c1Inst, c2Inst, starInst);
+
+    // 浮岛北端外侧双侧赛博玩具城堡塔楼
+    const castleColors = ['#f43f5e', '#facc15', '#22d3ee', '#a855f7'];
     for (const side of [-1, 1] as const) {
       for (let t = 0; t < 2; t++) {
         const col = castleColors[(t + (side > 0 ? 2 : 0)) % castleColors.length]!;
@@ -3397,7 +4760,7 @@ export class WorldBuilder {
         });
         const h = t === 0 ? 30 : 20;
         const tx = side * (86 + t * 14);
-        const tz = -552 + t * 18;
+        const tz = -96 + t * 18;
         const tower = new THREE.Mesh(new THREE.BoxGeometry(9, h, 9), towerMat);
         tower.position.set(tx, h / 2, tz);
         const spire = new THREE.Mesh(new THREE.ConeGeometry(6.5, 9, 6), towerMat);
@@ -3406,68 +4769,25 @@ export class WorldBuilder {
       }
     }
 
-    // W3 东西外翼远景（x=±112..±152）：悬浮赛博霓虹石柱 + 行星星环陨石
-    const monoMat = new THREE.MeshStandardMaterial({
-      color: '#1e1b4b',
-      emissive: '#312e81',
-      emissiveIntensity: 0.45,
-      roughness: 0.35,
-    });
-    const neonEdgeMat = new THREE.MeshStandardMaterial({
-      color: '#22d3ee',
-      emissive: '#e879f9',
-      emissiveIntensity: 1.35,
-    });
-    for (let i = 0; i < 5; i++) {
-      const z = -555 + i * 42;
-      for (const side of [-1, 1] as const) {
-        const px = side * (118 + (i % 2) * 18);
-        const h = 22 + (i % 3) * 8;
-        const monolith = new THREE.Mesh(new THREE.BoxGeometry(6.5, h, 6.5), monoMat);
-        monolith.position.set(px, 12 + (i % 2) * 6, z);
-        const halo = new THREE.Mesh(new THREE.TorusGeometry(6.2, 0.42, 8, 24), neonEdgeMat);
-        halo.rotation.x = Math.PI / 2.6;
-        halo.rotation.y = side * 0.4;
-        halo.position.set(px, 18 + (i % 2) * 6, z);
-        const orbRock = new THREE.Mesh(new THREE.DodecahedronGeometry(3.8, 0), rockMat);
-        orbRock.position.set(side * 144, 24 + (i % 3) * 5, z - 16);
-        const starRing = new THREE.Mesh(new THREE.TorusGeometry(6.8, 0.32, 6, 24), holoStarMat);
-        starRing.rotation.x = Math.PI / 2.8;
-        starRing.position.copy(orbRock.position);
-        root.add(monolith, halo, orbRock, starRing);
-      }
-    }
-
-    // W3 高耸动态英雄地标（45m 巨型悬浮机甲玩具头像 + 三重旋转霓虹星环）
+    // W3 浮岛北端高耸动态英雄地标（45m 巨型悬浮机甲头像 + 三重旋转霓虹星环）
     this.buildW3Landmarks(root, landmarks);
   }
 
-  private static buildUnifiedW4Zone(root: THREE.Group, landmarks: AnimatedLandmarksState): THREE.Group[] {
-    // z ∈ [-785, -575]
-    const floor = new THREE.Mesh(
-      new THREE.BoxGeometry(184, 2, 210),
-      new THREE.MeshStandardMaterial({
+  private static buildFloatingW4Island(
+    root: THREE.Group,
+    landmarks: AnimatedLandmarksState
+  ): THREE.Group[] {
+    this.buildFloatingIslandShell(root, {
+      topMaterial: new THREE.MeshStandardMaterial({
         map: this.getW4MosaicTex(),
         roughness: 0.55,
         metalness: 0.18,
-      })
-    );
-    floor.position.set(0, -1, -680);
-    floor.receiveShadow = true;
-    root.add(floor);
-
-    const goldRailMat = new THREE.MeshStandardMaterial({
-      color: '#facc15',
-      emissive: '#f59e0b',
-      emissiveIntensity: 0.8,
-      metalness: 0.7,
-      roughness: 0.25,
+      }),
+      rockColor: '#7f1d1d',
+      trimColor: '#facc15',
+      loopColor: '#facc15',
+      spawnColor: '#f43f5e',
     });
-    for (const side of [-1, 1] as const) {
-      const rail = new THREE.Mesh(new THREE.BoxGeometry(1.4, 1.5, 210), goldRailMat);
-      rail.position.set(side * 91.3, 0.75, -680);
-      root.add(rail);
-    }
 
     const clusters: THREE.Group[] = [];
     const pillarRedMat = new THREE.MeshStandardMaterial({ color: '#b91c1c', roughness: 0.45 });
@@ -3484,32 +4804,48 @@ export class WorldBuilder {
       emissiveIntensity: 1.4,
     });
 
-    for (let z = -755; z <= -595; z += 32) {
-      for (const side of [-1, 1] as const) {
-        const x = side * 85;
-        const col = new THREE.Mesh(new THREE.CylinderGeometry(1.1, 1.35, 13, 10), pillarRedMat);
-        col.position.set(x, 6.5, z);
-        const cap = new THREE.Mesh(new THREE.CylinderGeometry(2.0, 1.4, 1.4, 8), goldMat);
-        cap.position.set(x, 13.4, z);
-        const lantern = new THREE.Mesh(new THREE.SphereGeometry(1.6, 10, 8), lanternMat);
-        lantern.position.set(x - side * 2.5, 11.2, z);
-        root.add(col, cap, lantern);
-      }
+    // InstancedMesh 合并两侧红金灯笼立柱
+    const pillarCoords: Array<[number, number, number]> = [];
+    for (let z = -92; z <= 92; z += 30) {
+      pillarCoords.push([-85, z, -1], [85, z, 1]);
     }
+    const colInst = new THREE.InstancedMesh(new THREE.CylinderGeometry(1.1, 1.35, 13, 10), pillarRedMat, pillarCoords.length);
+    const capInst = new THREE.InstancedMesh(new THREE.CylinderGeometry(2.0, 1.4, 1.4, 8), goldMat, pillarCoords.length);
+    const lanInst = new THREE.InstancedMesh(new THREE.SphereGeometry(1.6, 10, 8), lanternMat, pillarCoords.length);
+    const dummy = new THREE.Object3D();
+    pillarCoords.forEach(([x, z, side], idx) => {
+      dummy.rotation.set(0, 0, 0);
+      dummy.scale.setScalar(1);
+      dummy.position.set(x, 6.5, z);
+      dummy.updateMatrix();
+      colInst.setMatrixAt(idx, dummy.matrix);
 
-    // 2027 跨年霓虹倒计时大门（z=-695）
+      dummy.position.set(x, 13.4, z);
+      dummy.updateMatrix();
+      capInst.setMatrixAt(idx, dummy.matrix);
+
+      dummy.position.set(x - side * 2.5, 11.2, z);
+      dummy.updateMatrix();
+      lanInst.setMatrixAt(idx, dummy.matrix);
+    });
+    colInst.instanceMatrix.needsUpdate = true;
+    capInst.instanceMatrix.needsUpdate = true;
+    lanInst.instanceMatrix.needsUpdate = true;
+    root.add(colInst, capInst, lanInst);
+
+    // 2027 跨年霓虹倒计时拱门（北端 z=-90）
     const countdownArch = new THREE.Group();
-    countdownArch.position.set(0, 0, -695);
+    countdownArch.position.set(0, 0, -90);
     for (const side of [-1, 1] as const) {
       const p = new THREE.Mesh(new THREE.BoxGeometry(4.2, 24, 4.2), pillarRedMat);
-      p.position.set(side * 83, 12, 0);
+      p.position.set(side * 82, 12, 0);
       countdownArch.add(p);
     }
-    const headerBar = new THREE.Mesh(new THREE.BoxGeometry(170, 3.2, 4.4), goldMat);
+    const headerBar = new THREE.Mesh(new THREE.BoxGeometry(168, 3.2, 4.4), goldMat);
     headerBar.position.set(0, 23.5, 0);
     const countdownSign = createMutableBadgeSprite(
-      '🎆 2027 新年狂欢终点大道',
-      '金色神龙腾飞 · 百万金雨暴富区',
+      '🎆 2027 跨年烟花神龙浮岛',
+      '300x 巅峰产值 · 8 字龙坡冲天炮台狂飙',
       '#facc15',
       34,
       8.5
@@ -3518,22 +4854,11 @@ export class WorldBuilder {
     countdownArch.add(headerBar, countdownSign.sprite);
     root.add(countdownArch);
 
-    // 终极紫金跨年烟花神殿背板（z=-778）
-    for (let t = -3; t <= 3; t++) {
-      const h = t === 0 ? 34 : 22 - Math.abs(t) * 2;
-      const tower = new THREE.Mesh(new THREE.BoxGeometry(12, h, 10), t % 2 === 0 ? pillarRedMat : goldMat);
-      tower.position.set(t * 22, h / 2, -778);
-      const roof = new THREE.Mesh(new THREE.ConeGeometry(8.5, 8, 4), goldMat);
-      roof.position.set(t * 22, h + 4, -778);
-      roof.rotation.y = Math.PI / 4;
-      root.add(tower, roof);
-    }
-
     // 高空绽放烟花星簇（供 update 脉动缩放）
     const fwColors = ['#facc15', '#f43f5e', '#38bdf8', '#c084fc', '#4ade80'];
     for (let c = 0; c < 6; c++) {
       const cluster = new THREE.Group();
-      cluster.position.set(-60 + c * 24, 35 + (c % 2) * 9, -620 - (c % 3) * 55);
+      cluster.position.set(-60 + c * 24, 34 + (c % 2) * 9, -65 + (c % 3) * 45);
       const col = fwColors[c % fwColors.length]!;
       const mat = new THREE.MeshStandardMaterial({
         color: col,
@@ -3555,41 +4880,8 @@ export class WorldBuilder {
       clusters.push(cluster);
     }
 
-    // W4 东西外翼远景（x=±112..±152）：跨年红金重檐宝塔 + 外翼大红灯笼柱阵
-    for (let i = 0; i < 4; i++) {
-      const z = -755 + i * 52;
-      for (const side of [-1, 1] as const) {
-        const px = side * (126 + (i % 2) * 16);
-        const pagoda = new THREE.Group();
-        pagoda.position.set(px, 0, z);
-        for (let tier = 0; tier < 3; tier++) {
-          const w = 11 - tier * 2.4;
-          const h = 7.5 - tier * 1.1;
-          const baseY = tier * 7.2;
-          const wall = new THREE.Mesh(new THREE.BoxGeometry(w, h, w), pillarRedMat);
-          wall.position.y = baseY + h * 0.5;
-          const eave = new THREE.Mesh(new THREE.ConeGeometry(w * 0.92, 3.2, 4), goldMat);
-          eave.position.y = baseY + h + 1.4;
-          eave.rotation.y = Math.PI / 4;
-          pagoda.add(wall, eave);
-        }
-        const spire = new THREE.Mesh(new THREE.CylinderGeometry(0.35, 0.75, 5.5, 8), goldMat);
-        spire.position.y = 24.5;
-        pagoda.add(spire);
-        root.add(pagoda);
-
-        // 外翼大红灯笼礼柱
-        const outerPost = new THREE.Mesh(new THREE.CylinderGeometry(1.0, 1.3, 15, 8), pillarRedMat);
-        outerPost.position.set(side * 110, 7.5, z + 22);
-        const outerLantern = new THREE.Mesh(new THREE.SphereGeometry(2.1, 10, 8), lanternMat);
-        outerLantern.position.set(side * 110, 16.5, z + 22);
-        root.add(outerPost, outerLantern);
-      }
-    }
-
-    // W4 高耸动态英雄地标（55m 旋转黄金盘龙五重宝塔 + 18 盏漂浮天灯）
+    // W4 浮岛北端高耸动态英雄地标（55m 旋转黄金盘龙五重宝塔 + 18 盏漂浮天灯）
     this.buildW4Landmarks(root, landmarks);
-
     return clusters;
   }
 
@@ -3614,10 +4906,10 @@ export class WorldBuilder {
       emissiveIntensity: 0.65,
     });
 
-    // 1. W1 52m 旋转糖果圣诞摩天轮 (-118, 0, -78)
+    // 1. W1 52m 旋转糖果圣诞摩天轮 (-114, 0, -92)
     const ferrisBase = new THREE.Group();
     ferrisBase.name = 'landmark_w1_ferris_wheel';
-    ferrisBase.position.set(-118, 0, -78);
+    ferrisBase.position.set(-114, 0, -92);
     ferrisBase.rotation.y = 0.28;
 
     const plinth = new THREE.Mesh(new THREE.BoxGeometry(22, 2.2, 16), whiteMat);
@@ -3729,16 +5021,15 @@ export class WorldBuilder {
     const trackRing = new THREE.Mesh(new THREE.TorusGeometry(1, 0.16, 6, 48), candyMat);
     trackRing.scale.set(102, 13, 1);
     trackRing.rotation.x = Math.PI / 2;
-    trackRing.position.set(0, 24.4, -148);
+    trackRing.position.set(0, 24.4, -152);
     const bridgeBeam = new THREE.Mesh(new THREE.BoxGeometry(208, 1.4, 6), deckMat);
-    bridgeBeam.position.set(0, 23.6, -161);
+    bridgeBeam.position.set(0, 23.6, -165);
     const bridgeBeamFront = new THREE.Mesh(new THREE.BoxGeometry(208, 1.4, 6), deckMat);
-    bridgeBeamFront.position.set(0, 23.6, -135);
+    bridgeBeamFront.position.set(0, 23.6, -139);
     viaduct.add(trackRing, bridgeBeam, bridgeBeamFront);
 
-    // 仅在赛道外 x=±96 落柱
     for (const px of [-96, 96]) {
-      for (const pz of [-161, -135]) {
+      for (const pz of [-165, -139]) {
         const col = new THREE.Mesh(new THREE.CylinderGeometry(1.4, 1.8, 24, 8), candyMat);
         col.position.set(px, 12, pz);
         viaduct.add(col);
@@ -3787,10 +5078,10 @@ export class WorldBuilder {
       emissiveIntensity: 0.95,
     });
 
-    // 1. W2 48m 热带条纹灯塔 (-118, 0, -265)
+    // 1. W2 浮岛西北侧 48m 热带条纹灯塔 (-112, 0, -48)
     const lh = new THREE.Group();
     lh.name = 'landmark_w2_lighthouse';
-    lh.position.set(-118, 0, -265);
+    lh.position.set(-112, 0, -48);
     const islet = new THREE.Mesh(
       new THREE.CylinderGeometry(14, 19, 3.6, 10),
       new THREE.MeshStandardMaterial({ color: '#fde68a', roughness: 0.8 })
@@ -3823,7 +5114,6 @@ export class WorldBuilder {
     cap.position.y = 46.6;
     lh.add(gallery, lanternGlass, cap);
 
-    // 旋转双侧探照光锥
     const beamPivot = new THREE.Group();
     beamPivot.position.y = 42.2;
     const beamGeo = new THREE.ConeGeometry(9.5, 42, 12, 1, true);
@@ -3845,10 +5135,10 @@ export class WorldBuilder {
     landmarks.w2LighthouseBeam = beamPivot;
     root.add(lh);
 
-    // 2. W2 54m 提基笑脸糖果火山 (122, 0, -295)
+    // 2. W2 浮岛东北侧 54m 提基笑脸糖果火山 (114, 0, -68)
     const volcano = new THREE.Group();
     volcano.name = 'landmark_w2_tiki_volcano';
-    volcano.position.set(122, 0, -295);
+    volcano.position.set(114, 0, -68);
     const rockMat = new THREE.MeshStandardMaterial({ color: '#78350f', roughness: 0.82 });
     const lavaMat = new THREE.MeshStandardMaterial({
       color: '#fb923c',
@@ -3864,7 +5154,6 @@ export class WorldBuilder {
     craterPool.rotation.x = -Math.PI / 2;
     craterPool.position.y = 43.6;
 
-    // 提基图腾笑脸（朝向赛道 -X）
     const maskMat = new THREE.MeshStandardMaterial({ color: '#b45309', roughness: 0.6 });
     const mask = new THREE.Mesh(new THREE.BoxGeometry(2.4, 16, 12), maskMat);
     mask.position.set(-14.5, 13, 0);
@@ -3893,10 +5182,10 @@ export class WorldBuilder {
   }
 
   private static buildW3Landmarks(root: THREE.Group, landmarks: AnimatedLandmarksState): void {
-    // 45m 巨型悬浮机甲玩具头像 + 三重倾斜旋转霓虹星环 (0, 42, -532) —— 最远星环止于 z=-560，绝不穿入 W4 边界 (-575)
+    // W3 浮岛北端天际线 45m 巨型悬浮机甲玩具头像 + 三重旋转霓虹星环 (0, 42, -132)
     const mecha = new THREE.Group();
     mecha.name = 'landmark_w3_mecha_head';
-    mecha.position.set(0, 42, -532);
+    mecha.position.set(0, 42, -132);
 
     const armorMat = new THREE.MeshStandardMaterial({
       color: '#38bdf8',
@@ -3961,10 +5250,10 @@ export class WorldBuilder {
   }
 
   private static buildW4Landmarks(root: THREE.Group, landmarks: AnimatedLandmarksState): void {
-    // 55m 旋转黄金盘龙五重宝塔 (0, 0, -768) + 18 盏漂浮天灯
+    // W4 浮岛北端 55m 旋转黄金盘龙五重宝塔 (0, 0, -126) + 18 盏漂浮天灯
     const pagoda = new THREE.Group();
     pagoda.name = 'landmark_w4_dragon_pagoda';
-    pagoda.position.set(0, 0, -768);
+    pagoda.position.set(0, 0, -126);
 
     const redMat = new THREE.MeshStandardMaterial({ color: '#dc2626', roughness: 0.4 });
     const goldMat = new THREE.MeshStandardMaterial({
@@ -4014,7 +5303,7 @@ export class WorldBuilder {
     pagoda.add(spire, topOrb);
     root.add(pagoda);
 
-    // 18 盏漂浮红金天灯
+    // 18 盏漂浮红金天灯（局部坐标围绕浮岛左右升空）
     const lanternBodyMat = new THREE.MeshStandardMaterial({
       color: '#ef4444',
       emissive: '#fb923c',
@@ -4030,7 +5319,7 @@ export class WorldBuilder {
       collar.position.y = -1.25;
       lan.add(body, collar);
       const side = i % 2 === 0 ? -1 : 1;
-      lan.position.set(side * (36 + (i % 5) * 14), 16 + (i % 6) * 4, -760 + (i % 9) * 18);
+      lan.position.set(side * (36 + (i % 5) * 14), 16 + (i % 6) * 4, -90 + (i % 9) * 20);
       root.add(lan);
       landmarks.w4SkyLanterns.push(lan);
     }

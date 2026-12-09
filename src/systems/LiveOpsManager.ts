@@ -8,6 +8,8 @@ import type {
   PlayableWorldId,
   PlayerSaveData,
   PotionId,
+  TrialPetState,
+  TrialVoucherId,
   WheelSectorConfig,
 } from '../shared/types';
 import {
@@ -18,9 +20,10 @@ import {
   POTIONS_CONFIG,
   REDEEM_CODE_MAP,
   WHEEL_ROBUX_SPIN_COST,
+  WHEEL_ROBUX_TEN_SPIN_COST,
   WHEEL_SECTORS_CONFIG,
 } from '../config/liveops';
-import { getPetSpecies } from '../config/pets';
+import { getPetSpecies, MUTATION_CONFIGS, PET_SPECIES_MAP } from '../config/pets';
 import { WORLDS_CONFIG } from '../config/worlds';
 import { EconomyManager } from './EconomyManager';
 import { PetManager } from './PetManager';
@@ -32,6 +35,7 @@ export interface LiveOpsTickResult {
     upsellPassId: PassId;
     message: string;
   }>;
+  expiredVouchers: TrialVoucherId[];
 }
 
 export interface PlaytimeClaimResult {
@@ -42,6 +46,8 @@ export interface PlaytimeClaimResult {
   robuxAwarded: number;
   spinTicketsAwarded: number;
   speciesGranted: string | null;
+  trialVoucherGranted?: TrialVoucherId;
+  trialVoucherDurationSec?: number;
 }
 
 export interface WheelSpinResult {
@@ -51,6 +57,13 @@ export interface WheelSpinResult {
   rewardSummary?: string;
   message: string;
   isGrandPrize?: boolean;
+  batchResults?: Array<{
+    sectorIndex: number;
+    sectorId: string;
+    shortLabel: string;
+    rewardSummary: string;
+    isGrandPrize?: boolean;
+  }>;
 }
 
 export interface PotionUseResult {
@@ -67,6 +80,7 @@ export interface CodeRedeemResult {
 }
 
 const POTION_IDS: readonly PotionId[] = ['coins_2x', 'luck_2x', 'growth_2x'] as const;
+const TRIAL_VOUCHER_IDS: readonly TrialVoucherId[] = ['portable_beam', 'super_magnet'] as const;
 
 let discoveryCounter = 1;
 
@@ -138,7 +152,28 @@ export class LiveOpsManager {
       this.lastDiscovery = undefined;
     }
 
-    return { expiredPotions };
+    if (
+      this.save.trialPet &&
+      (!this.save.trialPet.speciesId ||
+        !PET_SPECIES_MAP[this.save.trialPet.speciesId] ||
+        !Number.isFinite(this.save.trialPet.expiresAt) ||
+        this.save.trialPet.expiresAt <= now)
+    ) {
+      this.save.trialPet = null;
+    }
+
+    const expiredVouchers: TrialVoucherId[] = [];
+    if (this.save.activeTrialVouchers) {
+      for (const vid of TRIAL_VOUCHER_IDS) {
+        const endAt = this.save.activeTrialVouchers[vid];
+        if (typeof endAt === 'number' && endAt > 0 && endAt <= now) {
+          delete this.save.activeTrialVouchers[vid];
+          expiredVouchers.push(vid);
+        }
+      }
+    }
+
+    return { expiredPotions, expiredVouchers };
   }
 
   // ============================================================================
@@ -183,7 +218,7 @@ export class LiveOpsManager {
     return count;
   }
 
-  public claimPlaytimeReward(tierId: string): PlaytimeClaimResult {
+  public claimPlaytimeReward(tierId: string, now = Date.now()): PlaytimeClaimResult {
     const cfg = PLAYTIME_REWARDS_CONFIG.find((t) => t.id === tierId);
     if (!cfg) {
       return {
@@ -230,6 +265,8 @@ export class LiveOpsManager {
     let robuxAwarded = 0;
     let spinTicketsAwarded = 0;
     let speciesGranted: string | null = null;
+    let trialVoucherGranted: TrialVoucherId | undefined;
+    let trialVoucherDurationSec: number | undefined;
 
     if (cfg.coins && cfg.coins > 0) {
       coinsAwarded = this.economy.addCoins(cfg.coins);
@@ -255,15 +292,26 @@ export class LiveOpsManager {
       speciesGranted = cfg.speciesId;
       this.maybeRecordPetDiscovery(cfg.speciesId, mut, addRes.isNewDiscovery);
     }
+    if (cfg.trialVoucherId) {
+      const durSec = cfg.trialVoucherDurationSec ?? 300;
+      this.grantTrialVoucher(cfg.trialVoucherId, durSec, now);
+      trialVoucherGranted = cfg.trialVoucherId;
+      trialVoucherDurationSec = durSec;
+    }
+
+    const voucherSuffix = trialVoucherGranted
+      ? `（已激活 ${Math.max(1, Math.round((trialVoucherDurationSec ?? 300) / 60))} 分钟体验券）`
+      : '';
 
     return {
       ok: true,
-      message: `已领取【${cfg.label}】礼包：${cfg.rewardSummary}`,
+      message: `已领取【${cfg.label}】礼包：${cfg.rewardSummary}${voucherSuffix}`,
       tierId,
       coinsAwarded,
       robuxAwarded,
       spinTicketsAwarded,
       speciesGranted,
+      ...(trialVoucherGranted ? { trialVoucherGranted, trialVoucherDurationSec } : {}),
     };
   }
 
@@ -330,7 +378,19 @@ export class LiveOpsManager {
     return Math.max(0, Math.ceil((nextAt - now) / 1000));
   }
 
-  public spinWheel(mode: 'free' | 'ticket' | 'robux', now = Date.now()): WheelSpinResult {
+  public spinWheel(
+    mode: 'free' | 'ticket' | 'robux' | 'robux_10',
+    now = Date.now(),
+    options?: { paidRandomItemsRestricted?: boolean }
+  ): WheelSpinResult {
+    const isPaidRandom = mode === 'robux' || mode === 'robux_10';
+    if (isPaidRandom && options?.paidRandomItemsRestricted) {
+      return {
+        ok: false,
+        message: '当前地区受 PolicyService 限制，请使用免费冷却或开箱券抽取',
+      };
+    }
+
     if (mode === 'free') {
       const cd = this.getFreeSpinCooldownSec(now);
       if (cd > 0) {
@@ -345,10 +405,61 @@ export class LiveOpsManager {
       if (tickets < 1) {
         return {
           ok: false,
-          message: '转盘券不足！可通过在线时长礼包或兑换码获取',
+          message: '开箱券不足！可通过滚球炸宠、在线礼包或兑换码获取',
         };
       }
       this.save.spinTickets = tickets - 1;
+    } else if (mode === 'robux_10') {
+      if (!this.economy.spendRobux(WHEEL_ROBUX_TEN_SPIN_COST)) {
+        return {
+          ok: false,
+          message: `体验 R$ 不足（10 连开箱需要 ${WHEEL_ROBUX_TEN_SPIN_COST} R$）`,
+        };
+      }
+      const picked: WheelSectorConfig[] = [];
+      for (let i = 0; i < 10; i++) {
+        picked.push(this.pickWeightedSector());
+      }
+      // 10 连开箱保底机制：若全部命中基础小金币，最后 1 发必保底升格为 50K+ 暴富大奖
+      if (picked.every((s) => s.id === 'ws_coins_small')) {
+        const jackpot =
+          WHEEL_SECTORS_CONFIG.find((s) => s.id === 'ws_coins_jackpot') ??
+          WHEEL_SECTORS_CONFIG[6]!;
+        picked[9] = jackpot;
+      }
+
+      const batchResults = picked.map((sector) => {
+        const rewardSummary = this.grantWheelSectorReward(sector);
+        return {
+          sectorIndex: sector.index,
+          sectorId: sector.id,
+          shortLabel: sector.shortLabel,
+          rewardSummary,
+          isGrandPrize: Boolean(sector.isGrandPrize),
+        };
+      });
+
+      let bestSector = picked[0]!;
+      let bestSummary = batchResults[0]!.rewardSummary;
+      for (let i = 1; i < picked.length; i++) {
+        const cand = picked[i]!;
+        const candRank = cand.isGrandPrize ? 0 : cand.id === 'ws_coins_jackpot' ? 1 : 2;
+        const bestRank = bestSector.isGrandPrize ? 0 : bestSector.id === 'ws_coins_jackpot' ? 1 : 2;
+        if (candRank < bestRank || (candRank === bestRank && cand.weight < bestSector.weight)) {
+          bestSector = cand;
+          bestSummary = batchResults[i]!.rewardSummary;
+        }
+      }
+
+      return {
+        ok: true,
+        sectorIndex: bestSector.index,
+        sectorId: bestSector.id,
+        rewardSummary: bestSummary,
+        message: `10 连开箱完成! 最高斩获【${bestSector.shortLabel}】：${bestSummary}`,
+        isGrandPrize: batchResults.some((r) => r.isGrandPrize),
+        batchResults,
+      };
     } else {
       if (!this.economy.spendRobux(WHEEL_ROBUX_SPIN_COST)) {
         return {
@@ -366,7 +477,7 @@ export class LiveOpsManager {
       sectorIndex: sector.index,
       sectorId: sector.id,
       rewardSummary,
-      message: `恭喜转中【${sector.shortLabel}】：${rewardSummary}`,
+      message: `恭喜开出【${sector.shortLabel}】：${rewardSummary}`,
       isGrandPrize: Boolean(sector.isGrandPrize),
     };
   }
@@ -474,6 +585,105 @@ export class LiveOpsManager {
   }
 
   // ============================================================================
+  // 6.5 跨级蹭车限时试用神龙（绝对不写入 save.pets 或 discoveredSpeciesIds）
+  // ============================================================================
+
+  public grantTrialPet(
+    speciesId: string,
+    mutation: MutationType,
+    sourceWorldId: PlayableWorldId,
+    hostName: string,
+    durationSec = 600,
+    nowMs = Date.now()
+  ): TrialPetState {
+    const validSpeciesId = PET_SPECIES_MAP[speciesId] ? speciesId : getPetSpecies(speciesId).id;
+    const validMutation: MutationType = MUTATION_CONFIGS[mutation] ? mutation : 'normal';
+    const validSourceWorldId: PlayableWorldId =
+      sourceWorldId === 'w1' ||
+      sourceWorldId === 'w2' ||
+      sourceWorldId === 'w3' ||
+      sourceWorldId === 'w4'
+        ? sourceWorldId
+        : 'w1';
+    const cleanHost =
+      typeof hostName === 'string' && hostName.trim().length > 0
+        ? hostName.trim().slice(0, 24)
+        : 'Host';
+    const safeDuration = Number.isFinite(durationSec) ? Math.max(0, durationSec) : 600;
+
+    const state: TrialPetState = {
+      speciesId: validSpeciesId,
+      mutation: validMutation,
+      sourceWorldId: validSourceWorldId,
+      hostName: cleanHost,
+      expiresAt: nowMs + Math.round(safeDuration * 1000),
+    };
+    this.save.trialPet = state;
+    return { ...state };
+  }
+
+  public getActiveTrialPet(nowMs = Date.now()): TrialPetState | null {
+    const tp = this.save.trialPet;
+    if (!tp) return null;
+    if (
+      !tp.speciesId ||
+      !PET_SPECIES_MAP[tp.speciesId] ||
+      !Number.isFinite(tp.expiresAt) ||
+      tp.expiresAt <= nowMs
+    ) {
+      this.save.trialPet = null;
+      return null;
+    }
+    return { ...tp };
+  }
+
+  public getTrialPetRemainingSec(nowMs = Date.now()): number {
+    const active = this.getActiveTrialPet(nowMs);
+    if (!active) return 0;
+    return Math.max(0, Math.ceil((active.expiresAt - nowMs) / 1000));
+  }
+
+  // ============================================================================
+  // 6.6 V4 先爽后买限时体验券生命周期 (portable_beam / super_magnet)
+  // ============================================================================
+
+  public grantTrialVoucher(id: TrialVoucherId, durationSec: number, now = Date.now()): number {
+    if (!this.save.activeTrialVouchers || typeof this.save.activeTrialVouchers !== 'object') {
+      this.save.activeTrialVouchers = {};
+    }
+    const safeDuration = Number.isFinite(durationSec) ? Math.max(0, durationSec) : 0;
+    if (safeDuration <= 0) {
+      delete this.save.activeTrialVouchers[id];
+      return 0;
+    }
+    const currentEnd = this.save.activeTrialVouchers[id] ?? 0;
+    const baseEnd = Number.isFinite(currentEnd) ? Math.max(now, currentEnd) : now;
+    const nextEnd = baseEnd + Math.round(safeDuration * 1000);
+    this.save.activeTrialVouchers[id] = nextEnd;
+    return Math.max(0, Math.ceil((nextEnd - now) / 1000));
+  }
+
+  public getTrialVoucherRemainingSec(id: TrialVoucherId, now = Date.now()): number {
+    const map = this.save.activeTrialVouchers;
+    if (!map) return 0;
+    const endAt = map[id];
+    if (typeof endAt !== 'number' || !Number.isFinite(endAt) || endAt <= now) {
+      if (endAt !== undefined) {
+        delete map[id];
+      }
+      return 0;
+    }
+    return Math.max(0, Math.ceil((endAt - now) / 1000));
+  }
+
+  public getAllTrialVouchersRemainingSec(now = Date.now()): Record<TrialVoucherId, number> {
+    return {
+      portable_beam: this.getTrialVoucherRemainingSec('portable_beam', now),
+      super_magnet: this.getTrialVoucherRemainingSec('super_magnet', now),
+    };
+  }
+
+  // ============================================================================
   // 7. 高光发现贴纸事件 & LiveOpsSnapshot 汇总
   // ============================================================================
 
@@ -545,6 +755,7 @@ export class LiveOpsManager {
       totalNotificationCount,
       continentRadar,
       lastDiscovery: this.lastDiscovery,
+      paidRandomItemsRestricted: Boolean(this.save.settings?.paidRandomItemsRestricted),
     };
   }
 }

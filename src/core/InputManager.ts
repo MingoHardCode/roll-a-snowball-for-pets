@@ -17,6 +17,11 @@ export interface CameraAngles {
   distance: number;
 }
 
+export interface InputShortcutCallbacks {
+  onLaunchFrontline?: () => void;
+  onReturnToHub?: () => void;
+}
+
 /**
  * 统一输入管理器：
  * - PC：WASD / 方向键移动、Space 冲刺、Q/E 与鼠标右键/左键拖拽平滑旋转偏航角、滚轮平滑缩放距离
@@ -28,11 +33,12 @@ export class InputManager {
   private virtualY = 0;
   private sprintQueued = false;
   private enabled = true;
+  private shortcutCallbacks: InputShortcutCallbacks = {};
 
   private cameraYaw = 0;
   private targetCameraYaw = 0;
-  private cameraPitch = 0.44;
-  private targetCameraPitch = 0.44;
+  private cameraPitch = 0.31;
+  private targetCameraPitch = 0.31;
   private cameraDistance = 30;
   private targetCameraDistance = 30;
 
@@ -93,6 +99,15 @@ export class InputManager {
     if (code === 'Space') {
       e.preventDefault();
       this.sprintQueued = true;
+      return;
+    }
+
+    if (this.enabled && !e.repeat) {
+      if (code === 'KeyT') {
+        this.shortcutCallbacks.onLaunchFrontline?.();
+      } else if (code === 'KeyH') {
+        this.shortcutCallbacks.onReturnToHub?.();
+      }
     }
   }
 
@@ -167,6 +182,10 @@ export class InputManager {
     this.sprintQueued = true;
   }
 
+  public setShortcutCallbacks(callbacks: InputShortcutCallbacks): void {
+    this.shortcutCallbacks = callbacks;
+  }
+
   public setEnabled(enabled: boolean): void {
     this.enabled = enabled;
     if (!enabled) {
@@ -202,7 +221,7 @@ export class InputManager {
   }
 
   /** 重置相机朝向（例如世界切换或前往邻居基地后） */
-  public resetCameraOrientation(yaw = 0, pitch = 0.44): void {
+  public resetCameraOrientation(yaw = 0, pitch = 0.31): void {
     this.cameraYaw = yaw;
     this.targetCameraYaw = yaw;
     this.cameraPitch = pitch;

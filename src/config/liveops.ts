@@ -14,8 +14,9 @@ export const FREE_SPIN_COOLDOWN_SEC = 300;
 /** 单种增益药水最长叠加持续时间（秒） */
 export const POTION_MAX_DURATION_SEC = 1800;
 
-/** 幸运大转盘 R$ 兜底单抽价格 */
+/** 幸运大转盘 / 幸运开箱 R$ 单抽与 10 连价格 */
 export const WHEEL_ROBUX_SPIN_COST = 29;
+export const WHEEL_ROBUX_TEN_SPIN_COST = 249;
 
 /**
  * 6 套正式版节日角色捏脸预设
@@ -138,19 +139,23 @@ export const PLAYTIME_REWARDS_CONFIG: PlaytimeRewardConfig[] = [
     order: 2,
     requiredSeconds: 180,
     label: '3 分钟',
-    rewardSummary: '2x 膨胀药水 x1 + 2,500 金币',
+    rewardSummary: '2x 膨胀药水 x1 + 2,500 金币 + 5分钟随身光束体验券',
     coins: 2500,
     potionId: 'growth_2x',
     potionCount: 1,
+    trialVoucherId: 'portable_beam',
+    trialVoucherDurationSec: 300,
   },
   {
     id: 'pt_3',
     order: 3,
     requiredSeconds: 300,
     label: '5 分钟',
-    rewardSummary: '+40 体验 R$ + 2 张转盘券',
+    rewardSummary: '+40 体验 R$ + 2 张转盘券 + 5分钟双精灵超导磁吸体验券',
     robuxTickets: 40,
     spinTickets: 2,
+    trialVoucherId: 'super_magnet',
+    trialVoucherDurationSec: 300,
   },
   {
     id: 'pt_4',

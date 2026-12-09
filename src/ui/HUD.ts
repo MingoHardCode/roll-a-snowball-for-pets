@@ -15,7 +15,9 @@ import {
   escapeHtml,
   formatCompactNumber,
   formatCountdown,
+  formatMmSs,
   getPetPortraitHtml,
+  getWorldBadgeMeta,
   RARITY_COLORS,
   safeText,
   setTextIfChanged,
@@ -59,6 +61,7 @@ export class HUD {
   private snowballBarEl: HTMLElement;
   private ballFillEl: HTMLElement;
   private ballLabelEl: HTMLElement;
+  private modeBadgeEl: HTMLElement;
   private priorityWrapEl: HTMLElement;
 
   private petsBadgeEl: HTMLElement;
@@ -126,6 +129,7 @@ export class HUD {
           <div class="hud-snowball-fill" data-el="ball-fill"></div>
           <div class="hud-snowball-label" data-el="ball-label">雪球 1.0m · 粘了 0/12 只</div>
         </div>
+        <span class="hud-mode-badge is-walking" data-el="mode-badge">步行广场</span>
         <div class="hud-priority-wrap" data-el="priority-wrap"></div>
       </div>
     `;
@@ -147,6 +151,7 @@ export class HUD {
     this.snowballBarEl = this.topEl.querySelector('[data-el="ball-bar"]')!;
     this.ballFillEl = this.topEl.querySelector('[data-el="ball-fill"]')!;
     this.ballLabelEl = this.topEl.querySelector('[data-el="ball-label"]')!;
+    this.modeBadgeEl = this.topEl.querySelector('[data-el="mode-badge"]')!;
     this.priorityWrapEl = this.topEl.querySelector('[data-el="priority-wrap"]')!;
 
     this.worldPillEl.addEventListener('click', () => this.options.onOpenModal('worlds'));
@@ -263,7 +268,7 @@ export class HUD {
         this.options.callbacks.onRecallAndPop();
         break;
       case 'upgrade_snowball':
-        this.options.onOpenModal('upgrades', 'snowball');
+        this.options.onOpenModal('upgrades', goal.focusTab ?? 'snowball');
         break;
       case 'upgrade_tree':
       case 'rebirth':
@@ -354,7 +359,13 @@ export class HUD {
       );
     }
 
-    // 第 2 行右侧：优先级合并单胶囊
+    // 第 2 行右侧：运动模式轻标签 + 优先级合并单胶囊
+    const isRollingMode =
+      snapshot.isOnFloatingIsland || snapshot.snowball.locomotionMode === 'rolling';
+    this.modeBadgeEl.classList.toggle('is-rolling', isRollingMode);
+    this.modeBadgeEl.classList.toggle('is-walking', !isRollingMode);
+    setTextIfChanged(this.modeBadgeEl, isRollingMode ? '滚球开粘' : '步行广场');
+
     this.currentNextGoal = snapshot.nextGoal;
     this.updatePriorityCapsule(snapshot);
 
@@ -370,21 +381,36 @@ export class HUD {
   private updatePotionChips(snapshot: GameStateSnapshot): void {
     const active = snapshot.liveops?.activePotions;
     if (!active) return;
-    const items: string[] = [];
-    if (active.coins_2x > 0) items.push(`2x金 ${formatCountdown(active.coins_2x)}`);
-    if (active.luck_2x > 0) items.push(`2x幸 ${formatCountdown(active.luck_2x)}`);
-    if (active.growth_2x > 0) items.push(`2x胀 ${formatCountdown(active.growth_2x)}`);
-    const sig = items.join('|');
+    const chips: Array<{ label: string; isWarmup?: boolean }> = [];
+    const warmupSec = Math.ceil(snapshot.snowball.fitnessWarmupRemainingSec ?? 0);
+    if (warmupSec > 0) chips.push({ label: `热身+25% ${warmupSec}s`, isWarmup: true });
+    if (active.coins_2x > 0) chips.push({ label: `2x金 ${formatCountdown(active.coins_2x)}` });
+    if (active.luck_2x > 0) chips.push({ label: `2x幸 ${formatCountdown(active.luck_2x)}` });
+    if (active.growth_2x > 0) chips.push({ label: `2x胀 ${formatCountdown(active.growth_2x)}` });
+    const sig = chips.map((c) => c.label).join('|');
     if (sig === this.lastPotionsSig) return;
     this.lastPotionsSig = sig;
-    this.potionChipsEl.innerHTML = items
-      .map((label) => `<span class="hud-potion-chip">${escapeHtml(label)}</span>`)
+    this.potionChipsEl.innerHTML = chips
+      .map(
+        (c) =>
+          `<span class="hud-potion-chip${c.isWarmup ? ' hud-potion-chip--warmup' : ''}">${escapeHtml(c.label)}</span>`
+      )
       .join('');
   }
 
   private updateWorldRadar(snapshot: GameStateSnapshot): void {
     const worldCfg = getWorldConfig(snapshot.save.currentWorld);
-    setTextIfChanged(this.worldNameEl, stripEmoji(worldCfg.name));
+    const hitchhikeActive = Boolean(snapshot.hitchhike?.active);
+    let worldLabel: string;
+    if (hitchhikeActive) {
+      const targetId = snapshot.hitchhike.targetWorldId ?? snapshot.save.currentWorld;
+      worldLabel = `蹭车 ${getWorldBadgeMeta(targetId).shortLabel}`;
+    } else {
+      worldLabel = getWorldBadgeMeta(snapshot.save.currentWorld).hudLabel;
+    }
+
+    setTextIfChanged(this.worldNameEl, stripEmoji(worldLabel));
+    this.worldPillEl.classList.toggle('is-hitchhike', hitchhikeActive);
     if (this.worldDotEl.style.backgroundColor !== worldCfg.themeAccentColor) {
       this.worldDotEl.style.backgroundColor = worldCfg.themeAccentColor;
     }
@@ -416,25 +442,47 @@ export class HUD {
       (ev) => ev.id === 'gold_rain' || ev.id === 'aurora_party' || ev.id === 'wish_star'
     );
     const boss = snapshot.boss;
+    const hasTrialPet = Boolean(snapshot.trialPetRemainingSec > 0 && snapshot.activeTrialPet);
+    const trialSec = hasTrialPet ? Math.ceil(snapshot.trialPetRemainingSec) : 0;
+    const beamVoucherSec = Math.ceil(snapshot.trialVouchersRemainingSec?.portable_beam ?? 0);
+    const magnetVoucherSec = Math.ceil(snapshot.trialVouchersRemainingSec?.super_magnet ?? 0);
 
     let sig = '';
     if (royalParty) {
-      sig = `royal:${royalParty.eventInstanceId ?? royalParty.id}:${Math.ceil(royalParty.remainingSec)}:${royalParty.playerThanked ? 1 : 0}:${royalParty.thanksCount ?? 0}`;
+      sig = `royal:${royalParty.eventInstanceId ?? royalParty.id}:${Math.ceil(royalParty.remainingSec)}:${royalParty.playerThanked ? 1 : 0}:${royalParty.thanksCount ?? 0}|trial:${trialSec}|bv:${beamVoucherSec}|mv:${magnetVoucherSec}`;
     } else if (boss.active) {
-      sig = `boss_active:${Math.floor(boss.hp)}:${boss.participantsCount}:${Math.ceil(boss.remainingSec)}`;
+      sig = `boss_active:${Math.floor(boss.hp)}:${boss.participantsCount}:${Math.ceil(boss.remainingSec)}|trial:${trialSec}|bv:${beamVoucherSec}|mv:${magnetVoucherSec}`;
     } else {
       const nextText = stripEmoji(snapshot.nextGoal.text);
-      sig = `goal:${snapshot.nextGoal.actionType}:${nextText}:${Math.ceil(boss.nextSpawnInSec / 5)}`;
+      sig = `goal:${snapshot.nextGoal.actionType}:${nextText}:${Math.ceil(boss.nextSpawnInSec / 5)}|trial:${trialSec}|bv:${beamVoucherSec}|mv:${magnetVoucherSec}`;
     }
 
     if (sig === this.lastPrioritySig) return;
     this.lastPrioritySig = sig;
+
+    const trialBadgeHtml = hasTrialPet
+      ? `<span class="hud-trial-badge" title="跨级蹭车获赠限时试用神龙（不可合成或交易）">${UI_ICONS.dragon}<span class="rbx-num">试用神龙 ${formatMmSs(trialSec)}</span></span>`
+      : '';
+
+    const voucherParts: string[] = [];
+    if (beamVoucherSec > 0) {
+      voucherParts.push(
+        `<span class="hud-voucher-badge hud-voucher-badge--beam" title="P1 随身光束体验券生效中">${UI_ICONS.beam}<span class="rbx-num">光束券 ${formatMmSs(beamVoucherSec)}</span></span>`
+      );
+    }
+    if (magnetVoucherSec > 0) {
+      voucherParts.push(
+        `<span class="hud-voucher-badge hud-voucher-badge--magnet" title="P2 超导磁吸无人机体验券生效中">${UI_ICONS.drone}<span class="rbx-num">磁吸券 ${formatMmSs(magnetVoucherSec)}</span></span>`
+      );
+    }
+    const voucherBadgesHtml = voucherParts.join('');
 
     if (royalParty) {
       const tierCfg =
         PRESTIGE_TIERS_CONFIG[royalParty.buyerPrestigeTier ?? 0] ?? PRESTIGE_TIERS_CONFIG[0]!;
       const thanked = Boolean(royalParty.playerThanked);
       this.priorityWrapEl.innerHTML = `
+        ${trialBadgeHtml}${voucherBadgesHtml}
         <div class="hud-royal-banner">
           <span>[T${tierCfg.tier}] ${escapeHtml(royalParty.triggeredBy)} 召唤 ${safeText(royalParty.label)} (${formatCountdown(royalParty.remainingSec)})</span>
           <button type="button" class="rbx-btn rbx-btn--sm ${thanked ? 'rbx-btn--dark' : 'rbx-btn--gold'}" data-thank-party="1" ${thanked ? 'disabled' : ''}>
@@ -448,6 +496,7 @@ export class HUD {
     if (boss.active) {
       const hpPct = (boss.hp / Math.max(1, boss.maxHp)) * 100;
       this.priorityWrapEl.innerHTML = `
+        ${trialBadgeHtml}${voucherBadgesHtml}
         <button type="button" class="hud-boss-btn" data-boss-action="1">
           <span class="hud-boss-fill" style="width:${hpPct.toFixed(1)}%;"></span>
           <span class="hud-boss-text rbx-stroke-sm">
@@ -467,6 +516,7 @@ export class HUD {
     const goalCls = isPopGoal ? 'is-pop' : isActionGoal ? 'is-actionable' : '';
 
     this.priorityWrapEl.innerHTML = `
+      ${trialBadgeHtml}${voucherBadgesHtml}
       <button type="button" class="hud-next-goal-btn ${goalCls}" data-next-goal-btn="1">
         <span class="hud-next-goal-text">目标：${safeText(snapshot.nextGoal.text)}</span>
       </button>

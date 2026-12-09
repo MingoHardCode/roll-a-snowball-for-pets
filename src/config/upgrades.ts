@@ -45,13 +45,28 @@ export const SNOWBALL_UPGRADES: Record<UpgradeId, UpgradeCurveConfig> = {
     perLevelIncrement: 1.2,
     unitLabel: ' m/s',
   },
+  stamina_boots: {
+    id: 'stamina_boots',
+    name: '疾风冲刺靴',
+    description: '缩减冲刺冷却(3.2s→1.8s)并提升广场步行与冲刺爆发耐力！',
+    maxLevel: 15,
+    baseCost: 55,
+    costGrowthFactor: 1.52,
+    baseValue: 3.2,
+    perLevelIncrement: -0.1,
+    unitLabel: 's CD',
+  },
 };
 
 export const SNOWBALL_UPGRADE_LIST: UpgradeCurveConfig[] = [
   SNOWBALL_UPGRADES.initial_radius,
   SNOWBALL_UPGRADES.roll_growth,
   SNOWBALL_UPGRADES.move_speed,
+  SNOWBALL_UPGRADES.stamina_boots,
 ];
+
+export const SNOWBALL_ONLY_UPGRADE_IDS: UpgradeId[] = ['initial_radius', 'roll_growth'];
+export const STAMINA_UPGRADE_IDS: UpgradeId[] = ['move_speed', 'stamina_boots'];
 
 /**
  * 基地圣诞树 Lv.1–Lv.50 升级与无损转生公式
@@ -94,6 +109,13 @@ export function getUpgradeCost(upgradeId: UpgradeId, currentLevel: number): numb
 export function getUpgradeValue(upgradeId: UpgradeId, level: number): number {
   const cfg = SNOWBALL_UPGRADES[upgradeId];
   return Number((cfg.baseValue + Math.max(0, level - 1) * cfg.perLevelIncrement).toFixed(2));
+}
+
+/**
+ * 计算疾风冲刺靴等级对应的冲刺冷却秒数（Lv.1 = 3.2s -> Lv.15 = 1.8s）
+ */
+export function getSprintCooldownSec(staminaBootsLevel: number): number {
+  return Math.max(1.8, Number((3.2 - Math.max(0, staminaBootsLevel - 1) * 0.1).toFixed(2)));
 }
 
 export function getTreeUpgradeCost(currentTreeLevel: number): number {

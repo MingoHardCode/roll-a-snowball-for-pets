@@ -5,15 +5,18 @@ import { getTreeHeightMeters } from '../config/upgrades';
 import type {
   GameStateSnapshot,
   MutationType,
+  PlayableWorldId,
   PrestigeTier,
   SizeTier,
   TitleId,
   UIActionCallbacks,
+  WorldId,
 } from '../shared/types';
 import {
   escapeHtml,
   formatCompactNumber,
   getPetPortraitHtml,
+  getWorldBadgeMeta,
   safeText,
   setTextIfChanged,
   UI_ICONS,
@@ -37,6 +40,7 @@ interface LeaderboardRow {
   bestPetSpeciesId: string | null;
   bestPetMutation: MutationType;
   bestPetSizeTier: SizeTier;
+  currentWorld: WorldId;
 }
 
 export class Leaderboard {
@@ -137,6 +141,7 @@ export class Leaderboard {
         bestPetSpeciesId: snapshot.playerBestPet?.speciesId ?? null,
         bestPetMutation: snapshot.playerBestPet?.mutation ?? 'normal',
         bestPetSizeTier: snapshot.playerBestPet?.sizeTier ?? 'S',
+        currentWorld: snapshot.save.currentWorld,
       },
       ...snapshot.neighbors.map((n) => ({
         id: n.id,
@@ -154,6 +159,7 @@ export class Leaderboard {
         bestPetSpeciesId: n.bestPetSpeciesId || null,
         bestPetMutation: n.bestPetMutation,
         bestPetSizeTier: n.bestPetSizeTier,
+        currentWorld: n.currentWorld,
       })),
     ];
   }
@@ -171,12 +177,17 @@ export class Leaderboard {
 
   public updateCompact(snapshot: GameStateSnapshot): void {
     const sorted = this.sortRows(this.buildRows(snapshot), 'coins');
-    const sig = sorted
-      .map(
-        (r) =>
-          `${r.id}:${r.name}:${Math.floor(r.coins)}:${r.treeLevel}:${r.prestigeTier}:${r.hasVipPass ? 1 : 0}:${r.isTopGifter ? 1 : 0}`
-      )
-      .join('|');
+    const hitchHostId = snapshot.hitchhike?.active ? snapshot.hitchhike.hostNeighborId ?? '' : '';
+    const sig = [
+      snapshot.save.unlockedWorlds.join(','),
+      hitchHostId,
+      sorted
+        .map(
+          (r) =>
+            `${r.id}:${r.name}:${r.currentWorld}:${Math.floor(r.coins)}:${r.treeLevel}:${r.prestigeTier}:${r.hasVipPass ? 1 : 0}:${r.isTopGifter ? 1 : 0}`
+        )
+        .join('|'),
+    ].join('#');
     if (sig === this.lastCompactSig) return;
     this.lastCompactSig = sig;
 
@@ -189,24 +200,58 @@ export class Leaderboard {
           ? '<svg width="11" height="11" viewBox="0 0 24 24" style="flex-shrink:0;" aria-hidden="true"><polygon points="2,18 4,7 9,12 12,5 15,12 20,7 22,18" fill="#fde047" stroke="#92400e" stroke-width="2" stroke-linejoin="round"/></svg>'
           : '';
         const isGoldenName = r.hasVipPass || r.prestigeTier >= 1;
+        const worldMeta = getWorldBadgeMeta(r.currentWorld);
+        const worldTagHtml = `<span class="lb-world-tag" style="background:${escapeHtml(worldMeta.bg)};border-color:${escapeHtml(worldMeta.border)};color:${escapeHtml(worldMeta.color)};">${escapeHtml(worldMeta.shortLabel)}</span>`;
+
+        const isLockedIsland =
+          worldMeta.isFloatingIsland &&
+          !snapshot.save.unlockedWorlds.includes(r.currentWorld as PlayableWorldId);
+        const isCurrentlyHitchhiking = hitchHostId === r.id;
+        const actionLabel = isCurrentlyHitchhiking
+          ? '同刷中'
+          : isLockedIsland
+            ? '蹭车'
+            : '同刷';
+        const hitchBtnHtml = r.isSelf
+          ? ''
+          : `<button type="button" class="lb-hitch-btn ${isLockedIsland ? 'is-hitchhike' : 'is-cofarm'} ${isCurrentlyHitchhiking ? 'is-active' : ''}" data-hitch-id="${escapeHtml(r.id)}" title="${escapeHtml(isLockedIsland ? `免费蹭车空降到 ${r.name} 所在的 ${worldMeta.shortLabel}` : `与 ${r.name} 在 ${worldMeta.shortLabel} 同刷`)}">${escapeHtml(actionLabel)}</button>`;
 
         return `
           <div class="${cls}" data-neighbor-id="${escapeHtml(r.id)}" title="${escapeHtml(title)}">
-            <span class="lb-rank">${rank}</span>
-            <span class="lb-name ${isGoldenName ? 'lb-name--vip' : ''}">
-              <span class="lb-dot" style="background:${escapeHtml(r.color)}"></span>
-              ${crownSvg}
-              <span class="lb-name-text">${escapeHtml(r.name)}</span>
-            </span>
-            <span class="lb-tree">Lv.${r.treeLevel}</span>
-            <span class="lb-coins">${formatCompactNumber(r.coins)}</span>
+            <div class="lb-row-info">
+              <div class="lb-row-top">
+                <span class="lb-rank">${rank}</span>
+                <span class="lb-name ${isGoldenName ? 'lb-name--vip' : ''}">
+                  <span class="lb-dot" style="background:${escapeHtml(r.color)}"></span>
+                  ${crownSvg}
+                  <span class="lb-name-text">${escapeHtml(r.name)}</span>
+                </span>
+                <span class="lb-coins">${formatCompactNumber(r.coins)}</span>
+              </div>
+              <div class="lb-row-meta">
+                <span class="lb-tree">Lv.${r.treeLevel}</span>
+                ${worldTagHtml}
+              </div>
+            </div>
+            ${hitchBtnHtml}
           </div>
         `;
       })
       .join('');
 
+    this.listEl.querySelectorAll<HTMLElement>('[data-hitch-id]').forEach((btn) => {
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const nid = btn.dataset.hitchId;
+        if (nid) {
+          this.callbacks.onHitchhikeNeighbor?.(nid);
+        }
+      });
+    });
+
     this.listEl.querySelectorAll<HTMLElement>('.lb-row:not(.is-self)').forEach((el) => {
-      el.addEventListener('click', () => {
+      el.addEventListener('click', (e) => {
+        if ((e.target as HTMLElement | null)?.closest('[data-hitch-id]')) return;
         const nid = el.dataset.neighborId;
         if (!nid) return;
         if (this.onInspectNeighbor) {
@@ -222,12 +267,15 @@ export class Leaderboard {
 
   public renderModal(containerEl: HTMLElement, snapshot: GameStateSnapshot, force = false): void {
     const rows = this.sortRows(this.buildRows(snapshot), this.activeTab);
+    const hitchHostId = snapshot.hitchhike?.active ? snapshot.hitchhike.hostNeighborId ?? '' : '';
     const sig = [
       this.activeTab,
+      snapshot.save.unlockedWorlds.join(','),
+      hitchHostId,
       rows
         .map(
           (r) =>
-            `${r.id}:${r.name}:${Math.floor(r.coins)}:${Math.floor(r.coinsPerSec)}:${r.treeLevel}:${r.totalRobuxSpent}:${r.prestigeTier}:${r.equippedTitle}:${r.hasVipPass ? 1 : 0}:${r.bestPetSpeciesId ?? ''}`
+            `${r.id}:${r.name}:${r.currentWorld}:${Math.floor(r.coins)}:${Math.floor(r.coinsPerSec)}:${r.treeLevel}:${r.totalRobuxSpent}:${r.prestigeTier}:${r.equippedTitle}:${r.hasVipPass ? 1 : 0}:${r.bestPetSpeciesId ?? ''}`
         )
         .join(','),
     ].join('|');
@@ -302,6 +350,16 @@ export class Leaderboard {
         const rank = idx + 1;
         const titleCfg = r.equippedTitle !== 'title_none' ? TITLE_CONFIGS[r.equippedTitle] : null;
         const tierCfg = PRESTIGE_TIERS_CONFIG[r.prestigeTier] ?? PRESTIGE_TIERS_CONFIG[0]!;
+        const worldMeta = getWorldBadgeMeta(r.currentWorld);
+        const isLockedIsland =
+          worldMeta.isFloatingIsland &&
+          !snapshot.save.unlockedWorlds.includes(r.currentWorld as PlayableWorldId);
+        const isCurrentlyHitchhiking = hitchHostId === r.id;
+        const hitchLabel = isCurrentlyHitchhiking
+          ? '同刷中'
+          : isLockedIsland
+            ? '蹭车'
+            : '同刷';
         return `
           <div class="lb-table-row ${r.isSelf ? 'is-self' : ''}">
             <span class="lb-rank">#${rank}</span>
@@ -310,6 +368,7 @@ export class Leaderboard {
               <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" class="${r.hasVipPass || r.prestigeTier >= 1 ? 'lb-name--vip' : ''}">
                 ${r.hasVipPass ? '[VIP] ' : ''}${escapeHtml(r.name)}
               </span>
+              <span class="lb-world-tag" style="background:${escapeHtml(worldMeta.bg)};border-color:${escapeHtml(worldMeta.border)};color:${escapeHtml(worldMeta.color)};">${escapeHtml(worldMeta.shortLabel)}</span>
               <span class="lb-title-chip" style="background:${escapeHtml(tierCfg.accentColor)};color:#1e293b;">T${tierCfg.tier}</span>
               ${
                 titleCfg
@@ -319,11 +378,12 @@ export class Leaderboard {
             </span>
             <span class="rbx-num" style="color:#b45309;">${escapeHtml(formatMetric(r))}</span>
             <span class="rbx-num" style="color:#166534;">Lv.${r.treeLevel}</span>
-            <span style="display:flex;gap:4px;justify-content:flex-end;">
+            <span style="display:flex;gap:4px;justify-content:flex-end;flex-wrap:wrap;">
               ${
                 r.isSelf
                   ? '<span style="font-size:11px;color:#0284c7;white-space:nowrap;">本人</span>'
-                  : `<button type="button" class="rbx-btn rbx-btn--sm rbx-btn--purple lb-visit-btn" data-inspect-id="${escapeHtml(r.id)}">看神兽</button>
+                  : `<button type="button" class="rbx-btn rbx-btn--sm ${isLockedIsland ? 'rbx-btn--green' : 'rbx-btn--gold'} lb-visit-btn" data-hitch-id="${escapeHtml(r.id)}">${escapeHtml(hitchLabel)}</button>
+                     <button type="button" class="rbx-btn rbx-btn--sm rbx-btn--purple lb-visit-btn" data-inspect-id="${escapeHtml(r.id)}">看神兽</button>
                      <button type="button" class="rbx-btn rbx-btn--sm rbx-btn--blue lb-visit-btn" data-visit-id="${escapeHtml(r.id)}">去基地</button>`
               }
             </span>
@@ -374,6 +434,16 @@ export class Leaderboard {
           this.onInspectNeighbor(nid);
         } else {
           this.callbacks.onInspectNeighbor?.(nid);
+        }
+      });
+    });
+
+    containerEl.querySelectorAll<HTMLElement>('[data-hitch-id]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const nid = btn.dataset.hitchId;
+        if (nid) {
+          this.callbacks.onHitchhikeNeighbor?.(nid);
+          this.onCloseModal();
         }
       });
     });

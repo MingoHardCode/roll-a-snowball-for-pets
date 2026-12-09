@@ -1,11 +1,17 @@
 import type {
   AvatarPresetId,
+  MutationType,
+  PassId,
+  PlayableWorldId,
   PlayerSaveData,
   PotionId,
   QuestMetric,
+  TrialPetState,
+  TrialVoucherId,
 } from '../shared/types';
 import { DEFAULT_GAME_SETTINGS } from '../config/achievements';
 import { AVATAR_PRESET_MAP } from '../config/liveops';
+import { MUTATION_CONFIGS, PET_SPECIES_MAP } from '../config/pets';
 
 const ALL_QUEST_METRICS: readonly QuestMetric[] = [
   'pop_count',
@@ -21,12 +27,68 @@ const ALL_QUEST_METRICS: readonly QuestMetric[] = [
 ];
 
 const ALL_POTION_IDS: readonly PotionId[] = ['coins_2x', 'luck_2x', 'growth_2x'] as const;
+const ALL_TRIAL_VOUCHER_IDS: readonly TrialVoucherId[] = ['portable_beam', 'super_magnet'] as const;
+const VALID_PASS_IDS = new Set<PassId>(['pass_a', 'pass_b', 'pass_c', 'pass_d', 'pass_e']);
+
+function isValidPlayableWorldId(value: unknown): value is PlayableWorldId {
+  return value === 'w1' || value === 'w2' || value === 'w3' || value === 'w4';
+}
+
+function sanitizeActiveTrialVouchers(
+  raw: unknown,
+  now: number
+): Partial<Record<TrialVoucherId, number>> {
+  const cleaned: Partial<Record<TrialVoucherId, number>> = {};
+  if (!raw || typeof raw !== 'object') return cleaned;
+  const record = raw as Record<string, unknown>;
+  for (const vid of ALL_TRIAL_VOUCHER_IDS) {
+    const val = record[vid];
+    if (typeof val === 'number' && Number.isFinite(val) && val > now) {
+      cleaned[vid] = val;
+    }
+  }
+  return cleaned;
+}
+
+function sanitizeTrialPet(raw: unknown, now: number): TrialPetState | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const candidate = raw as Partial<TrialPetState>;
+  if (typeof candidate.speciesId !== 'string' || !PET_SPECIES_MAP[candidate.speciesId]) {
+    return null;
+  }
+  if (
+    typeof candidate.expiresAt !== 'number' ||
+    !Number.isFinite(candidate.expiresAt) ||
+    candidate.expiresAt <= now
+  ) {
+    return null;
+  }
+  const mutation: MutationType =
+    typeof candidate.mutation === 'string' && candidate.mutation in MUTATION_CONFIGS
+      ? (candidate.mutation as MutationType)
+      : 'normal';
+  const sourceWorldId: PlayableWorldId = isValidPlayableWorldId(candidate.sourceWorldId)
+    ? candidate.sourceWorldId
+    : 'w1';
+  const hostName =
+    typeof candidate.hostName === 'string' && candidate.hostName.trim().length > 0
+      ? candidate.hostName.trim().slice(0, 24)
+      : 'Host';
+
+  return {
+    speciesId: candidate.speciesId,
+    mutation,
+    sourceWorldId,
+    hostName,
+    expiresAt: candidate.expiresAt,
+  };
+}
 
 /**
  * 兼容旧版存档：在构造任意 System Manager 时安全补齐 Round 1 / V2 / Launch Edition 新增字段，
  * 确保测试脚本或旧版 localStorage 存档均可零报错无缝运行。
  */
-export function ensureRound1SaveFields(save: PlayerSaveData): void {
+export function ensureRound1SaveFields(save: PlayerSaveData, now = Date.now()): void {
   if (!save.quests || typeof save.quests !== 'object') {
     save.quests = {
       claimedQuestIds: [],
@@ -91,6 +153,9 @@ export function ensureRound1SaveFields(save: PlayerSaveData): void {
       ...DEFAULT_GAME_SETTINGS,
       ...save.settings,
     };
+    if (save.settings.paidRandomItemsRestricted !== undefined) {
+      save.settings.paidRandomItemsRestricted = Boolean(save.settings.paidRandomItemsRestricted);
+    }
   }
   if (!Array.isArray(save.thankedEventIds)) {
     save.thankedEventIds = [];
@@ -141,6 +206,48 @@ export function ensureRound1SaveFields(save: PlayerSaveData): void {
   if (!Array.isArray(save.redeemedCodes)) {
     save.redeemedCodes = [];
   }
+
+  // V4 疾风冲刺靴升级、pass_e 合法化、浮岛与蹭车/体验券存档兼容字段
+  if (!save.upgrades || typeof save.upgrades !== 'object') {
+    save.upgrades = {
+      initialRadiusLevel: 1,
+      rollGrowthLevel: 1,
+      moveSpeedLevel: 1,
+      staminaBootsLevel: 1,
+    };
+  } else {
+    save.upgrades.initialRadiusLevel = Number.isFinite(save.upgrades.initialRadiusLevel)
+      ? Math.max(1, Math.floor(save.upgrades.initialRadiusLevel))
+      : 1;
+    save.upgrades.rollGrowthLevel = Number.isFinite(save.upgrades.rollGrowthLevel)
+      ? Math.max(1, Math.floor(save.upgrades.rollGrowthLevel))
+      : 1;
+    save.upgrades.moveSpeedLevel = Number.isFinite(save.upgrades.moveSpeedLevel)
+      ? Math.max(1, Math.floor(save.upgrades.moveSpeedLevel))
+      : 1;
+    save.upgrades.staminaBootsLevel = Number.isFinite(save.upgrades.staminaBootsLevel)
+      ? Math.max(1, Math.floor(save.upgrades.staminaBootsLevel!))
+      : 1;
+  }
+
+  if (!Array.isArray(save.ownedPasses)) {
+    save.ownedPasses = [];
+  } else {
+    save.ownedPasses = Array.from(
+      new Set(save.ownedPasses.filter((id): id is PassId => VALID_PASS_IDS.has(id as PassId)))
+    );
+  }
+
+  save.activeTrialVouchers = sanitizeActiveTrialVouchers(save.activeTrialVouchers, now);
+  save.trialPet = sanitizeTrialPet(save.trialPet, now);
+  save.lastActiveIslandWorldId = isValidPlayableWorldId(save.lastActiveIslandWorldId)
+    ? save.lastActiveIslandWorldId
+    : 'w1';
+}
+
+export function normalizeLoadedSave(save: PlayerSaveData, now = Date.now()): PlayerSaveData {
+  ensureRound1SaveFields(save, now);
+  return save;
 }
 
 export const ensureLaunchSaveFields = ensureRound1SaveFields;

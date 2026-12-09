@@ -41,17 +41,39 @@ export const STARTER_PACK_CONFIG: StarterPackConfig = {
   triggerAfterSec: 90,
   bonusSpeciesId: 'w1_golden_reindeer',
   initialDiameterBonusPct: 0.5,
-  badgeLabel: '首充直达 Tier 1 · 金星树顶 & 永久 +10% 金币',
+  badgeLabel: '首充直达 Tier 1 · 金星树顶 & 永久 +10% 金币 · 送 10 分钟 P1 随身光束体验券',
 };
 
 /**
- * 正交 4 Pass 商业化矩阵（全部 < 400 R$，乘法互锁，零互噬，零 P2W 锁图）
- * - Pass A (149 R$): 手操滚粘
- * - Pass B (199 R$): 挂机自动
- * - Pass C (299 R$): 全局乘区 & 容量
- * - Pass D (249 R$): 幸运 & 炫耀
+ * V4 正交 5 Pass 商业化矩阵（全部 < 400 R$，乘法互锁，零互噬，零 P2W 锁图）
+ * - Pass E (149 R$): P1 随身光束 & 0CD 瞬移
+ * - Pass B (199 R$): P2 超导自动捕获 & 双精灵无人机
+ * - Pass A (149 R$): 手操暴风胀球
+ * - Pass C (299 R$): 全局 2x VIP & 容量
+ * - Pass D (249 R$): 极光幸运 & 巨神皇冠
  */
 export const PASS_CONFIGS: Record<PassId, PassConfig> = {
+  pass_e: {
+    id: 'pass_e',
+    code: 'E',
+    name: 'P1 · 随身光束 & 0CD 瞬移',
+    englishName: 'Portable Beam & Instant Recall',
+    priceRobux: 149,
+    tagline: '随时原地彩虹光束炸宠留 30% 球径！0 秒回大厅/飞任何岛 + 砸晕 +50%',
+    highlights: [
+      '随时按 R 原地彩虹螺旋光束炸宠 (12s CD)',
+      '原地炸宠保留 30% 热启动球径 + 满球爆6颗纯胀金糖',
+      '随时按 H 0秒回大厅 / 按 T 0秒飞最高岛',
+      '空降炮落地砸晕范围 +50%',
+    ],
+    accentColor: '#06b6d4',
+    effects: {
+      portableBeamPop: true,
+      instantRecallTeleport: true,
+      hotStartDiameterPct: 0.3,
+      dropCannonStunRadiusBonusPct: 0.5,
+    },
+  },
   pass_a: {
     id: 'pass_a',
     code: 'A',
@@ -76,14 +98,14 @@ export const PASS_CONFIGS: Record<PassId, PassConfig> = {
   pass_b: {
     id: 'pass_b',
     code: 'B',
-    name: 'Pass B · 精灵自动滚球 & 管家',
-    englishName: 'Elf Auto-Roller & Butler',
+    name: 'P2 · 超导自动捕获 & 双精灵无人机',
+    englishName: 'Super Magnet & Elf Drones Auto-Catch',
     priceRobux: 199,
-    tagline: '彻底解放双手！无 CD 100% 自动发车 + Auto 2x + 12h 离线',
+    tagline: '双精灵无人机超导磁吸 +65%！Auto 2x 浮岛全托管闭环 + 0CD 满额雪橇 + 12h 离线',
     highlights: [
+      '双 3D 圣诞精灵无人机环绕，超导磁吸半径 +65% 自动捕获死角稀宠/雪熊',
+      '【Auto 滚球机】巡航速度 2x + 自动浮岛闭环托管续刷',
       '解除 45s CD 与 60% 折扣 → 0 CD 100% 自动满额发车',
-      '精灵管家自动封箱抓捕偷货雪熊',
-      '【Auto 滚球机】巡航速度 2x',
       '广场暖心篝火上限翻倍 (+100%) · 离线蓄水延至 12h',
     ],
     accentColor: '#4ade80',
@@ -93,6 +115,9 @@ export const PASS_CONFIGS: Record<PassId, PassConfig> = {
       autoRollSpeedMultiplier: 2.0,
       afkCircleMaxBonusPct: 1.0,
       offlineCapHours: 12,
+      superMagnetDrones: true,
+      superMagnetRadiusBonusPct: 0.65,
+      autoIslandLoopEnabled: true,
     },
   },
   pass_c: {
@@ -141,8 +166,9 @@ export const PASS_CONFIGS: Record<PassId, PassConfig> = {
 };
 
 export const PASS_LIST: PassConfig[] = [
-  PASS_CONFIGS.pass_a,
+  PASS_CONFIGS.pass_e,
   PASS_CONFIGS.pass_b,
+  PASS_CONFIGS.pass_a,
   PASS_CONFIGS.pass_c,
   PASS_CONFIGS.pass_d,
 ];

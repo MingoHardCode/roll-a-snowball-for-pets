@@ -1,11 +1,14 @@
 import {
   getRebirthMultiplier,
+  getSprintCooldownSec,
   getTreeCoinsMultiplier,
   getTreeHeightMeters,
   getTreeUpgradeCost,
   getUpgradeCost,
   getUpgradeValue,
-  SNOWBALL_UPGRADE_LIST,
+  SNOWBALL_ONLY_UPGRADE_IDS,
+  SNOWBALL_UPGRADES,
+  STAMINA_UPGRADE_IDS,
   TREE_UPGRADE_CONFIG,
 } from '../config/upgrades';
 import type {
@@ -45,6 +48,7 @@ export class UpgradeModal {
       up.initialRadiusLevel,
       up.rollGrowthLevel,
       up.moveSpeedLevel,
+      up.staminaBootsLevel ?? 1,
       snapshot.save.treeLevel,
       snapshot.save.rebirthCount,
       snapshot.save.firstPopCompleted ? 1 : 0,
@@ -60,18 +64,23 @@ export class UpgradeModal {
     const tabsHtml = `
       <div class="modal-tabs">
         <button type="button" class="modal-tab ${this.activeTab === 'snowball' ? 'is-active' : ''}" data-u-tab="snowball">
-          ${UI_ICONS.snowball} 雪球 3维强化 (基地左台)
+          ${UI_ICONS.snowball} 雪球工坊 (左前台)
+        </button>
+        <button type="button" class="modal-tab ${this.activeTab === 'stamina' ? 'is-active' : ''}" data-u-tab="stamina">
+          ${UI_ICONS.bolt} 人物体力 (右前台)
         </button>
         <button type="button" class="modal-tab ${this.activeTab === 'tree' ? 'is-active' : ''}" data-u-tab="tree">
-          ${UI_ICONS.upgrade} 圣诞树 & 无损转生 (基地右台)
+          ${UI_ICONS.upgrade} 圣诞树 & 无损转生 (后方)
         </button>
       </div>
     `;
 
     const bodyHtml =
       this.activeTab === 'snowball'
-        ? this.renderSnowballTab(snapshot)
-        : this.renderTreeTab(snapshot);
+        ? this.renderUpgradeCardsTab(snapshot, SNOWBALL_ONLY_UPGRADE_IDS)
+        : this.activeTab === 'stamina'
+          ? this.renderUpgradeCardsTab(snapshot, STAMINA_UPGRADE_IDS)
+          : this.renderTreeTab(snapshot);
 
     containerEl.innerHTML = `
       <div class="modal-header modal-header--green">
@@ -96,7 +105,8 @@ export class UpgradeModal {
     const totalSnowLv =
       snapshot.save.upgrades.initialRadiusLevel +
       snapshot.save.upgrades.rollGrowthLevel +
-      snapshot.save.upgrades.moveSpeedLevel;
+      snapshot.save.upgrades.moveSpeedLevel +
+      (snapshot.save.upgrades.staminaBootsLevel ?? 1);
     const step2Done = totalSnowLv >= 6;
     const step3Done = snapshot.save.rebirthCount >= 1 || snapshot.save.treeLevel >= 25;
     const step4Done = snapshot.save.unlockedWorlds.length >= 2;
@@ -147,45 +157,52 @@ export class UpgradeModal {
     `;
   }
 
-  private renderSnowballTab(snapshot: GameStateSnapshot): string {
+  private renderUpgradeCardsTab(snapshot: GameStateSnapshot, upgradeIds: UpgradeId[]): string {
     const up = snapshot.save.upgrades;
     const levelLookup: Record<UpgradeId, number> = {
       initial_radius: up.initialRadiusLevel,
       roll_growth: up.rollGrowthLevel,
       move_speed: up.moveSpeedLevel,
+      stamina_boots: up.staminaBootsLevel ?? 1,
     };
 
-    const cards = SNOWBALL_UPGRADE_LIST.map((cfg) => {
-      const lv = levelLookup[cfg.id];
-      const isMax = lv >= cfg.maxLevel;
-      const cost = getUpgradeCost(cfg.id, lv);
-      const curVal = getUpgradeValue(cfg.id, lv);
-      const nextVal = isMax ? curVal : getUpgradeValue(cfg.id, lv + 1);
-      const canAfford = !isMax && snapshot.save.coins >= cost;
+    const getVal = (id: UpgradeId, level: number): number =>
+      id === 'stamina_boots' ? getSprintCooldownSec(level) : getUpgradeValue(id, level);
 
-      return `
-        <div class="rbx-card ${canAfford ? 'is-equipped' : ''}">
-          <div style="display:flex;align-items:center;justify-content:space-between;">
-            <span class="rbx-tag" style="background:#bae6fd;color:#075985;">Lv.${lv}/${cfg.maxLevel}</span>
-            <span style="font-size:12px;font-weight:900;color:#166534;" class="rbx-num">
-              ${curVal}${safeText(cfg.unitLabel)}${isMax ? ' (MAX)' : ` → ${nextVal}${safeText(cfg.unitLabel)}`}
-            </span>
+    const cards = upgradeIds
+      .map((uid) => {
+        const cfg = SNOWBALL_UPGRADES[uid];
+        const lv = levelLookup[uid];
+        const isMax = lv >= cfg.maxLevel;
+        const cost = getUpgradeCost(uid, lv);
+        const curVal = getVal(uid, lv);
+        const nextVal = isMax ? curVal : getVal(uid, lv + 1);
+        const canAfford = !isMax && snapshot.save.coins >= cost;
+
+        return `
+          <div class="rbx-card ${canAfford ? 'is-equipped' : ''}">
+            <div style="display:flex;align-items:center;justify-content:space-between;">
+              <span class="rbx-tag" style="background:#bae6fd;color:#075985;">Lv.${lv}/${cfg.maxLevel}</span>
+              <span style="font-size:12px;font-weight:900;color:#166534;" class="rbx-num">
+                ${curVal}${safeText(cfg.unitLabel)}${isMax ? ' (MAX)' : ` → ${nextVal}${safeText(cfg.unitLabel)}`}
+              </span>
+            </div>
+            <div style="font-size:15px;font-weight:900;color:#075985;">${safeText(cfg.name)}</div>
+            <div style="font-size:12px;color:#475569;line-height:1.35;">${safeText(cfg.description)}</div>
+            <button
+              type="button"
+              class="rbx-btn ${isMax ? 'rbx-btn--dark' : canAfford ? 'rbx-btn--blue' : 'rbx-btn--red'}"
+              data-buy-upgrade="${cfg.id}"
+              ${isMax || !canAfford ? 'disabled' : ''}
+            >
+              ${isMax ? '已满级' : `${UI_ICONS.coinSm} ${formatCompactNumber(cost)} 升级`}
+            </button>
           </div>
-          <div style="font-size:15px;font-weight:900;color:#075985;">${safeText(cfg.name)}</div>
-          <div style="font-size:12px;color:#475569;line-height:1.35;">${safeText(cfg.description)}</div>
-          <button
-            type="button"
-            class="rbx-btn ${isMax ? 'rbx-btn--dark' : canAfford ? 'rbx-btn--blue' : 'rbx-btn--red'}"
-            data-buy-upgrade="${cfg.id}"
-            ${isMax || !canAfford ? 'disabled' : ''}
-          >
-            ${isMax ? '已满级' : `${UI_ICONS.coinSm} ${formatCompactNumber(cost)} 升级`}
-          </button>
-        </div>
-      `;
-    }).join('');
+        `;
+      })
+      .join('');
 
-    return `<div class="card-grid">${cards}</div>`;
+    return `<div class="card-grid card-grid--two-col">${cards}</div>`;
   }
 
   private renderTreeTab(snapshot: GameStateSnapshot): string {
@@ -264,7 +281,12 @@ export class UpgradeModal {
         const id = btn.dataset.buyUpgrade as UpgradeId;
         const ok = this.callbacks.onBuySnowballUpgrade(id);
         if (ok) {
-          this.onToast('雪球属性升级成功！', 'success');
+          this.onToast(
+            id === 'move_speed' || id === 'stamina_boots'
+              ? '人物体力与冲刺属性升级成功！'
+              : '雪球属性升级成功！',
+            'success'
+          );
         }
       });
     });

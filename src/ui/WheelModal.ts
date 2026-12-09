@@ -2,6 +2,7 @@ import {
   POTION_LIST,
   POTION_MAX_DURATION_SEC,
   WHEEL_ROBUX_SPIN_COST,
+  WHEEL_ROBUX_TEN_SPIN_COST,
   WHEEL_SECTORS_CONFIG,
 } from '../config/liveops';
 import type { GameStateSnapshot, PotionId, UIActionCallbacks } from '../shared/types';
@@ -18,6 +19,7 @@ export class WheelModal {
   private currentDeg = 0;
   private isSpinning = false;
   private lastResultText = '';
+  private lastBatchResults: NonNullable<ReturnType<UIActionCallbacks['onSpinWheel']>['batchResults']> = [];
   private spinTimer: number | null = null;
 
   constructor(
@@ -93,8 +95,10 @@ export class WheelModal {
       Math.ceil(live.activePotions.coins_2x),
       Math.ceil(live.activePotions.luck_2x),
       Math.ceil(live.activePotions.growth_2x),
+      live.paidRandomItemsRestricted ? 1 : 0,
       this.isSpinning ? 1 : 0,
       this.lastResultText,
+      this.lastBatchResults.length,
     ].join('|');
 
     if (!force && sig === this.lastSig) return;
@@ -102,7 +106,24 @@ export class WheelModal {
 
     const freeReady = live.freeSpinCooldownSec <= 0;
     const canTicket = live.spinTickets >= 1;
-    const canRobux = snapshot.save.robuxBalance >= WHEEL_ROBUX_SPIN_COST;
+    const isRestricted = Boolean(live.paidRandomItemsRestricted);
+    const canRobux = !isRestricted && snapshot.save.robuxBalance >= WHEEL_ROBUX_SPIN_COST;
+    const canRobux10 = !isRestricted && snapshot.save.robuxBalance >= WHEEL_ROBUX_TEN_SPIN_COST;
+
+    const oddsHtml = WHEEL_SECTORS_CONFIG.map(
+      (s) =>
+        `<span class="rbx-tag" style="background:#f8fafc;color:#1e293b;border:1.5px solid ${escapeHtml(s.accentColor)};font-size:10px;font-weight:900;">${safeText(s.shortLabel)} ${Math.round(s.weight * 100)}%</span>`
+    ).join('');
+
+    const batchHtml =
+      this.lastBatchResults.length > 0
+        ? `<div style="display:flex;flex-wrap:wrap;gap:4px;margin-top:6px;">${this.lastBatchResults
+            .map(
+              (r) =>
+                `<span class="rbx-tag" style="background:${r.isGrandPrize ? '#fee2e2' : '#ffffff'};color:${r.isGrandPrize ? '#b91c1c' : '#334155'};border:1px solid #cbd5e1;font-size:10px;font-weight:800;">${safeText(r.shortLabel)}</span>`
+            )
+            .join('')}</div>`
+        : '';
 
     const potionsHtml = POTION_LIST.map((p) => {
       const count = live.potionInventory[p.id] ?? 0;
@@ -147,9 +168,9 @@ export class WheelModal {
     containerEl.innerHTML = `
       <div class="modal-header modal-header--purple">
         <div>
-          <h2 class="modal-title rbx-stroke-sm">${UI_ICONS.wheel} 幸运大转盘 & 5 分钟增益药水背包</h2>
+          <h2 class="modal-title rbx-stroke-sm">${UI_ICONS.wheel} 幸运开箱 & 幸运转盘 · 增益药水背包</h2>
           <div class="modal-subtitle">
-            转盘券：${live.spinTickets} 张 · 2% 头奖【极光冰晶恐龙】· 药水可与 Pass 乘法叠加！
+            开箱券：${live.spinTickets} 张 · 2% 头奖【极光冰晶恐龙】· 10 连必出保底大奖!
           </div>
         </div>
         <button type="button" class="modal-close-btn" data-close="1">${UI_ICONS.closeX}</button>
@@ -163,8 +184,9 @@ export class WheelModal {
             </div>
             ${
               this.lastResultText
-                ? `<div class="rbx-section-bar" style="width:100%;background:#fef9c3;border-color:#d97706;">
+                ? `<div class="rbx-section-bar" style="width:100%;background:#fef9c3;border-color:#d97706;flex-direction:column;align-items:flex-start;">
                     <span style="font-size:12px;font-weight:900;color:#92400e;">${safeText(this.lastResultText)}</span>
+                    ${batchHtml}
                    </div>`
                 : ''
             }
@@ -175,7 +197,7 @@ export class WheelModal {
                 data-spin-mode="free"
                 ${freeReady && !this.isSpinning ? '' : 'disabled'}
               >
-                ${freeReady ? '免费转 1 次!' : `免费冷却 ${formatCountdown(live.freeSpinCooldownSec)}`}
+                ${freeReady ? '免费抽 1 次!' : `免费冷却 ${formatCountdown(live.freeSpinCooldownSec)}`}
               </button>
               <button
                 type="button"
@@ -183,16 +205,31 @@ export class WheelModal {
                 data-spin-mode="ticket"
                 ${canTicket && !this.isSpinning ? '' : 'disabled'}
               >
-                用券抽 (${live.spinTickets})
+                用券开箱 (${live.spinTickets})
               </button>
-              <button
-                type="button"
-                class="rbx-btn rbx-btn--sm ${canRobux && !this.isSpinning ? 'rbx-btn--gold' : 'rbx-btn--dark'}"
-                data-spin-mode="robux"
-                ${canRobux && !this.isSpinning ? '' : 'disabled'}
-              >
-                ${WHEEL_ROBUX_SPIN_COST} R$ 兜底抽
-              </button>
+              ${
+                isRestricted
+                  ? `<span class="rbx-tag" style="background:#fef3c7;color:#92400e;border:1.5px solid #f59e0b;font-size:11px;font-weight:800;">当前地区受 PolicyService 限制，仅开放免费冷却与开箱券抽取</span>`
+                  : `<button
+                      type="button"
+                      class="rbx-btn rbx-btn--sm ${canRobux && !this.isSpinning ? 'rbx-btn--gold' : 'rbx-btn--dark'}"
+                      data-spin-mode="robux"
+                      ${canRobux && !this.isSpinning ? '' : 'disabled'}
+                    >
+                      ${WHEEL_ROBUX_SPIN_COST} R$ 单抽
+                    </button>
+                    <button
+                      type="button"
+                      class="rbx-btn rbx-btn--sm ${canRobux10 && !this.isSpinning ? 'rbx-btn--gold' : 'rbx-btn--dark'}"
+                      data-spin-mode="robux_10"
+                      ${canRobux10 && !this.isSpinning ? '' : 'disabled'}
+                    >
+                      ${WHEEL_ROBUX_TEN_SPIN_COST} R$ 10连开箱(保底)
+                    </button>`
+              }
+            </div>
+            <div style="width:100%;display:flex;flex-wrap:wrap;gap:4px;justify-content:center;padding-top:4px;">
+              ${oddsHtml}
             </div>
           </div>
 
@@ -217,12 +254,13 @@ export class WheelModal {
     containerEl.querySelectorAll<HTMLButtonElement>('[data-spin-mode]').forEach((btn) => {
       btn.addEventListener('click', () => {
         if (this.isSpinning) return;
-        const mode = btn.dataset.spinMode as 'free' | 'ticket' | 'robux';
+        const mode = btn.dataset.spinMode as 'free' | 'ticket' | 'robux' | 'robux_10';
         const res = this.callbacks.onSpinWheel(mode);
         if (!res.ok || res.sectorIndex === undefined) {
           this.onToast(res.message, 'warn');
           return;
         }
+        const pendingBatch = res.batchResults ?? [];
 
         const sectorIdx = res.sectorIndex;
         const step = 360 / WHEEL_SECTORS_CONFIG.length;
@@ -245,7 +283,11 @@ export class WheelModal {
         if (this.spinTimer !== null) window.clearTimeout(this.spinTimer);
         this.spinTimer = window.setTimeout(() => {
           this.isSpinning = false;
-          this.lastResultText = `中奖：${res.rewardSummary ?? res.message}`;
+          this.lastBatchResults = pendingBatch;
+          this.lastResultText =
+            pendingBatch.length > 0
+              ? res.message
+              : `开箱获得：${res.rewardSummary ?? res.message}`;
           this.lastSig = '';
           this.onToast(res.message, 'success');
           containerEl.dispatchEvent(new CustomEvent('rbx-rerender-modal', { bubbles: true }));

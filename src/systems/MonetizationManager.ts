@@ -5,6 +5,7 @@ import type {
   PrestigeTier,
   PrestigeTierConfig,
   ShopSkuId,
+  TrialVoucherId,
 } from '../shared/types';
 import {
   DEV_PRODUCT_CONFIGS,
@@ -24,6 +25,8 @@ export interface PurchaseResult {
   priceRobux: number;
   reason?: 'insufficient_robux' | 'already_owned' | 'invalid_sku';
   details?: string;
+  starterBonusVoucherId?: TrialVoucherId;
+  voucherDurationSec?: number;
 }
 
 export interface ServerSymbiosisBroadcast {
@@ -51,6 +54,7 @@ export interface MonetizationCallbacks {
   onStarterPackPurchased?: (bonusSpeciesId: string) => void;
   onFeastMealPurchased?: (result: { affectedCount: number; evolvedCount: number }) => void;
   onPrestigeTierUp?: (event: PrestigeTierUpEvent) => void;
+  onTrialVoucherGranted?: (voucherId: TrialVoucherId, durationSec: number) => void;
 }
 
 const COLOSSUS_HEIGHT_BY_PRODUCT: Record<DevProductId, number> = {
@@ -103,6 +107,7 @@ export class MonetizationManager {
   private pendingStarterOffer = false;
   private baselineTopGifterName = 'SantaClaus_Pro';
   private baselineTopGifterRobux = 50;
+  private trialVoucherGranter?: (voucherId: TrialVoucherId, durationSec: number) => void;
 
   constructor(
     save: PlayerSaveData,
@@ -121,6 +126,12 @@ export class MonetizationManager {
 
   public setCallbacks(callbacks: MonetizationCallbacks): void {
     this.callbacks = { ...this.callbacks, ...callbacks };
+  }
+
+  public setTrialVoucherGranter(
+    granter: (voucherId: TrialVoucherId, durationSec: number) => void
+  ): void {
+    this.trialVoucherGranter = granter;
   }
 
   // ============================================================================
@@ -261,7 +272,13 @@ export class MonetizationManager {
     if (skuId === 'starter_pack') {
       return this.buyStarterPack();
     }
-    if (skuId === 'pass_a' || skuId === 'pass_b' || skuId === 'pass_c' || skuId === 'pass_d') {
+    if (
+      skuId === 'pass_a' ||
+      skuId === 'pass_b' ||
+      skuId === 'pass_c' ||
+      skuId === 'pass_d' ||
+      skuId === 'pass_e'
+    ) {
       return this.buyPass(skuId);
     }
     if (
@@ -307,11 +324,18 @@ export class MonetizationManager {
     this.pets.addPet(STARTER_PACK_CONFIG.bonusSpeciesId, 'normal');
     this.callbacks.onStarterPackPurchased?.(STARTER_PACK_CONFIG.bonusSpeciesId);
 
+    const starterBonusVoucherId: TrialVoucherId = 'portable_beam';
+    const voucherDurationSec = 600;
+    this.trialVoucherGranter?.(starterBonusVoucherId, voucherDurationSec);
+    this.callbacks.onTrialVoucherGranted?.(starterBonusVoucherId, voucherDurationSec);
+
     return {
       success: true,
       skuId: 'starter_pack',
       priceRobux: price,
       details: STARTER_PACK_CONFIG.name,
+      starterBonusVoucherId,
+      voucherDurationSec,
     };
   }
 

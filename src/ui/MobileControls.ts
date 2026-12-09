@@ -1,5 +1,12 @@
-import type { GameStateSnapshot, UIActionCallbacks } from '../shared/types';
-import { formatCompactNumber, formatCountdown, setTextIfChanged, UI_ICONS } from './uiUtils';
+import type { GameStateSnapshot, PlayableWorldId, UIActionCallbacks } from '../shared/types';
+import {
+  formatCompactNumber,
+  formatCountdown,
+  formatMmSs,
+  getWorldBadgeMeta,
+  setTextIfChanged,
+  UI_ICONS,
+} from './uiUtils';
 
 export interface JoystickVector {
   /** -1 (左) .. +1 (右) */
@@ -18,15 +25,30 @@ export class MobileControls {
   private sprintSubEl: HTMLElement;
   private autoBtnEl: HTMLButtonElement;
   private autoSubEl: HTMLElement;
+  private autoVoucherBadgeEl: HTMLElement;
   private popBtnEl: HTMLButtonElement;
+  private popLabelEl: HTMLElement;
   private popSubEl: HTMLElement;
+  private popVoucherBadgeEl: HTMLElement;
 
   private sleighPromptBtn: HTMLButtonElement;
   private bearPromptBtn: HTMLButtonElement;
   private offlinePromptBtn: HTMLButtonElement;
   private inspectPromptBtn: HTMLButtonElement;
+  private inspectTextEl: HTMLElement;
+  private nearbyHitchhikeBtn: HTMLButtonElement;
+  private nearbyHitchhikeTextEl: HTMLElement;
+  private launchFrontlineBtn: HTMLButtonElement;
+  private launchFrontlineTextEl: HTMLElement;
+  private returnHubBtn: HTMLButtonElement;
+  private returnHubTextEl: HTMLElement;
+  private freeIslandGuideEl: HTMLElement;
+  private freeGuideTextEl: HTMLElement;
   private fullPopPromptBtn: HTMLButtonElement;
+  private fullPopTextEl: HTMLElement;
   private nearbyNeighbor: { id: string; displayName: string; petCount: number } | null = null;
+  private latestSnapshot: GameStateSnapshot | null = null;
+  private latestFrontlineWorldId: PlayableWorldId = 'w2';
 
   private vector: JoystickVector = { x: 0, y: 0 };
   private activePointerId: number | null = null;
@@ -47,8 +69,30 @@ export class MobileControls {
       </div>
 
       <div class="context-prompts" data-el="prompts">
-        <button type="button" class="prompt-pill-btn prompt-pill-btn--fullpop" data-el="btn-full-pop" style="display:none;"></button>
-        <button type="button" class="prompt-pill-btn prompt-pill-btn--inspect" data-el="btn-inspect" style="display:none;"></button>
+        <button type="button" class="prompt-pill-btn prompt-pill-btn--fullpop" data-el="btn-full-pop" style="display:none;">
+          ${UI_ICONS.bolt}
+          <span data-el="full-pop-text"></span>
+        </button>
+        <button type="button" class="prompt-pill-btn prompt-pill-btn--frontline" data-el="btn-launch-frontline" style="display:none;">
+          ${UI_ICONS.cannon}
+          <span data-el="launch-frontline-text">空降前线 W2 (T)</span>
+        </button>
+        <button type="button" class="prompt-pill-btn prompt-pill-btn--hub" data-el="btn-return-hub" style="display:none;">
+          ${UI_ICONS.home}
+          <span data-el="return-hub-text">0秒回大厅 (H)</span>
+        </button>
+        <div class="context-guide-pill" data-el="free-island-guide" style="display:none;">
+          ${UI_ICONS.world}
+          <span data-el="free-guide-text">滚入南端免费回收圈 / 传送门返回</span>
+        </div>
+        <button type="button" class="prompt-pill-btn prompt-pill-btn--inspect" data-el="btn-inspect" style="display:none;">
+          ${UI_ICONS.inspect}
+          <span data-el="inspect-text"></span>
+        </button>
+        <button type="button" class="prompt-pill-btn prompt-pill-btn--hitchhike" data-el="btn-nearby-hitchhike" style="display:none;">
+          ${UI_ICONS.cannon}
+          <span data-el="nearby-hitchhike-text"></span>
+        </button>
         <button type="button" class="prompt-pill-btn" data-el="btn-sleigh" style="display:none;"></button>
         <button type="button" class="prompt-pill-btn prompt-pill-btn--bear" data-el="btn-bear" style="display:none;"></button>
         <button type="button" class="prompt-pill-btn" data-el="btn-offline" style="display:none;"></button>
@@ -68,6 +112,7 @@ export class MobileControls {
 
         <button type="button" class="round-action-btn round-action-btn--auto" data-el="btn-auto">
           <span class="action-hotkey">F</span>
+          <span class="action-voucher-badge" data-el="auto-voucher-badge" style="display:none;"></span>
           <span class="action-icon">
             <svg class="action-icon-svg" viewBox="0 0 24 24" aria-hidden="true">
               <rect x="4" y="6" width="16" height="13" rx="4" fill="#e0f2fe" stroke="#075985" stroke-width="2"/>
@@ -84,6 +129,7 @@ export class MobileControls {
 
         <button type="button" class="round-action-btn round-action-btn--pop" data-el="btn-pop">
           <span class="action-hotkey">R</span>
+          <span class="action-voucher-badge" data-el="pop-voucher-badge" style="display:none;"></span>
           <span class="action-icon">
             <svg class="action-icon-svg" viewBox="0 0 24 24" aria-hidden="true">
               <rect x="4" y="9" width="16" height="12" rx="2.5" fill="#fff1f2" stroke="#9f1239" stroke-width="2"/>
@@ -92,7 +138,7 @@ export class MobileControls {
               <path d="M12 6c-2.5-3-5-2-4.5 0M12 6c2.5-3 5-2 4.5 0" fill="none" stroke="#9f1239" stroke-width="2" stroke-linecap="round"/>
             </svg>
           </span>
-          <span class="action-label">回家炸宠</span>
+          <span class="action-label" data-el="pop-label">回家炸宠</span>
           <span class="action-sub" data-el="pop-sub">0 只</span>
         </button>
       </div>
@@ -105,19 +151,38 @@ export class MobileControls {
     this.sprintSubEl = this.el.querySelector('[data-el="sprint-sub"]')!;
     this.autoBtnEl = this.el.querySelector('[data-el="btn-auto"]')!;
     this.autoSubEl = this.el.querySelector('[data-el="auto-sub"]')!;
+    this.autoVoucherBadgeEl = this.el.querySelector('[data-el="auto-voucher-badge"]')!;
     this.popBtnEl = this.el.querySelector('[data-el="btn-pop"]')!;
+    this.popLabelEl = this.el.querySelector('[data-el="pop-label"]')!;
     this.popSubEl = this.el.querySelector('[data-el="pop-sub"]')!;
+    this.popVoucherBadgeEl = this.el.querySelector('[data-el="pop-voucher-badge"]')!;
 
     this.fullPopPromptBtn = this.promptContainerEl.querySelector('[data-el="btn-full-pop"]')!;
+    this.fullPopTextEl = this.promptContainerEl.querySelector('[data-el="full-pop-text"]')!;
+    this.launchFrontlineBtn = this.promptContainerEl.querySelector('[data-el="btn-launch-frontline"]')!;
+    this.launchFrontlineTextEl = this.promptContainerEl.querySelector('[data-el="launch-frontline-text"]')!;
+    this.returnHubBtn = this.promptContainerEl.querySelector('[data-el="btn-return-hub"]')!;
+    this.returnHubTextEl = this.promptContainerEl.querySelector('[data-el="return-hub-text"]')!;
+    this.freeIslandGuideEl = this.promptContainerEl.querySelector('[data-el="free-island-guide"]')!;
+    this.freeGuideTextEl = this.promptContainerEl.querySelector('[data-el="free-guide-text"]')!;
     this.sleighPromptBtn = this.promptContainerEl.querySelector('[data-el="btn-sleigh"]')!;
     this.bearPromptBtn = this.promptContainerEl.querySelector('[data-el="btn-bear"]')!;
     this.offlinePromptBtn = this.promptContainerEl.querySelector('[data-el="btn-offline"]')!;
     this.inspectPromptBtn = this.promptContainerEl.querySelector('[data-el="btn-inspect"]')!;
+    this.inspectTextEl = this.promptContainerEl.querySelector('[data-el="inspect-text"]')!;
+    this.nearbyHitchhikeBtn = this.promptContainerEl.querySelector('[data-el="btn-nearby-hitchhike"]')!;
+    this.nearbyHitchhikeTextEl = this.promptContainerEl.querySelector('[data-el="nearby-hitchhike-text"]')!;
 
     this.sprintBtnEl.addEventListener('click', () => this.callbacks.onSprint());
     this.autoBtnEl.addEventListener('click', () => this.callbacks.onToggleAutoRoll());
     this.popBtnEl.addEventListener('click', () => this.callbacks.onRecallAndPop());
     this.fullPopPromptBtn.addEventListener('click', () => this.callbacks.onRecallAndPop());
+    this.launchFrontlineBtn.addEventListener('click', () => {
+      this.callbacks.onLaunchFrontline?.(this.latestFrontlineWorldId);
+    });
+    this.returnHubBtn.addEventListener('click', () => {
+      this.callbacks.onReturnToHub?.();
+    });
 
     this.sleighPromptBtn.addEventListener('click', () => this.callbacks.onManualDispatchSleigh());
     this.bearPromptBtn.addEventListener('click', () => this.callbacks.onClickThiefBear());
@@ -125,6 +190,11 @@ export class MobileControls {
     this.inspectPromptBtn.addEventListener('click', () => {
       if (this.nearbyNeighbor) {
         this.onInspectNeighbor?.(this.nearbyNeighbor.id);
+      }
+    });
+    this.nearbyHitchhikeBtn.addEventListener('click', () => {
+      if (this.nearbyNeighbor) {
+        this.callbacks.onHitchhikeNeighbor?.(this.nearbyNeighbor.id);
       }
     });
 
@@ -146,12 +216,46 @@ export class MobileControls {
     if (neighbor) {
       this.inspectPromptBtn.style.display = 'inline-flex';
       setTextIfChanged(
-        this.inspectPromptBtn,
+        this.inspectTextEl,
         `围观 ${neighbor.displayName} 的 ${neighbor.petCount} 只神兽`
       );
     } else {
       this.inspectPromptBtn.style.display = 'none';
     }
+    this.updateNearbyHitchhikePrompt();
+  }
+
+  private updateNearbyHitchhikePrompt(): void {
+    const neighbor = this.nearbyNeighbor;
+    const snapshot = this.latestSnapshot;
+    if (!neighbor || !snapshot) {
+      this.nearbyHitchhikeBtn.style.display = 'none';
+      return;
+    }
+
+    const nSnap = snapshot.neighbors.find((n) => n.id === neighbor.id);
+    const targetWorld = nSnap?.currentWorld;
+    const isNeighborOnIsland =
+      targetWorld === 'w2' || targetWorld === 'w3' || targetWorld === 'w4';
+
+    if (
+      !nSnap ||
+      !isNeighborOnIsland ||
+      (snapshot.hitchhike.active && snapshot.hitchhike.hostNeighborId === nSnap.id)
+    ) {
+      this.nearbyHitchhikeBtn.style.display = 'none';
+      return;
+    }
+
+    const isUnlocked = snapshot.save.unlockedWorlds.includes(targetWorld);
+    const worldTag = getWorldBadgeMeta(targetWorld).shortLabel;
+    this.nearbyHitchhikeBtn.style.display = 'inline-flex';
+    setTextIfChanged(
+      this.nearbyHitchhikeTextEl,
+      isUnlocked
+        ? `同刷 ${nSnap.displayName} (${worldTag})`
+        : `免费蹭车 ${nSnap.displayName} (${worldTag})`
+    );
   }
 
   private bindJoystickEvents(): void {
@@ -217,6 +321,9 @@ export class MobileControls {
   }
 
   public update(snapshot: GameStateSnapshot): void {
+    this.latestSnapshot = snapshot;
+    this.latestFrontlineWorldId = snapshot.frontlineWorldId;
+
     const cd = snapshot.snowball.sprintCooldownSec;
     if (cd > 0.05) {
       setTextIfChanged(this.sprintSubEl, `${cd.toFixed(1)}s`);
@@ -230,24 +337,114 @@ export class MobileControls {
     this.autoBtnEl.classList.toggle('is-active', isAuto);
     setTextIfChanged(this.autoSubEl, isAuto ? '巡航中' : '关闭');
 
+    const onIsland = Boolean(snapshot.isOnFloatingIsland);
+    const isWalkingInHub = !onIsland && snapshot.snowball.locomotionMode === 'walking';
+    const hasBeam = Boolean(snapshot.hasPortableBeamAccess);
+    const beamVoucherSec = Math.ceil(snapshot.trialVouchersRemainingSec?.portable_beam ?? 0);
+    const magnetVoucherSec = Math.ceil(snapshot.trialVouchersRemainingSec?.super_magnet ?? 0);
+
+    if (magnetVoucherSec > 0) {
+      this.autoVoucherBadgeEl.style.display = 'inline-flex';
+      setTextIfChanged(this.autoVoucherBadgeEl, `券 ${formatMmSs(magnetVoucherSec)}`);
+    } else {
+      this.autoVoucherBadgeEl.style.display = 'none';
+    }
+
     const stuck = snapshot.snowball.stuckPetCount;
     const isFull = stuck >= snapshot.snowball.maxStickCapacity && snapshot.snowball.maxStickCapacity > 0;
     const ready = stuck > 0 || snapshot.snowball.hasStuckThiefBear;
-    this.popBtnEl.classList.toggle('is-ready', ready);
-    setTextIfChanged(
-      this.popSubEl,
-      snapshot.snowball.hasStuckThiefBear ? `${stuck}只+熊` : `${stuck} 只`
-    );
 
-    if (isFull) {
+    if (isWalkingInHub) {
+      this.popBtnEl.style.display = 'none';
+      this.popVoucherBadgeEl.style.display = 'none';
+    } else {
+      this.popBtnEl.style.display = 'flex';
+      this.popBtnEl.classList.toggle('is-island', onIsland);
+
+      if (hasBeam) {
+        this.popBtnEl.classList.add('is-beam-unlocked');
+        this.popBtnEl.classList.remove('is-beam-locked');
+        this.popBtnEl.classList.toggle('is-ready', ready);
+        setTextIfChanged(this.popLabelEl, onIsland ? '原地光束炸宠' : '光束炸宠');
+        setTextIfChanged(
+          this.popSubEl,
+          snapshot.snowball.hasStuckThiefBear ? `${stuck}只+熊` : `${stuck} 只`
+        );
+      } else {
+        this.popBtnEl.classList.remove('is-beam-unlocked', 'is-ready');
+        this.popBtnEl.classList.add('is-beam-locked');
+        setTextIfChanged(this.popLabelEl, '光束·P1特权');
+        setTextIfChanged(
+          this.popSubEl,
+          onIsland
+            ? stuck > 0
+              ? `${stuck}只·去南端`
+              : '去南端回收'
+            : stuck > 0
+              ? `${stuck}只·回南线`
+              : '回南线炸宠'
+        );
+      }
+
+      if (hasBeam && beamVoucherSec > 0) {
+        this.popVoucherBadgeEl.style.display = 'inline-flex';
+        setTextIfChanged(this.popVoucherBadgeEl, `券 ${formatMmSs(beamVoucherSec)}`);
+      } else {
+        this.popVoucherBadgeEl.style.display = 'none';
+      }
+    }
+
+    if (!isWalkingInHub && isFull && hasBeam) {
       this.fullPopPromptBtn.style.display = 'inline-flex';
       setTextIfChanged(
-        this.fullPopPromptBtn,
-        `雪球装满 ${stuck} 只神兽！按 R 或点此回家炸宠收钱！`
+        this.fullPopTextEl,
+        onIsland
+          ? `雪球装满 ${stuck} 只神兽！按 R 或点此原地光束炸宠！`
+          : `雪球装满 ${stuck} 只神兽！按 R 或点此光束炸宠收钱！`
       );
     } else {
       this.fullPopPromptBtn.style.display = 'none';
     }
+
+    const canShowFrontline =
+      snapshot.canLaunchFrontline &&
+      (!onIsland || (hasBeam && snapshot.frontlineWorldId !== snapshot.save.currentWorld));
+    if (canShowFrontline) {
+      this.launchFrontlineBtn.style.display = 'inline-flex';
+      const voucherSuffix =
+        hasBeam && beamVoucherSec > 0 ? ` · 券${formatMmSs(beamVoucherSec)}` : '';
+      const prefix = onIsland ? '0秒飞前线' : '空降前线';
+      setTextIfChanged(
+        this.launchFrontlineTextEl,
+        `${prefix} ${snapshot.frontlineWorldId.toUpperCase()} (T)${voucherSuffix}`
+      );
+    } else {
+      this.launchFrontlineBtn.style.display = 'none';
+    }
+
+    if (onIsland && hasBeam) {
+      this.returnHubBtn.style.display = 'inline-flex';
+      const voucherSuffix = beamVoucherSec > 0 ? ` · 券${formatMmSs(beamVoucherSec)}` : '';
+      setTextIfChanged(this.returnHubTextEl, `0秒回大厅 (H)${voucherSuffix}`);
+    } else {
+      this.returnHubBtn.style.display = 'none';
+    }
+
+    if (!isWalkingInHub && !hasBeam && (isFull || (onIsland && stuck > 0))) {
+      this.freeIslandGuideEl.style.display = 'inline-flex';
+      setTextIfChanged(
+        this.freeGuideTextEl,
+        onIsland
+          ? isFull
+            ? `雪球装满 ${stuck} 只！滚入南端免费回收圈结算`
+            : '滚入南端免费回收圈 / 传送门返回'
+          : `雪球装满 ${stuck} 只！滚回南端红白起跑线自动炸宠回家`
+      );
+    } else {
+      this.freeIslandGuideEl.style.display = 'none';
+    }
+
+    this.updateNearbyHitchhikePrompt();
 
     const sleigh = snapshot.sleigh;
     if (sleigh.pendingCoins > 0 && !sleigh.isSleighOut) {

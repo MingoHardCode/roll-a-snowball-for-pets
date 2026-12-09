@@ -4,7 +4,7 @@ import {
   SIZE_TIER_CONFIGS,
   STAR_CONFIGS,
 } from '../config/pets';
-import type { OwnedPet, RarityTier } from '../shared/types';
+import type { OwnedPet, RarityTier, WorldId } from '../shared/types';
 import { getPetSvg, UI_ICONS } from './svgIcons';
 
 export { UI_ICONS, getAvatarBadgeSvg, getPetSvg, getPotionSvg } from './svgIcons';
@@ -32,6 +32,71 @@ export function formatCountdown(totalSec: number): string {
   const s = sec % 60;
   if (h > 0) return `${h}:${m.toString().padStart(2, '0')}:${s.toString().padStart(2, '0')}`;
   return m > 0 ? `${m}:${s.toString().padStart(2, '0')}` : `${s}s`;
+}
+
+/** 固定两位 mm:ss 倒计时格式（用于试用神龙徽章等紧凑 HUD 标签） */
+export function formatMmSs(totalSec: number): string {
+  const sec = Math.max(0, Math.ceil(totalSec));
+  const m = Math.floor(sec / 60);
+  const s = sec % 60;
+  return `${m.toString().padStart(2, '0')}:${s.toString().padStart(2, '0')}`;
+}
+
+export interface WorldBadgeMeta {
+  shortLabel: string;
+  hudLabel: string;
+  bg: string;
+  border: string;
+  color: string;
+  isFloatingIsland: boolean;
+}
+
+const WORLD_BADGE_META_MAP: Record<WorldId, WorldBadgeMeta> = {
+  w1: {
+    shortLabel: 'W1 雪坡',
+    hudLabel: '大厅 · W1雪坡',
+    bg: '#e0f2fe',
+    border: '#0284c7',
+    color: '#075985',
+    isFloatingIsland: false,
+  },
+  w2: {
+    shortLabel: 'W2 浮岛',
+    hudLabel: 'W2 热带浮岛',
+    bg: '#fef3c7',
+    border: '#d97706',
+    color: '#92400e',
+    isFloatingIsland: true,
+  },
+  w3: {
+    shortLabel: 'W3 浮岛',
+    hudLabel: 'W3 赛博浮岛',
+    bg: '#f3e8ff',
+    border: '#9333ea',
+    color: '#581c87',
+    isFloatingIsland: true,
+  },
+  w4: {
+    shortLabel: 'W4 浮岛',
+    hudLabel: 'W4 烟花浮岛',
+    bg: '#ffe4e6',
+    border: '#e11d48',
+    color: '#9f1239',
+    isFloatingIsland: true,
+  },
+  plaza: {
+    shortLabel: '广场',
+    hudLabel: '大厅 · 狂欢广场',
+    bg: '#dcfce7',
+    border: '#16a34a',
+    color: '#166534',
+    isFloatingIsland: false,
+  },
+};
+
+/** 返回各世界对应的纯文本徽章与 Modern Toy-Box 亮色糖果标签配色 */
+export function getWorldBadgeMeta(worldId: WorldId): WorldBadgeMeta {
+  return WORLD_BADGE_META_MAP[worldId];
 }
 
 export const RARITY_COLORS: Record<RarityTier, { label: string; color: string; ink: string }> = {

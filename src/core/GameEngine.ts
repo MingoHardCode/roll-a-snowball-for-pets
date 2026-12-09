@@ -7,9 +7,9 @@ import type {
   EasterEggId,
   GameSettings,
   GameStateSnapshot,
+  HitchhikeState,
   MutationType,
   NeighborShowcasePet,
-  OwnedPet,
   PlayableWorldId,
   PlayerSaveData,
   PotionId,
@@ -19,6 +19,7 @@ import type {
   SizeTier,
   StarLevel,
   TitleId,
+  TrialVoucherId,
   UIActionCallbacks,
   UpgradeId,
   Vec3,
@@ -32,6 +33,7 @@ import { PASS_CONFIGS, PRESTIGE_TIERS_CONFIG } from '../config/shop';
 import { getTreeHeightMeters, getTreeUpgradeCost } from '../config/upgrades';
 import {
   HOME_BASE_PLOTS,
+  NORTH_WORLD_GATES,
   PLAZA_CONFIG,
   WORLDS_CONFIG,
   getWorldIdForPosition,
@@ -44,6 +46,7 @@ import {
   createPetMeshById,
   createRibbonTrapCage,
   createThiefSnowBear,
+  disposeObject3DTree,
   getPrestigeFollowerOffsets,
   setAvatarPrestige,
   setBigHeadMode,
@@ -102,6 +105,9 @@ function createSnowballVisualAdapter(skinId: BallSkinId): SnowballVisualAdapter 
     },
     updateVisual(dt, isBoosting) {
       sbMesh.update(dt, isBoosting);
+    },
+    setLocomotionMode(mode) {
+      sbMesh.setLocomotionMode(mode);
     },
   };
 }
@@ -172,6 +178,7 @@ export class GameEngine {
   private readonly pointerNdc = new THREE.Vector2();
 
   private readonly camLookTarget = new THREE.Vector3();
+  private readonly tmpCamTarget = new THREE.Vector3();
   private readonly camDesiredPos = new THREE.Vector3();
   private readonly prevBallPos = new THREE.Vector3();
 
@@ -182,13 +189,39 @@ export class GameEngine {
   private hasEnteredGame = false;
   private autoSaveTimer = 0;
   private baseSyncTimer = 0;
+  private modifierSyncTimer = 0;
   private eventParticleTimer = 0;
   private stationProximityCooldown = 0;
+  private fitnessWarmupDwellSec = 0;
+  private launchCannonDwellSec = 0;
+  private launchCannonCooldownSec = 0;
+  private frontlineCannonGuideSec = 0;
+  private neighborPortalDwellSec = 0;
+  private neighborPortalTargetId: string | null = null;
   private starterShownToast = false;
   private fullBallHintShown = false;
   private lastNearbyNeighborId: string | null = null;
   private lastBigHeadActive = false;
+  private lastHadTrialPet = false;
   private readonly eggProximityUntil: Partial<Record<EasterEggId, number>> = {};
+  private hitchhikeState: HitchhikeState = {
+    active: false,
+    targetWorldId: null,
+    hostNeighborId: null,
+    hostName: null,
+    rewardCapMultiplier: 1,
+  };
+  private dropCannonFlight: {
+    targetWorldId: PlayableWorldId;
+    elapsed: number;
+    duration: number;
+    switchedAtMidpoint: boolean;
+    burstCount: number;
+    startX: number;
+    startZ: number;
+    endX: number;
+    endZ: number;
+  } | null = null;
   private activeEggStunt:
     | {
         kind: 'cannon';
@@ -316,10 +349,24 @@ export class GameEngine {
       addPetAttachment: (mesh, normal) => this.playerSnowballMesh.addAttachment(mesh, normal),
       clearPetAttachments: () => this.playerSnowballMesh.clearAttachments(),
       updateVisual: (dt, isBoosting) => this.playerSnowballMesh.update(dt, isBoosting),
+      setLocomotionMode: (mode) => this.playerSnowballMesh.setLocomotionMode(mode),
+      setSuperMagnetVisual: (active) => this.playerSnowballMesh.setSuperMagnetVisual(active),
+      triggerBeamPopVisual: () => this.playerSnowballMesh.triggerBeamPopVisual(),
     };
 
     this.input = new InputManager(this.canvas);
     this.input.setEnabled(false);
+    this.input.setShortcutCallbacks({
+      onLaunchFrontline: () => {
+        if (!this.hasEnteredGame || this.ui.isModalOpen()) return;
+        this.launchFrontline(undefined, false);
+      },
+      onReturnToHub: () => {
+        if (!this.hasEnteredGame || this.ui.isModalOpen()) return;
+        if (!this.isFloatingWorldId(this.worldManager.getActiveWorldId())) return;
+        this.uiCallbacks.onReturnToHub?.();
+      },
+    });
 
     this.snowball = new SnowballController(
       this.scene,
@@ -392,14 +439,18 @@ export class GameEngine {
                 1.45
               );
               this.syncWorldGatesVisual();
+              if (gate.worldId === 'w2') {
+                this.grantW2UnlockTrialVoucher();
+              }
               this.saveManager.save(this.save);
-              this.ui.showToast(`🚀 解锁并冲入【${WORLDS_CONFIG[gate.worldId].name}】！`, 'success');
+              this.ui.showToast(`🚀 解锁并空降【${WORLDS_CONFIG[gate.worldId].name}】！`, 'success');
               this.pushChat({
                 sender: '全服快讯',
                 senderColor: '#4ade80',
-                text: `🚀 你当场买通并轰开了【${WORLDS_CONFIG[gate.worldId].name}】世界大门，全线北上！`,
+                text: `🚀 你当场买通并轰开了【${WORLDS_CONFIG[gate.worldId].name}】世界大门，飞赴新浮岛！`,
                 kind: 'event',
               });
+              this.startDropCannonFlight(gate.worldId);
               return true;
             }
           }
@@ -411,6 +462,9 @@ export class GameEngine {
             'warn'
           );
           return false;
+        },
+        onEnterUnlockedWorldGate: (targetWorldId) => {
+          this.startDropCannonFlight(targetWorldId);
         },
         onBoostTriggered: (zone, pos) => {
           this.sound.playSprintWhoosh();
@@ -484,12 +538,75 @@ export class GameEngine {
         },
         onFullStickBump: (pos) => {
           this.sound.playErrorBuzz();
+          const isFloating = this.isFloatingWorldId(this.worldManager.getActiveWorldId());
+          const msg = isFloating
+            ? this.economy.hasPortableBeamAccess()
+              ? '雪球满啦！按 R 原地光束炸宠！'
+              : '雪球满啦！滚入南端发光【免费回收炸宠圈】！'
+            : '雪球满啦！滚回南端起跑线自动炸宠！';
           this.particles.showPopup(
-            '雪球满啦！按 R 回家炸宠！',
+            msg,
             { x: pos.x, y: pos.y + 1.8, z: pos.z },
             '#f59e0b',
             true,
             1.25
+          );
+        },
+        onLocomotionModeChanged: (mode) => {
+          this.sound.playStickPop(mode === 'rolling' ? 3 : 0);
+          if (mode === 'rolling') {
+            this.juice.triggerBallSquash(0.24, 0.24);
+          }
+        },
+        onEnterFreeRecyclePad: (_worldId, worldPos) => {
+          this.particles.emitBounceShockwave(worldPos, 9.5);
+          this.ui.showToast('🌀 踏入南端免费回收圈，已结算送宠回大厅！', 'success');
+        },
+        onEnterFreeReturnPortal: () => {
+          this.returnToHubFromFreePortal();
+        },
+        onBreakFragileWall: (wall, worldPos) => {
+          this.unifiedWorld.setFragileWallBroken(wall.id, true);
+          this.particles.emitCrystalShatter(worldPos, wall.size, wall.color);
+          this.particles.emitGoldCoinFountain(worldPos, 16, 1.2);
+          this.sound.playCrystalShatter();
+          this.juice.triggerShake('crystal_shatter');
+          this.particles.showPopup(`💥 撞碎 ${wall.label}!`, worldPos, wall.color, true, 1.35);
+        },
+        onResetFragileWall: (wallId) => {
+          this.unifiedWorld.setFragileWallBroken(wallId, false);
+        },
+        onRejectObstacle: (requiredDiameter, currentDiameter, worldPos) => {
+          this.sound.playErrorBuzz();
+          this.juice.triggerShake('ice_break');
+          this.particles.showPopup(
+            `🛡️ 需 ${requiredDiameter.toFixed(1)}m 球径撞碎 (当前 ${currentDiameter.toFixed(1)}m · 可绕两侧!)`,
+            worldPos,
+            '#fb7185',
+            true,
+            1.15
+          );
+        },
+        onSmartReplacePet: (replaced, picked, worldPos) => {
+          this.sound.playStickCombo(5);
+          this.juice.triggerBallSquash(0.32, 0.28);
+          this.particles.emitPetStickBurst(worldPos, picked.colors.accent, true);
+          this.particles.showPopup(
+            `⚡ 挤出 ${replaced.displayName} → 换粘 ${picked.displayName}!`,
+            { x: worldPos.x, y: worldPos.y + 2.2, z: worldPos.z },
+            '#4ade80',
+            true,
+            1.25
+          );
+        },
+        onPetTooBigReject: (species, currentDiameter, worldPos) => {
+          this.sound.playErrorBuzz();
+          this.particles.showPopup(
+            `🔒 ${species.displayName} 需 ${species.minBallDiameter.toFixed(1)}m (当前 ${currentDiameter.toFixed(1)}m)`,
+            { x: worldPos.x, y: worldPos.y + 1.8, z: worldPos.z },
+            '#fb7185',
+            true,
+            1.05
           );
         },
       }
@@ -532,16 +649,35 @@ export class GameEngine {
             prestigeTier,
           }),
       },
-      (msg) => this.pushChat(msg)
+      (msg) => this.pushChat(msg),
+      (slotIndex, worldId, accentColor) => {
+        const plot = this.unifiedWorld.basePlots[slotIndex];
+        if (!plot) return;
+        plot.triggerSkyBeamArrival(accentColor);
+        if (this.unifiedWorld.southAvenueGroup.visible) {
+          const skyPos = this.unifiedWorld.getSkyIslandWorldPosition(worldId);
+          const padPos = plot.getInteractiveStationWorldPositions().pinataPad;
+          this.particles.emitFireworkLauncherBurst(skyPos);
+          this.particles.emitCoinArcToTarget(skyPos, padPos, 12);
+          this.particles.emitPinataExplosion(padPos, 6, true);
+        }
+      }
     );
     this.aiAgents.setOtherBallsVisible(this.save.settings.showOtherBalls);
 
-    // 注入 Economy 外部乘区（含全房共享荣耀光环）
+    // 注入 Economy 外部乘区（含全房共享荣耀光环、蹭车试用神龙与 V4 先爽后买体验券）
     this.economy.setExternalHooks({
       getAfkStacks: () => this.events.getAfkStacks(),
       isEventActive: (id) => this.events.isEventActive(id),
       getAchievementGlobalBonusPct: () => this.achievements.getGlobalCoinsBonusPct(),
       getRoomServerAuraPct: () => this.computeRoomServerAuraPct(),
+      getActiveTrialPet: () => this.liveops.getActiveTrialPet(),
+      getTrialVoucherRemainingSec: (id: TrialVoucherId) =>
+        this.liveops.getTrialVoucherRemainingSec(id),
+    });
+    this.monetization.setTrialVoucherGranter((voucherId, durationSec) => {
+      this.liveops.grantTrialVoucher(voucherId, durationSec);
+      this.syncSnowballModifiers();
     });
 
     // 7. 绑定系统回调
@@ -557,9 +693,12 @@ export class GameEngine {
       this.input.setVirtualJoystick(vec.x, vec.y);
     });
 
-    // 10. 同步初始状态并切入玩家存档所在世界
+    // 10. 同步初始状态：进服统一落在居民区 Slot 0 (0, +62) 步行态；若曾留在浮岛则保留 lastActiveIslandWorldId 记忆
     this.syncSnowballModifiers();
-    this.switchWorldInternal(this.save.currentWorld);
+    if (this.isFloatingWorldId(this.save.currentWorld)) {
+      this.save.lastActiveIslandWorldId = this.save.currentWorld;
+    }
+    this.switchWorldInternal('plaza');
     this.snowball.setAutoRolling(this.save.autoRollEnabled);
     this.prevBallPos.copy(this.snowball.position);
 
@@ -567,7 +706,7 @@ export class GameEngine {
     this.pushChat({
       sender: '圣诞向导',
       senderColor: '#4ade80',
-      text: '欢迎来到一体化无缝大世界！左右两侧即是神兽炫耀大道，向北一路滚穿 W2/W3/W4 主题大门！',
+      text: '欢迎来到圣诞雪球大冒险！中心半弧大厅直连 W1 雪坡，冲刺或乘坐空降炮直飞 W2–W4 浮岛 & 免费蹭车！',
       kind: 'system',
     });
     this.pushChat({
@@ -741,6 +880,13 @@ export class GameEngine {
     });
 
     this.monetization.setCallbacks({
+      onTrialVoucherGranted: (voucherId, durationSec) => {
+        this.syncSnowballModifiers();
+        const mins = Math.max(1, Math.round(durationSec / 60));
+        const label =
+          voucherId === 'portable_beam' ? 'P1 随身光束 & 0CD 瞬移' : 'P2 双精灵超导自动捕获';
+        this.ui.showToast(`🎁 获赠 ${mins} 分钟【${label}】体验券！`, 'success');
+      },
       onPrestigeTierUp: ({ newTier, config }) => {
         this.syncPlayerBaseVisual();
         setAvatarPrestige(this.playerAvatar, newTier);
@@ -763,11 +909,13 @@ export class GameEngine {
             : broadcast.productId === 'dev_aurora_party'
               ? 'aurora_party'
               : 'wish_star';
-        const anchorZ = Math.min(-60, this.snowball.position.z - 115);
-        const skyPos: Vec3 = { x: 0, y: 42, z: anchorZ };
+        const activeWorldId = this.worldManager.getActiveWorldId();
+        const centerX = WORLDS_CONFIG[activeWorldId].center.x;
+        const anchorZ = this.snowball.position.z - 115;
+        const skyPos: Vec3 = { x: centerX, y: 42, z: anchorZ };
         this.particles.setAuroraSkyActive(
           true,
-          { x: 0, y: 0, z: this.snowball.position.z - 40 },
+          { x: centerX, y: 0, z: this.snowball.position.z - 40 },
           eventId === 'wish_star' ? 'wish' : eventId === 'gold_rain' ? 'gold' : 'aurora'
         );
 
@@ -779,6 +927,7 @@ export class GameEngine {
           eventId,
           anchorZ
         );
+        this.unifiedWorld.skyColossus.root.position.x = centerX;
         this.particles.emitSkyColossusArrival(
           skyPos,
           broadcast.buyerPrestigeTier,
@@ -838,63 +987,142 @@ export class GameEngine {
     padWorldPos: THREE.Vector3;
     isFirstPop: boolean;
     feverActive: boolean;
+    isBeamPop?: boolean;
+    popWorldPos?: THREE.Vector3;
+    sourceWorldId?: WorldId;
   }): void {
     if (payload.isFirstPop) {
       this.save.firstPopCompleted = true;
     }
 
-    const summary = this.pets.capturePetsFromBall(payload.stuckPets);
+    const activeWorldId = this.worldManager.getActiveWorldId();
+    const sourceWorld = payload.sourceWorldId ?? activeWorldId;
+    const hitchTarget = this.hitchhikeState.targetWorldId;
+    const isHitchhikingUnowned =
+      this.hitchhikeState.active &&
+      hitchTarget !== null &&
+      !this.save.unlockedWorlds.includes(hitchTarget);
+
+    // 蹭车未解锁浮岛时严禁把未解锁世界宠物永久入库或写入 40 图鉴
+    const capturablePets = isHitchhikingUnowned
+      ? []
+      : payload.stuckPets.filter((p) => {
+          const spWorld = getPetSpecies(p.speciesId).worldId;
+          return this.save.unlockedWorlds.includes(spWorld);
+        });
+
+    const summary =
+      capturablePets.length > 0
+        ? this.pets.capturePetsFromBall(capturablePets)
+        : {
+            addedCount: 0,
+            newDiscoveries: [] as string[],
+            autoEquippedCount: 0,
+            mergedCount: 0,
+            jumpCrits: 0,
+            meltedCount: 0,
+            meltExpGained: 0,
+            meltCoinsGained: 0,
+            newlyMaxedSpecies: [] as string[],
+          };
+
     this.quests.recordStat('pop_count', 1);
+    if (this.save.quests.stats.pop_count % 3 === 0) {
+      this.save.spinTickets = (this.save.spinTickets ?? 0) + 1;
+      this.ui.showToast('🎁 滚球满载奖励 +1 幸运开箱券！去门前商业街开箱抽奖！', 'info');
+    }
     if (summary.mergedCount > 0) {
       this.quests.recordStat('merge_count', summary.mergedCount);
     }
 
-    const activeWorldId = this.worldManager.getActiveWorldId();
-    const worldTierMult = WORLDS_CONFIG[activeWorldId].economyTierMultiplier;
+    const fallbackWorldMult = WORLDS_CONFIG[sourceWorld].economyTierMultiplier;
+    const worldTierMult = this.farm.computeEffectiveWorldMultiplier(
+      payload.stuckPets,
+      fallbackWorldMult
+    );
 
-    // 统一交由 FarmManager 结算皮纳塔爆球收益（Fever 暴走额外 +25% 狂热赏金并自动入雪橇 35%）
+    const hitchhikeCapMult = isHitchhikingUnowned
+      ? this.hitchhikeState.rewardCapMultiplier
+      : undefined;
+
+    // 统一交由 FarmManager 结算皮纳塔爆球收益（按每只宠所属世界倍率结算 + 蹭车封顶）
     const popResult = this.farm.collectPinataPop({
       stuckPetCount: payload.stuckPets.length,
       stuckFoodCount: payload.stuckFoodCount,
       diameter: payload.diameter,
       worldTierMult,
       feverActive: payload.feverActive,
+      hitchhikeCapMult,
     });
 
+    // 蹭车带飞奖励：发放 10 分钟黄金神龙试用（不写入 save.pets，不污染 40 图鉴）
+    if (isHitchhikingUnowned && hitchTarget) {
+      const mythicSpeciesId =
+        hitchTarget === 'w4' ? 'w4_dragon' : hitchTarget === 'w3' ? 'w3_dragon' : 'w2_dragon';
+      const hostName = this.hitchhikeState.hostName ?? '同服大佬';
+      this.liveops.grantTrialPet(mythicSpeciesId, 'gold', hitchTarget, hostName, 600);
+      this.ui.showToast(
+        `🐉 蹭车红包 ${this.hitchhikeState.rewardCapMultiplier.toFixed(1)}x！获赠【${getPetSpecies(mythicSpeciesId).displayName} (黄金)】10分钟试用！`,
+        'success'
+      );
+    }
+
     // 烟花、音效、屏幕微震、Hitstop 与喷金跳字
+    const effectPos = payload.popWorldPos ?? payload.padWorldPos;
     const hasMega =
       payload.feverActive ||
       payload.stuckPets.some((p) => p.mutation !== 'normal') ||
       payload.stuckPets.length >= 6;
-    this.particles.emitPinataExplosion(payload.padWorldPos, payload.stuckPets.length, hasMega);
-    if (payload.feverActive) {
-      this.particles.emitGoldCoinFountain(payload.padWorldPos, 30, 1.4);
-      this.sound.playJackpotRain();
-      this.juice.triggerHitstop(0.08);
+    this.particles.emitPinataExplosion(effectPos, payload.stuckPets.length, hasMega);
+
+    if (payload.isBeamPop) {
+      this.particles.emitSkyColossusArrival(
+        { x: effectPos.x, y: effectPos.y + 4, z: effectPos.z },
+        this.monetization.getPrestigeTier(),
+        26
+      );
+      this.particles.emitGoldCoinFountain(effectPos, payload.feverActive ? 32 : 20, 1.4);
+      this.unifiedWorld.basePlots[0]?.triggerSkyBeamArrival(
+        WORLDS_CONFIG[sourceWorld].themeAccentColor
+      );
+    } else if (payload.feverActive) {
+      this.particles.emitGoldCoinFountain(effectPos, 30, 1.4);
     } else {
       this.particles.emitCoinFountain(
-        payload.padWorldPos,
+        effectPos,
         Math.min(28, 8 + payload.stuckPets.length * 2),
         1.25
       );
+    }
+
+    if (payload.feverActive) {
+      this.sound.playJackpotRain();
+      this.juice.triggerHitstop(0.08);
+    } else {
       this.sound.playPinataBoom(payload.stuckPets.length);
     }
     this.juice.triggerShake('pinata_pop');
     this.juice.triggerBallSquash(0.45, 0.38);
 
     const totalCoinsShown = popResult.totalCoins + summary.meltCoinsGained;
-    const label = payload.feverActive
-      ? `🔥 FEVER +${totalCoinsShown.toLocaleString()}!`
-      : `🎉 +${totalCoinsShown.toLocaleString()} Coins!`;
+    const label = payload.isBeamPop
+      ? `⚡ 光束炸宠 +${totalCoinsShown.toLocaleString()}!`
+      : payload.feverActive
+        ? `🔥 FEVER +${totalCoinsShown.toLocaleString()}!`
+        : `🎉 +${totalCoinsShown.toLocaleString()} Coins!`;
     this.particles.showPopup(
       label,
-      { x: payload.padWorldPos.x, y: 3.4, z: payload.padWorldPos.z },
-      payload.feverActive ? '#fbbf24' : '#facc15',
+      { x: effectPos.x, y: 3.4, z: effectPos.z },
+      payload.feverActive || payload.isBeamPop ? '#fbbf24' : '#facc15',
       true,
-      payload.feverActive ? 1.55 : 1.4
+      payload.feverActive || payload.isBeamPop ? 1.55 : 1.4
     );
     this.ui.showToast(
-      `炸宠大丰收！获得 +${totalCoinsShown.toLocaleString()} 金币，更强神兽已上展台每秒产钱！`,
+      isHitchhikingUnowned
+        ? `⚡ 蹭车原地炸宠 +${totalCoinsShown.toLocaleString()} 金币（未解锁岛宠不入库，享 1.5x 红包与试用神龙）！`
+        : payload.isBeamPop
+          ? `⚡ 原地光束炸宠 +${totalCoinsShown.toLocaleString()} 金币！神兽已自动飞入大厅展台！`
+          : `炸宠大丰收！获得 +${totalCoinsShown.toLocaleString()} 金币，更强神兽已上展台每秒产钱！`,
       'success'
     );
 
@@ -917,21 +1145,23 @@ export class GameEngine {
       );
     }
 
-    // 抛物线金币流飞向自家雪橇 + 触发高光发现贴纸横幅
-    this.particles.emitCoinArcToTarget(
-      payload.padWorldPos,
-      this.getHomeSleighWorldPos(),
-      Math.min(18, 6 + payload.stuckPets.length)
-    );
+    // 抛物线金币流飞向自家雪橇（仅中心岛本地炸宠） + 触发高光发现贴纸横幅
+    if (!payload.isBeamPop) {
+      this.particles.emitCoinArcToTarget(
+        effectPos,
+        this.getHomeSleighWorldPos(),
+        Math.min(18, 6 + payload.stuckPets.length)
+      );
+    }
     let recordedDiscovery = false;
-    for (const stuck of payload.stuckPets) {
+    for (const stuck of capturablePets) {
       const isNewCodex = summary.newDiscoveries.includes(stuck.speciesId);
       const evt = this.liveops.maybeRecordPetDiscovery(stuck.speciesId, stuck.mutation, isNewCodex);
       if (evt && !recordedDiscovery) {
         recordedDiscovery = true;
         this.sound.playRareDiscovery();
         this.particles.emitDiscoveryBurst(
-          payload.padWorldPos,
+          effectPos,
           getPetSpecies(stuck.speciesId).colors.accent
         );
       }
@@ -977,10 +1207,13 @@ export class GameEngine {
       initialRadiusLevel: this.save.upgrades.initialRadiusLevel,
       rollGrowthLevel: this.save.upgrades.rollGrowthLevel,
       moveSpeedLevel: this.save.upgrades.moveSpeedLevel,
+      staminaBootsLevel: this.save.upgrades.staminaBootsLevel ?? 1,
       hasPassA: this.economy.hasPass('pass_a'),
       hasPassB: this.economy.hasPass('pass_b'),
       hasPassC: this.economy.hasPass('pass_c'),
       hasPassD: this.economy.hasPass('pass_d'),
+      hasPortableBeamAccess: this.economy.hasPortableBeamAccess(),
+      hasSuperMagnetAccess: this.economy.hasSuperMagnetAccess(),
       starterPackPurchased: this.save.starterPackPurchased,
       auroraPartyActive: this.events.isEventActive('aurora_party'),
       goldRainActive: this.events.isEventActive('gold_rain'),
@@ -990,8 +1223,296 @@ export class GameEngine {
     });
   }
 
+  private grantW2UnlockTrialVoucher(): void {
+    this.liveops.grantTrialVoucher('portable_beam', 300);
+    this.syncSnowballModifiers();
+    this.ui.showToast(
+      '🎉 解锁 W2！额外赠送 5 分钟【P1 随身光束 & 0CD 瞬移】体验券！',
+      'success'
+    );
+  }
+
+  private isFloatingWorldId(worldId: WorldId): worldId is PlayableWorldId {
+    return worldId === 'w2' || worldId === 'w3' || worldId === 'w4';
+  }
+
+  private getFrontlineWorldId(): PlayableWorldId {
+    for (const wid of ['w4', 'w3', 'w2', 'w1'] as const) {
+      if (this.save.unlockedWorlds.includes(wid)) {
+        return wid;
+      }
+    }
+    return 'w1';
+  }
+
+  private startDropCannonFlight(
+    targetWorldId: PlayableWorldId,
+    hitchhikeHost?: { neighborId?: string; hostName?: string }
+  ): void {
+    if (this.dropCannonFlight) return;
+
+    const isUnlocked = this.save.unlockedWorlds.includes(targetWorldId);
+    if (hitchhikeHost && !isUnlocked) {
+      let maxUnlockedMult = 1;
+      for (const w of this.save.unlockedWorlds) {
+        const m = WORLDS_CONFIG[w]?.economyTierMultiplier ?? 1;
+        if (m > maxUnlockedMult) maxUnlockedMult = m;
+      }
+      this.hitchhikeState = {
+        active: true,
+        targetWorldId,
+        hostNeighborId: hitchhikeHost.neighborId ?? null,
+        hostName: hitchhikeHost.hostName ?? '同服大佬',
+        rewardCapMultiplier: Number((maxUnlockedMult * 1.5).toFixed(2)),
+      };
+    } else {
+      this.hitchhikeState = {
+        active: false,
+        targetWorldId: null,
+        hostNeighborId: null,
+        hostName: null,
+        rewardCapMultiplier: 1,
+      };
+    }
+
+    const cfg = WORLDS_CONFIG[targetWorldId];
+    this.dropCannonFlight = {
+      targetWorldId,
+      elapsed: 0,
+      duration: 0.6,
+      switchedAtMidpoint: false,
+      burstCount: 0,
+      startX: this.snowball.position.x,
+      startZ: this.snowball.position.z,
+      endX: cfg.center.x + cfg.spawnOffset.x,
+      endZ: cfg.center.z + cfg.spawnOffset.z,
+    };
+
+    this.sound.playCannonLaunchWhistle();
+    this.juice.triggerShake('cannon_launch');
+  }
+
+  private updateDropCannonFlight(dt: number): void {
+    const flight = this.dropCannonFlight;
+    if (!flight) return;
+
+    flight.elapsed += dt;
+    const t = Math.min(1, flight.elapsed / flight.duration);
+    const arcY = 4 * 28 * t * (1 - t);
+
+    // 飞行途中 3 次空中星币弹出
+    if (flight.burstCount < 3 && flight.elapsed >= (flight.burstCount + 1) * 0.15) {
+      flight.burstCount += 1;
+      const pos = this.snowball.getWorldCenterPosition();
+      this.particles.emitCoinFountain(pos, 10, 1.15);
+      this.sound.playCoinJingle(2);
+    }
+
+    if (!flight.switchedAtMidpoint && flight.elapsed >= 0.3) {
+      flight.switchedAtMidpoint = true;
+      this.switchWorldInternal(flight.targetWorldId);
+      this.snowball.addDiameterBonus(1.5);
+    }
+
+    if (!flight.switchedAtMidpoint) {
+      const preT = t * 2;
+      this.snowball.position.x = THREE.MathUtils.lerp(
+        flight.startX,
+        flight.startX,
+        preT
+      );
+      this.snowball.position.z = THREE.MathUtils.lerp(
+        flight.startZ,
+        flight.startZ - 12,
+        preT
+      );
+    }
+
+    this.snowball.setForcedVerticalOffset(arcY);
+    this.playerSnowballMesh.spinGroup.rotation.x -= dt * 10;
+
+    if (t >= 1) {
+      this.dropCannonFlight = null;
+      this.snowball.setForcedVerticalOffset(null);
+      const landingPos = this.snowball.position;
+      const stunRadius = this.economy.hasPortableBeamAccess() ? 27 : 18;
+      const stunned = this.snowball.stunNearbyPets(landingPos, stunRadius, 4.0);
+      this.particles.emitBounceShockwave(landingPos, stunRadius);
+      this.juice.triggerShake('bounce_land');
+      this.sound.playBounceBoing();
+      const targetName = WORLDS_CONFIG[flight.targetWorldId].name;
+      this.particles.showPopup(
+        stunned > 0 ? `💥 空降冲击波! 震晕 ${stunned} 只宠!` : `🚀 空降抵达 ${targetName}!`,
+        { x: landingPos.x, y: 3.0, z: landingPos.z },
+        '#facc15',
+        true,
+        1.4
+      );
+      if (this.isFloatingWorldId(flight.targetWorldId)) {
+        this.save.lastActiveIslandWorldId = flight.targetWorldId;
+      }
+      this.saveManager.save(this.save);
+      this.pushSnapshotNow();
+    }
+  }
+
+  private launchFrontline(requestedWorldId?: PlayableWorldId, fromPhysicalCannon = false): void {
+    if (this.dropCannonFlight) return;
+
+    const plot0 = this.unifiedWorld.basePlots[0];
+    let nearSlot0Cannon = false;
+    if (plot0 && !this.isFloatingWorldId(this.worldManager.getActiveWorldId())) {
+      const cp = plot0.getLaunchCannonWorldPosition();
+      const dx = this.snowball.position.x - cp.x;
+      const dz = this.snowball.position.z - cp.z;
+      nearSlot0Cannon = dx * dx + dz * dz < 6.0 * 6.0;
+    }
+
+    if (!fromPhysicalCannon && !nearSlot0Cannon && !this.economy.hasPortableBeamAccess()) {
+      this.sound.playUiClick();
+      if (this.isFloatingWorldId(this.worldManager.getActiveWorldId())) {
+        this.ui.showToast('🌀 解锁 P1【随身光束 & 0CD 瞬移】可随时按 T 0秒直飞前线！', 'warn');
+      } else {
+        this.ui.showToast(
+          '🚀 请前往北墙传送门或自家右侧空降炮发射（解锁 P1 可随时按 T 0秒空降）！',
+          'info'
+        );
+      }
+      return;
+    }
+
+    const candidate =
+      requestedWorldId && this.save.unlockedWorlds.includes(requestedWorldId)
+        ? requestedWorldId
+        : this.getFrontlineWorldId();
+
+    if (this.isFloatingWorldId(candidate)) {
+      this.startDropCannonFlight(candidate);
+      return;
+    }
+
+    this.sound.playCannonLaunchWhistle();
+    this.juice.triggerShake('cannon_launch');
+    this.snowball.position.set(0, 0, -26);
+    this.snowball.setLocomotionMode('rolling', true);
+    this.snowball.applyTempBoost(1.5, 4.5);
+    this.ui.showToast('🚀 冲刺发射至 W1 雪坡前线！解锁 W2 后可空降浮岛！', 'info');
+  }
+
+  private returnToHubFromFreePortal(): void {
+    if (this.dropCannonFlight) return;
+    const cw = this.worldManager.getActiveWorldId();
+    if (this.isFloatingWorldId(cw)) {
+      this.save.lastActiveIslandWorldId = cw;
+      const sb = this.snowball.getState();
+      if (sb.stuckPetCount > 0 || sb.stuckFoodCount > 0 || sb.hasStuckThiefBear) {
+        this.snowball.beamPopInPlace(cw, { fromFreePad: true });
+      }
+    }
+    this.hitchhikeState = {
+      active: false,
+      targetWorldId: null,
+      hostNeighborId: null,
+      hostName: null,
+      rewardCapMultiplier: 1,
+    };
+    this.sound.playUiClick();
+    this.switchWorldInternal('plaza');
+    if (this.getFrontlineWorldId() !== 'w1') {
+      this.frontlineCannonGuideSec = 4.5;
+    }
+    this.saveManager.save(this.save);
+    this.ui.showToast('🏠 已通过南端免费传送门回到中心大厅！', 'info');
+  }
+
+  private returnToHub(): void {
+    if (this.dropCannonFlight) return;
+    const cw = this.worldManager.getActiveWorldId();
+    if (this.isFloatingWorldId(cw)) {
+      this.save.lastActiveIslandWorldId = cw;
+      const sb = this.snowball.getState();
+      if (sb.stuckPetCount > 0 || sb.stuckFoodCount > 0 || sb.hasStuckThiefBear) {
+        this.snowball.beamPopInPlace(cw);
+      }
+      this.hitchhikeState = {
+        active: false,
+        targetWorldId: null,
+        hostNeighborId: null,
+        hostName: null,
+        rewardCapMultiplier: 1,
+      };
+      this.sound.playUiClick();
+      this.switchWorldInternal('plaza');
+      if (this.getFrontlineWorldId() !== 'w1') {
+        this.frontlineCannonGuideSec = 4.5;
+      }
+      this.saveManager.save(this.save);
+      this.ui.showToast('🏠 已 0 秒回到中心大厅！可升级展台或按 T 空降前线！', 'info');
+      return;
+    }
+    this.sound.playUiClick();
+    this.switchWorldInternal('plaza');
+    if (this.getFrontlineWorldId() !== 'w1') {
+      this.frontlineCannonGuideSec = 4.5;
+    }
+    this.ui.showToast('🏠 已回到中心大厅圆盘！', 'info');
+  }
+
+  private hitchhikeNeighbor(neighborId: string): void {
+    if (this.dropCannonFlight) return;
+    const snap = this.aiAgents.getSnapshots().find((n) => n.id === neighborId);
+    if (!snap) return;
+    const targetWorld: PlayableWorldId =
+      snap.currentWorld === 'plaza' ? 'w1' : snap.currentWorld;
+    if (!this.isFloatingWorldId(targetWorld)) {
+      this.uiCallbacks.onVisitNeighborBase(neighborId);
+      return;
+    }
+    this.startDropCannonFlight(targetWorld, {
+      neighborId: snap.id,
+      hostName: snap.displayName,
+    });
+    this.ui.showToast(
+      `🚀 免费蹭车空降【${snap.displayName}】所在的 ${WORLDS_CONFIG[targetWorld].name}！`,
+      'success'
+    );
+  }
+
+  private hitchhikeWorld(worldId: PlayableWorldId, hostName?: string): void {
+    if (this.dropCannonFlight) return;
+    if (!this.isFloatingWorldId(worldId)) {
+      this.switchWorldInternal(worldId);
+      return;
+    }
+    const snapshots = this.aiAgents.getSnapshots();
+    const host =
+      snapshots.find((n) => (hostName ? n.displayName === hostName : n.currentWorld === worldId)) ??
+      snapshots.find((n) => n.currentWorld === worldId);
+    this.startDropCannonFlight(worldId, {
+      neighborId: host?.id,
+      hostName: hostName ?? host?.displayName ?? '同服大佬',
+    });
+    this.ui.showToast(`🚀 免费蹭车空降 ${WORLDS_CONFIG[worldId].name}！`, 'success');
+  }
+
   private switchWorldInternal(worldId: WorldId, customOffset?: Vec3, customYaw = 0): void {
     this.save.currentWorld = worldId;
+    if (this.isFloatingWorldId(worldId)) {
+      this.save.lastActiveIslandWorldId = worldId;
+    }
+    if (
+      this.hitchhikeState.active &&
+      worldId !== this.hitchhikeState.targetWorldId
+    ) {
+      this.hitchhikeState = {
+        active: false,
+        targetWorldId: null,
+        hostNeighborId: null,
+        hostName: null,
+        rewardCapMultiplier: 1,
+      };
+    }
+
     this.worldManager.switchWorld(worldId, customOffset);
     this.snowball.resetToWorldSpawn(worldId);
     if (customOffset) {
@@ -1002,19 +1523,36 @@ export class GameEngine {
         cfg.center.z + customOffset.z
       );
     }
+    this.snowball.ensureFieldPopulation(worldId, (isGolden, wId) =>
+      WorldBuilder.createFoodMesh(wId, isGolden)
+    );
     this.sound.setBgmWorld(worldId);
     this.aiAgents.onPlayerWorldChanged(worldId);
 
-    const defaultPitch = worldId === 'plaza' ? 0.36 : 0.42;
-    this.input.resetCameraOrientation(customYaw, defaultPitch);
+    const defaultPitch = worldId === 'plaza' ? 0.31 : 0.42;
+    const effectiveYaw =
+      customYaw !== undefined
+        ? customYaw
+        : worldId === 'plaza' || worldId === 'w1'
+          ? -0.16
+          : undefined;
+    this.input.resetCameraOrientation(effectiveYaw, defaultPitch);
 
     // 同步天空黄金巨像与全服氛围到玩家前景
     const skyEvent = this.getActiveSkyPartyEvent();
-    const anchorZ = Math.min(-60, this.snowball.position.z - 115);
+    const anchorZ = this.snowball.position.z - 115;
     if (skyEvent) {
       const mode =
         skyEvent.id === 'wish_star' ? 'wish' : skyEvent.id === 'gold_rain' ? 'gold' : 'aurora';
-      this.particles.setAuroraSkyActive(true, { x: 0, y: 0, z: this.snowball.position.z - 40 }, mode);
+      this.particles.setAuroraSkyActive(
+        true,
+        {
+          x: WORLDS_CONFIG[worldId].center.x,
+          y: 0,
+          z: this.snowball.position.z - 40,
+        },
+        mode
+      );
       this.unifiedWorld.setSkyColossus(
         true,
         skyEvent.triggeredBy,
@@ -1023,6 +1561,7 @@ export class GameEngine {
         skyEvent.id,
         anchorZ
       );
+      this.unifiedWorld.skyColossus.root.position.x = WORLDS_CONFIG[worldId].center.x;
     } else {
       this.unifiedWorld.setSkyColossus(false, '', 0);
     }
@@ -1033,7 +1572,7 @@ export class GameEngine {
     // 瞬移时立即对齐相机位置与朝向，确保 0 秒无黑屏/无镜头飞越
     const angles = this.input.getCameraAngles();
     const centerPos = this.snowball.getWorldCenterPosition();
-    const lookUpOffset = worldId === 'plaza' ? 2.6 : 0.8;
+    const lookUpOffset = worldId === 'plaza' ? 5.0 : 0.8;
     const plazaBonusDist = worldId === 'plaza' ? 10 : 0;
     const portraitDistBonus = (this.camera.aspect || 1) < 0.85 ? 11 : 0;
     const dist = angles.distance + plazaBonusDist + portraitDistBonus;
@@ -1061,15 +1600,40 @@ export class GameEngine {
     const maxParade = PRESTIGE_TIERS_CONFIG[tier]?.paradePetCount ?? 1;
     const equipped = this.pets.getEquippedPets();
     const fallback = this.pets.getStrongestPet(false);
-    const chosen: OwnedPet[] =
-      equipped.length > 0 ? equipped.slice(0, maxParade) : fallback ? [fallback] : [];
+    const chosen: Array<{
+      key: string;
+      speciesId: string;
+      mutation: MutationType;
+      sizeTier: SizeTier;
+    }> = (equipped.length > 0 ? equipped.slice(0, maxParade) : fallback ? [fallback] : []).map(
+      (p) => ({
+        key: p.uid,
+        speciesId: p.speciesId,
+        mutation: p.mutation,
+        sizeTier: p.sizeTier,
+      })
+    );
+
+    const activeTrial = this.liveops.getActiveTrialPet();
+    this.lastHadTrialPet = Boolean(activeTrial);
+    if (activeTrial) {
+      chosen.push({
+        key: `trial_${activeTrial.speciesId}_${activeTrial.expiresAt}`,
+        speciesId: activeTrial.speciesId,
+        mutation: activeTrial.mutation,
+        sizeTier: 'Mega',
+      });
+    }
 
     const sig = chosen
-      .map((p) => `${p.uid}:${p.speciesId}:${p.mutation}:${p.sizeTier}`)
+      .map((p) => `${p.key}:${p.speciesId}:${p.mutation}:${p.sizeTier}`)
       .join('|');
     if (sig === this.paradeSignature) return;
     this.paradeSignature = sig;
 
+    for (let i = 0; i < this.paradeGroup.children.length; i++) {
+      disposeObject3DTree(this.paradeGroup.children[i]!);
+    }
     this.paradeGroup.clear();
     this.paradePets = [];
 
@@ -1142,11 +1706,15 @@ export class GameEngine {
       const snowballLabel = flags.canUpgradeAnySnowball
         ? '可强化雪球三维!'
         : `直径Lv.${this.save.upgrades.initialRadiusLevel}`;
+      const canUpgradeStamina =
+        this.economy.canAffordCoins(this.economy.getSnowballUpgradeCost('move_speed')) ||
+        this.economy.canAffordCoins(this.economy.getSnowballUpgradeCost('stamina_boots'));
       plot.updateUpgradeStations(
         snowballLabel,
         flags.canUpgradeAnySnowball,
         treeLabel,
-        flags.canUpgradeTree || flags.canRebirthTree
+        flags.canUpgradeTree || flags.canRebirthTree,
+        canUpgradeStamina
       );
 
       const topGifter = this.monetization.getTopGifterName();
@@ -1157,6 +1725,7 @@ export class GameEngine {
         currentWorld: this.save.currentWorld,
         treeLevel: this.save.treeLevel,
         isTopGifter: topGifter === playerName || topGifter === 'You' || topGifter === '你 (You)',
+        highestUnlockedWorld: this.getFrontlineWorldId(),
       });
     }
 
@@ -1182,10 +1751,46 @@ export class GameEngine {
       },
       onRecallAndPop: () => {
         this.sound.unlock();
+        const activeWorld = this.worldManager.getActiveWorldId();
+        const sbState = this.snowball.getState();
+
+        if (!this.economy.hasPortableBeamAccess()) {
+          this.sound.playErrorBuzz();
+          if (this.isFloatingWorldId(activeWorld)) {
+            this.ui.showToast(
+              '🌀 请滚入南端发光【免费回收炸宠圈】自动送宠回家，或解锁 P1 随时原地光束！',
+              'warn'
+            );
+          } else {
+            this.ui.showToast(
+              '🏁 滚回南端起跑线自动炸宠回家，或解锁 P1 随时原地光束！',
+              'warn'
+            );
+          }
+          return;
+        }
+
+        if (this.isFloatingWorldId(activeWorld)) {
+          const popped = this.snowball.beamPopInPlace(activeWorld);
+          if (!popped) {
+            this.sound.playErrorBuzz();
+            this.ui.showToast('✨ 先滚一圈粘上宠物或糖果，再按 R 原地光束炸宠！', 'warn');
+          }
+          return;
+        }
+
+        if (
+          sbState.locomotionMode === 'rolling' &&
+          (sbState.stuckPetCount > 0 || sbState.stuckFoodCount > 0 || sbState.hasStuckThiefBear)
+        ) {
+          this.snowball.beamPopInPlace('w1');
+          return;
+        }
+
         const popped = this.snowball.recallAndPop();
         if (!popped) {
           this.sound.playUiClick();
-          this.ui.showToast('🏠 已瞬移回到基地圆盘！', 'info');
+          this.ui.showToast('🏠 已在中心广场！向北跨过起跑门即可展开滚球！', 'info');
         }
       },
       onManualDispatchSleigh: () => {
@@ -1246,6 +1851,19 @@ export class GameEngine {
           this.ui.showToast('请先解锁该世界后再传送！', 'warn');
           return;
         }
+        const currentWorld = this.worldManager.getActiveWorldId();
+        if (
+          worldId !== currentWorld &&
+          this.isFloatingWorldId(currentWorld) &&
+          !this.economy.hasPortableBeamAccess()
+        ) {
+          this.sound.playErrorBuzz();
+          this.ui.showToast(
+            '🌀 免费玩家请走南端【免费回大厅传送门】返回后再前往其他岛，或解锁 P1 随时 0 秒瞬移！',
+            'warn'
+          );
+          return;
+        }
         this.sound.playUiClick();
         this.switchWorldInternal(worldId);
         this.saveManager.save(this.save);
@@ -1259,6 +1877,9 @@ export class GameEngine {
           this.quests.setStatMax('unlock_world_count', this.save.unlockedWorlds.length);
           this.checkAchievementsAndNotify();
           this.sound.playUpgradeHolyChord(true);
+          if (worldId === 'w2') {
+            this.grantW2UnlockTrialVoucher();
+          }
           this.switchWorldInternal(worldId);
           this.particles.emitPinataExplosion(this.snowball.getWorldCenterPosition(), 16, true);
           this.saveManager.save(this.save);
@@ -1277,8 +1898,9 @@ export class GameEngine {
         this.sound.unlock();
         this.events.summonOrJoinBoss();
         this.snowball.setBossActive(true);
-        this.switchWorldInternal('plaza', PLAZA_CONFIG.bossPosition.x > 0 ? { x: 76, y: 1.5, z: 68 } : undefined, -0.86);
-        this.ui.showToast('👹 已传送至东翼广场 50m 大嘴 Boss 战场！直接往前推球撞它！', 'success');
+        this.switchWorldInternal('plaza', { x: 78, y: 1.5, z: -22 }, -0.65);
+        this.snowball.setLocomotionMode('rolling', true);
+        this.ui.showToast('👹 已传送至东侧 50m 大嘴 Boss 擂台！直接推球撞它！', 'success');
       },
       onVisitNeighborBase: (neighborId: string) => {
         this.sound.unlock();
@@ -1590,7 +2212,23 @@ export class GameEngine {
         this.input.setEnabled(true);
         this.syncPlayerBaseVisual();
         this.saveManager.save(this.save);
-        this.ui.showToast(`欢迎加入雪球大冒险，${profile.playerName}！`, 'success');
+        const frontline = this.getFrontlineWorldId();
+        if (frontline !== 'w1') {
+          this.frontlineCannonGuideSec = 6.0;
+          const frontlineName = WORLDS_CONFIG[frontline].name;
+          this.pushChat({
+            sender: '全服快讯',
+            senderColor: '#facc15',
+            text: `👑 【${frontlineName} 大佬】${profile.playerName} 降临居民区！右转 3 步专属空降炮直飞前线！`,
+            kind: 'event',
+          });
+          this.ui.showToast(
+            `👑 欢迎归来，${profile.playerName}！收完菜右转 3 步踩专属空降炮直飞 ${frontlineName}！`,
+            'success'
+          );
+        } else {
+          this.ui.showToast(`欢迎加入雪球大冒险，${profile.playerName}！`, 'success');
+        }
       },
       onClaimPlaytimeReward: (tierId: string) => {
         this.sound.unlock();
@@ -1611,9 +2249,11 @@ export class GameEngine {
         }
         return { ok: res.ok, message: res.message };
       },
-      onSpinWheel: (mode: 'free' | 'ticket' | 'robux') => {
+      onSpinWheel: (mode: 'free' | 'ticket' | 'robux' | 'robux_10') => {
         this.sound.unlock();
-        const res = this.liveops.spinWheel(mode);
+        const res = this.liveops.spinWheel(mode, Date.now(), {
+          paidRandomItemsRestricted: Boolean(this.save.settings.paidRandomItemsRestricted),
+        });
         if (res.ok) {
           this.sound.playWheelTick();
           const pos = this.snowball.getWorldCenterPosition();
@@ -1621,7 +2261,7 @@ export class GameEngine {
             if (this.disposed) return;
             this.sound.playWheelJackpot();
             this.particles.emitQuestOrAchievementBurst(pos);
-            if (res.isGrandPrize) {
+            if (res.isGrandPrize || mode === 'robux_10') {
               this.sound.playRareDiscovery();
               this.particles.emitDiscoveryBurst(pos, '#22d3ee');
             }
@@ -1670,6 +2310,52 @@ export class GameEngine {
       },
       onDismissEasterEggBanner: () => {
         this.easterEggs.dismissBanner();
+      },
+      onReturnToHub: () => {
+        this.sound.unlock();
+        if (!this.economy.hasPortableBeamAccess()) {
+          this.sound.playErrorBuzz();
+          this.ui.showToast(
+            '🌀 免费玩家请从南端【免费回大厅传送门】返回，或解锁 P1 随时 0 秒回城！',
+            'warn'
+          );
+          return;
+        }
+        this.returnToHub();
+      },
+      onUnstuckToHub: () => {
+        this.sound.unlock();
+        this.dropCannonFlight = null;
+        this.activeEggStunt = null;
+        this.snowball.setForcedVerticalOffset(null);
+        this.hitchhikeState = {
+          active: false,
+          targetWorldId: null,
+          hostNeighborId: null,
+          hostName: null,
+          rewardCapMultiplier: 1,
+        };
+        this.sound.playUiClick();
+        this.switchWorldInternal('plaza');
+        this.snowball.setLocomotionMode('walking', true);
+        if (this.getFrontlineWorldId() !== 'w1') {
+          this.frontlineCannonGuideSec = 4.5;
+        }
+        this.saveManager.save(this.save);
+        this.pushSnapshotNow();
+        this.ui.showToast('🛟 已安全脱离卡死并返回中心广场出生点！', 'info');
+      },
+      onLaunchFrontline: (worldId) => {
+        this.sound.unlock();
+        this.launchFrontline(worldId, false);
+      },
+      onHitchhikeNeighbor: (neighborId) => {
+        this.sound.unlock();
+        this.hitchhikeNeighbor(neighborId);
+      },
+      onHitchhikeWorld: (worldId, hostName) => {
+        this.sound.unlock();
+        this.hitchhikeWorld(worldId, hostName);
       },
     };
   }
@@ -1827,8 +2513,9 @@ export class GameEngine {
     if (this.thiefBearMesh.visible) {
       targets.push(this.thiefBearMesh);
     }
-    for (const plot of this.unifiedWorld.basePlots) {
-      targets.push(plot.root);
+    const activeWorld = this.worldManager.getActiveWorldId();
+    if (this.unifiedWorld.southAvenueGroup.visible) {
+      targets.push(this.unifiedWorld.southAvenueGroup);
     }
     for (const gate of this.unifiedWorld.worldUnlockGates.values()) {
       targets.push(gate.root);
@@ -1836,7 +2523,16 @@ export class GameEngine {
     for (const eggRoot of this.unifiedWorld.easterEggHandles.values()) {
       targets.push(eggRoot);
     }
-    targets.push(this.unifiedWorld.bossHandle.root, this.unifiedWorld.top3Podium.root);
+    if (this.unifiedWorld.plazaGroup.visible) {
+      targets.push(
+        this.unifiedWorld.bossHandle.root,
+        this.unifiedWorld.top3Podium.root,
+        this.unifiedWorld.topGifterStatue.root
+      );
+    }
+    if (this.isFloatingWorldId(activeWorld)) {
+      targets.push(this.unifiedWorld.zoneGroups[activeWorld]);
+    }
 
     const hits = this.raycaster.intersectObjects(targets, true);
     for (const hit of hits) {
@@ -1869,10 +2565,60 @@ export class GameEngine {
             return;
           }
         }
+        if (kind === 'sleigh_bell' && cur.userData?.slotIndex === 0) {
+          this.uiCallbacks.onManualDispatchSleigh();
+          return;
+        }
+        if (kind === 'snowball_station' && cur.userData?.slotIndex === 0) {
+          this.sound.playUiClick();
+          this.ui.openUpgradeModal('snowball');
+          return;
+        }
+        if (kind === 'stamina_station' && cur.userData?.slotIndex === 0) {
+          this.sound.playUiClick();
+          this.ui.openUpgradeModal('stamina');
+          return;
+        }
+        if (kind === 'tree_station' && cur.userData?.slotIndex === 0) {
+          this.sound.playUiClick();
+          this.ui.openUpgradeModal('tree');
+          return;
+        }
         if (kind === 'upgrade_station' && cur.userData?.slotIndex === 0) {
           this.sound.playUiClick();
-          this.ui.openUpgradeModal(cur.userData?.tab === 'tree' ? 'tree' : 'snowball');
+          const tab = cur.userData?.tab;
+          this.ui.openUpgradeModal(
+            tab === 'tree' ? 'tree' : tab === 'stamina' ? 'stamina' : 'snowball'
+          );
           return;
+        }
+        if (kind === 'portal_cannon') {
+          const slotIdx = cur.userData?.slotIndex as number | undefined;
+          if (slotIdx === 0 || cur.userData?.isPlayerCannon) {
+            this.sound.playUiClick();
+            this.launchFrontline(undefined, true);
+            return;
+          }
+          if (typeof slotIdx === 'number' && slotIdx > 0) {
+            const neighbor = this.aiAgents.getSnapshots().find((n) => n.slotIndex === slotIdx);
+            if (neighbor) {
+              this.hitchhikeNeighbor(neighbor.id);
+              return;
+            }
+          }
+        }
+        if (kind === 'player_launch_cannon') {
+          this.sound.playUiClick();
+          this.launchFrontline(undefined, true);
+          return;
+        }
+        if (kind === 'neighbor_portal' && typeof cur.userData?.neighborSlot === 'number') {
+          const slotIdx = cur.userData.neighborSlot as number;
+          const neighbor = this.aiAgents.getSnapshots().find((n) => n.slotIndex === slotIdx);
+          if (neighbor) {
+            this.hitchhikeNeighbor(neighbor.id);
+            return;
+          }
         }
         if (kind === 'neighbor_base' && typeof cur.userData?.slotIndex === 'number') {
           const slotIdx = cur.userData.slotIndex as number;
@@ -1883,6 +2629,66 @@ export class GameEngine {
               this.ui.openNeighborInspect(neighbor.id);
               return;
             }
+          }
+        }
+        if (kind === 'plaza_shop_wheel') {
+          this.sound.playUiClick();
+          this.ui.openModal('wheel');
+          return;
+        }
+        if (kind === 'plaza_pass_showcase') {
+          this.sound.playUiClick();
+          this.ui.openModal('shop', 'passes');
+          return;
+        }
+        if (kind === 'plaza_party_altar' || kind === 'top_gifter_statue' || kind === 'top_gifter') {
+          this.sound.playUiClick();
+          this.ui.openModal('shop', 'events');
+          return;
+        }
+        if (kind === 'island_return_portal') {
+          const cw = this.worldManager.getActiveWorldId();
+          const pads = this.isFloatingWorldId(cw) ? WORLDS_CONFIG[cw].islandPads : undefined;
+          const center = WORLDS_CONFIG[cw].center;
+          const px = pads ? center.x + pads.returnPortalOffset.x : hit.point.x;
+          const pz = pads ? center.z + pads.returnPortalOffset.z : hit.point.z;
+          const dist = Math.hypot(this.snowball.position.x - px, this.snowball.position.z - pz);
+          if (dist <= 32) {
+            this.returnToHubFromFreePortal();
+          } else {
+            this.sound.playUiClick();
+            this.ui.showToast(
+              `🌀 再靠近一点 (${Math.round(dist)}m) 南端【免费回大厅传送门】即可免费返回！`,
+              'info'
+            );
+          }
+          return;
+        }
+        if (kind === 'north_start_arch') {
+          this.sound.playUiClick();
+          this.ui.showToast('🏁 冲过红白起跑门即刻展开大雪球开滚！', 'info');
+          return;
+        }
+        if (kind === 'north_world_gate' || kind === 'sky_island_lod') {
+          const targetId = cur.userData?.targetWorldId as string | undefined;
+          if (targetId === 'w1') {
+            this.sound.playUiClick();
+            this.ui.showToast('🏁 跨过起跑拱门即可展开雪球开滚 W1！', 'info');
+            return;
+          }
+          if (targetId === 'w5_future') {
+            this.sound.playUiClick();
+            this.ui.showToast('🛸 W5+ 星际枢纽扩建中，敬请期待！', 'info');
+            return;
+          }
+          if (targetId === 'w2' || targetId === 'w3' || targetId === 'w4') {
+            if (this.save.unlockedWorlds.includes(targetId)) {
+              this.startDropCannonFlight(targetId);
+            } else {
+              this.sound.playUiClick();
+              this.ui.openModal('worlds');
+            }
+            return;
           }
         }
         if (kind === 'world_gate') {
@@ -1925,6 +2731,10 @@ export class GameEngine {
 
     this.elapsedSessionSec += dt;
     this.stationProximityCooldown = Math.max(0, this.stationProximityCooldown - dt);
+    this.launchCannonCooldownSec = Math.max(0, this.launchCannonCooldownSec - dt);
+    if (this.hasEnteredGame && this.frontlineCannonGuideSec > 0) {
+      this.frontlineCannonGuideSec = Math.max(0, this.frontlineCannonGuideSec - dt);
+    }
     this.input.update(dt);
     this.easterEggs.tick();
 
@@ -1934,10 +2744,22 @@ export class GameEngine {
       setBigHeadMode(this.playerAvatar, isBigHead);
     }
 
-    // 2. 更新正式版 LiveOps 在线计时、到期药水转化提示、首充延迟触发与农场/事件系统
+    // 2. 更新正式版 LiveOps 在线计时、到期药水/体验券转化提示、首充延迟触发与农场/事件系统
     const liveTick = this.liveops.tick(dt, this.hasEnteredGame);
     for (const expired of liveTick.expiredPotions) {
       this.ui.showToast(expired.message, 'info');
+    }
+    for (const expiredVoucher of liveTick.expiredVouchers) {
+      this.syncSnowballModifiers();
+      const voucherMsg =
+        expiredVoucher === 'portable_beam'
+          ? '⏱️ 5分钟【随身光束 & 0CD 瞬移】体验券已到期！商城 5 大 Pass 可永久解锁！'
+          : '⏱️ 5分钟【双精灵超导自动捕获】体验券已到期！商城 P2 Pass 可永久解锁！';
+      this.ui.showToast(voucherMsg, 'info');
+    }
+    const hasTrialNow = Boolean(this.liveops.getActiveTrialPet());
+    if (hasTrialNow !== this.lastHadTrialPet) {
+      this.syncParadePets();
     }
     if (this.hasEnteredGame) {
       this.enteredElapsedSec += dt;
@@ -1957,14 +2779,20 @@ export class GameEngine {
     const sbStatePre = this.snowball.getState();
     this.farm.update(dt, { isPlayerNearHome: sbStatePre.isNearHomePad });
     this.events.update(dt, { aiParticipantsCount: 4 });
-    this.syncSnowballModifiers();
+    this.modifierSyncTimer += dt;
+    if (this.modifierSyncTimer >= 0.25) {
+      this.modifierSyncTimer = 0;
+      this.syncSnowballModifiers();
+    }
 
-    // 3. 更新玩家假物理滚球（或烟囱大炮/UFO 整活特技）+ 拖尾粒子
+    // 3. 更新玩家假物理滚球（或 0.6s 空降炮飞行 / 烟囱大炮 / UFO 整活特技）+ 拖尾粒子
     const hasRainbowTrail =
       this.economy.hasPass('pass_d') || this.save.calendar.unlockedRainbowTrail;
     const preZoneId = getWorldIdForPosition(this.snowball.position.x, this.snowball.position.z);
     this.prevBallPos.copy(this.snowball.position);
-    if (this.activeEggStunt) {
+    if (this.dropCannonFlight) {
+      this.updateDropCannonFlight(dt);
+    } else if (this.activeEggStunt) {
       this.updateEasterEggStunt(dt);
     } else {
       this.snowball.update(
@@ -1984,8 +2812,10 @@ export class GameEngine {
     }
 
     // 实时判定当前所处区域并无缝切换天空/雾效/BGM + 同步同区活跃玩家
-    const activeWorldId = getWorldIdForPosition(this.snowball.position.x, this.snowball.position.z);
-    if (this.worldManager.setActiveZoneWithoutTeleport(activeWorldId)) {
+    const activeWorldId = this.dropCannonFlight
+      ? this.worldManager.getActiveWorldId()
+      : getWorldIdForPosition(this.snowball.position.x, this.snowball.position.z);
+    if (!this.dropCannonFlight && this.worldManager.setActiveZoneWithoutTeleport(activeWorldId)) {
       this.save.currentWorld = activeWorldId;
       this.sound.setBgmWorld(activeWorldId);
       this.aiAgents.onPlayerWorldChanged(activeWorldId);
@@ -2011,33 +2841,126 @@ export class GameEngine {
     this.playerSnowballMesh.setFeverVisual(sbState.fever.active);
     this.playerSnowballMesh.update(dt, sbState.boostRemainingSec > 0 || sbState.fever.active);
 
-    // 踩到南端 Slot 0 自家基地左右 3D 升级台时自动弹出对应 Tab（冷却 6s，不打断 Auto 滚球）
-    if (!this.ui.isModalOpen() && !sbState.isAutoRolling && this.stationProximityCooldown <= 0) {
+    // 中心岛 Slot 0 自家院内 3D 升级垫 + 0.4s 停驻空降发射炮 + 北墙已解锁门冲入直飞 + 邻居蹭车拱门（中央商业广场绝不路过自动弹窗）
+    const onCenterIsland = activeWorldId === 'w1' || activeWorldId === 'plaza';
+    if (onCenterIsland && !this.dropCannonFlight && !this.ui.isModalOpen() && !sbState.isAutoRolling) {
       const plot = this.unifiedWorld.basePlots[0];
       if (plot) {
         const st = plot.getInteractiveStationWorldPositions();
-        const snowDistSq =
-          Math.pow(this.snowball.position.x - st.snowballStation.x, 2) +
-          Math.pow(this.snowball.position.z - st.snowballStation.z, 2);
-        const treeDistSq =
-          Math.pow(this.snowball.position.x - st.treeStation.x, 2) +
-          Math.pow(this.snowball.position.z - st.treeStation.z, 2);
-        if (snowDistSq < 2.9 * 2.9) {
-          this.stationProximityCooldown = 6.0;
-          this.sound.playUiClick();
-          this.ui.openUpgradeModal('snowball');
-        } else if (treeDistSq < 2.9 * 2.9) {
-          this.stationProximityCooldown = 6.0;
-          this.sound.playUiClick();
-          this.ui.openUpgradeModal('tree');
+        if (this.stationProximityCooldown <= 0) {
+          const snowDx = this.snowball.position.x - st.snowballStation.x;
+          const snowDz = this.snowball.position.z - st.snowballStation.z;
+          const treeDx = this.snowball.position.x - st.treeStation.x;
+          const treeDz = this.snowball.position.z - st.treeStation.z;
+          if (snowDx * snowDx + snowDz * snowDz < 2.8 * 2.8) {
+            this.stationProximityCooldown = 6.0;
+            this.sound.playUiClick();
+            this.ui.openUpgradeModal('snowball');
+          } else if (treeDx * treeDx + treeDz * treeDz < 2.8 * 2.8) {
+            this.stationProximityCooldown = 6.0;
+            this.sound.playUiClick();
+            this.ui.openUpgradeModal('tree');
+          }
+        }
+
+        // V5 健身区跑步机踩 2.2s 触发 60 秒 +25% 移速/滚速热身（点击仍打开体能升级面板）
+        const staminaDx = this.snowball.position.x - st.staminaStationWorldPos.x;
+        const staminaDz = this.snowball.position.z - st.staminaStationWorldPos.z;
+        if (
+          this.snowball.getLocomotionMode() === 'walking' &&
+          staminaDx * staminaDx + staminaDz * staminaDz < 3.2 * 3.2
+        ) {
+          if (this.snowball.getFitnessWarmupRemainingSec() < 55) {
+            this.fitnessWarmupDwellSec += dt;
+            if (this.fitnessWarmupDwellSec >= 2.2) {
+              this.fitnessWarmupDwellSec = 0;
+              this.snowball.grantFitnessWarmup(60);
+              this.sound.playUpgradeHolyChord(false);
+              this.particles.emitUpgradeSparkle(st.staminaStationWorldPos, true);
+              this.ui.showToast('⚡ 健身热身完成！60 秒移速 +25%，快冲出起跑线开滚！', 'success');
+            }
+          }
+        } else {
+          this.fitnessWarmupDwellSec = 0;
+        }
+
+        const cannonPos = plot.getLaunchCannonWorldPosition();
+        const cdx = this.snowball.position.x - cannonPos.x;
+        const cdz = this.snowball.position.z - cannonPos.z;
+        if (this.launchCannonCooldownSec <= 0 && cdx * cdx + cdz * cdz < 4.2 * 4.2) {
+          this.launchCannonDwellSec += dt;
+          if (this.launchCannonDwellSec >= 0.3) {
+            this.launchCannonDwellSec = 0;
+            this.launchCannonCooldownSec = 2.0;
+            this.launchFrontline(undefined, true);
+          }
+        } else {
+          this.launchCannonDwellSec = 0;
         }
       }
+
+      // 冲入北墙已解锁的 W2/W3/W4 门框直接起飞（未解锁门绝不自动弹窗；仅步行空手时触发防满球擦边误吸）
+      if (
+        this.launchCannonCooldownSec <= 0 &&
+        Math.abs(this.snowball.position.z - PLAZA_CONFIG.startLineZ) <= 3.6 &&
+        this.snowball.getLocomotionMode() === 'walking' &&
+        this.snowball.getState().stuckPetCount === 0
+      ) {
+        for (let i = 0; i < NORTH_WORLD_GATES.length; i++) {
+          const ng = NORTH_WORLD_GATES[i]!;
+          if (ng.worldId === 'w2' || ng.worldId === 'w3' || ng.worldId === 'w4') {
+            if (
+              this.save.unlockedWorlds.includes(ng.worldId) &&
+              Math.abs(this.snowball.position.x - ng.position.x) <= 5.5
+            ) {
+              this.launchCannonCooldownSec = 2.5;
+              this.startDropCannonFlight(ng.worldId);
+              break;
+            }
+          }
+        }
+      }
+
+      // 靠近 Slot 1..5 邻居进度拱门 (portal_cannon) 免费蹭车空降
+      if (this.launchCannonCooldownSec <= 0) {
+        let hitNeighborId: string | null = null;
+        const neighbors = this.aiAgents.getSnapshots();
+        for (let i = 0; i < neighbors.length; i++) {
+          const n = neighbors[i]!;
+          if (!this.isFloatingWorldId(n.currentWorld)) continue;
+          const nPlot = this.unifiedWorld.basePlots[n.slotIndex];
+          if (!nPlot) continue;
+          const portalPos = nPlot.getLaunchCannonWorldPosition();
+          const pdx = this.snowball.position.x - portalPos.x;
+          const pdz = this.snowball.position.z - portalPos.z;
+          if (pdx * pdx + pdz * pdz < 2.8 * 2.8) {
+            hitNeighborId = n.id;
+            break;
+          }
+        }
+        if (hitNeighborId && hitNeighborId === this.neighborPortalTargetId) {
+          this.neighborPortalDwellSec += dt;
+          if (this.neighborPortalDwellSec >= 0.35) {
+            this.neighborPortalDwellSec = 0;
+            this.neighborPortalTargetId = null;
+            this.launchCannonCooldownSec = 2.5;
+            this.hitchhikeNeighbor(hitNeighborId);
+          }
+        } else {
+          this.neighborPortalTargetId = hitNeighborId;
+          this.neighborPortalDwellSec = hitNeighborId ? dt : 0;
+        }
+      }
+    } else {
+      this.launchCannonDwellSec = 0;
+      this.neighborPortalDwellSec = 0;
+      this.neighborPortalTargetId = null;
     }
 
-    // 走近南端炫耀大道 Slot 1..5 邻居展台时激活快捷【🔍 围观 XXX 的 N 只神兽】交互条
+    // 走近一排 4 户邻居展台时激活快捷【🔍 围观 / 🚀 蹭车】交互条
     let nearbyNeighbor: { id: string; displayName: string; petCount: number } | null = null;
-    if (this.snowball.position.z > 10) {
-      let bestDistSq = 24 * 24;
+    if (onCenterIsland && this.snowball.position.z >= 0) {
+      let bestDistSq = 20 * 20;
       for (const n of this.aiAgents.getSnapshots()) {
         const nPlot = HOME_BASE_PLOTS[n.slotIndex];
         if (!nPlot) continue;
@@ -2060,7 +2983,9 @@ export class GameEngine {
       this.ui.setNearbyNeighborInspect(nearbyNeighbor);
     }
 
-    // 新手地面发光箭头 + 每次满球常驻回家炸宠流光指引
+    // 新手地面发光箭头 + 每次满球回家/浮岛回收流光指引 + W2+ 大佬专属空降炮金箭头
+    const frontlineWorld = this.getFrontlineWorldId();
+    const plot0ForGuide = this.unifiedWorld.basePlots[0];
     this.tutorialGuide.update(dt, {
       firstPopCompleted: this.save.firstPopCompleted,
       activeWorldId,
@@ -2071,6 +2996,14 @@ export class GameEngine {
       fieldFoods: this.snowball.getFieldFoods(),
       fieldPets: this.snowball.getFieldPets(),
       isFullSnowball: sbState.stuckPetCount >= sbState.maxStickCapacity,
+      locomotionMode: sbState.locomotionMode,
+      hasPortableBeamAccess: this.economy.hasPortableBeamAccess(),
+      highestUnlockedWorld: frontlineWorld,
+      frontlineCannonWorldPos:
+        this.frontlineCannonGuideSec > 0 && plot0ForGuide
+          ? plot0ForGuide.getLaunchCannonWorldPosition()
+          : null,
+      frontlineGuideRemainingSec: this.frontlineCannonGuideSec,
     });
 
     // 首次粘满雪球时弹出轻量回盘引导
@@ -2080,10 +3013,15 @@ export class GameEngine {
       sbState.stuckPetCount >= sbState.maxStickCapacity
     ) {
       this.fullBallHintShown = true;
-      this.ui.showToast('🎉 雪球已粘满！按 R 或点右下【回盘炸开】立刻暴富！', 'success');
+      const hintText = this.isFloatingWorldId(activeWorldId)
+        ? this.economy.hasPortableBeamAccess()
+          ? '🎉 雪球已粘满！按 R 原地光束炸宠！'
+          : '🎉 雪球已粘满！滚入南端【免费回收炸宠圈】结算！'
+        : '🎉 雪球已粘满！滚回南端起跑线自动回家炸宠！';
+      this.ui.showToast(hintText, 'success');
     }
 
-    // 4. 更新玩家 Q 版方块人跟跑推球动作 & 1–4 只冠军神兽随行巡游
+    // 4. 更新玩家 Q 版方块人（步行态自由奔跑 vs 滚球态跟跑推球）& 冠军神兽随行巡游
     const movedX = this.snowball.position.x - this.prevBallPos.x;
     const movedZ = this.snowball.position.z - this.prevBallPos.z;
     const movedDist = Math.hypot(movedX, movedZ);
@@ -2092,7 +3030,8 @@ export class GameEngine {
       const heading = Math.atan2(movedX, movedZ);
       this.playerAvatar.rotation.y = heading;
     }
-    const backOffset = sbState.radius + 1.35;
+    const isWalkingMode = sbState.locomotionMode === 'walking';
+    const backOffset = isWalkingMode ? 0 : sbState.radius + 1.35;
     const yawAngle = this.playerAvatar.rotation.y;
     const avatarY = this.snowball.getActiveVerticalOffset();
     this.playerAvatar.position.set(
@@ -2102,7 +3041,7 @@ export class GameEngine {
     );
     animateAvatar(this.playerAvatar, dt, {
       isMoving,
-      isPushingBall: isMoving,
+      isPushingBall: isMoving && !isWalkingMode,
       speedMultiplier: sbState.boostRemainingSec > 0 || sbState.fever.active ? 1.5 : 1,
     });
 
@@ -2177,7 +3116,13 @@ export class GameEngine {
 
     // 7. 天空黄金巨像跟随玩家前景天际线，并驱动全大陆弹跳垫/Boss/W2潮汐/TopGifter雕像/Top3领奖台动画
     if (this.unifiedWorld.skyColossus.root.visible) {
-      const targetAnchorZ = Math.min(-60, this.snowball.position.z - 115);
+      const targetAnchorX = WORLDS_CONFIG[activeWorldId].center.x;
+      const targetAnchorZ = this.snowball.position.z - 115;
+      this.unifiedWorld.skyColossus.root.position.x = THREE.MathUtils.lerp(
+        this.unifiedWorld.skyColossus.root.position.x,
+        targetAnchorX,
+        1 - Math.exp(-4 * dt)
+      );
       this.unifiedWorld.skyColossus.root.position.z = THREE.MathUtils.lerp(
         this.unifiedWorld.skyColossus.root.position.z,
         targetAnchorZ,
@@ -2190,6 +3135,7 @@ export class GameEngine {
       topGifterName: this.monetization.getTopGifterName(),
       top3Entries: this.buildTop3PodiumEntries(),
     });
+    this.unifiedWorld.updateSkyIslands(dt, this.save.unlockedWorlds);
 
     // 8. 周期性同步自家基地、全球天气粒子、Fever 粒子喷泉与全服事件粒子
     this.baseSyncTimer += dt;
@@ -2222,15 +3168,18 @@ export class GameEngine {
 
     // 10. 相机平滑跟随 + 雪球膨胀(1m→22m)动态后拉景深 + Q/E/右键丝滑偏航旋转 + FOV 拉伸
     const angles = this.input.getCameraAngles();
-    const plazaBonusDist = activeWorldId === 'plaza' ? 10 : 0;
+    const plazaBonusDist = activeWorldId === 'plaza' ? 8 : 0;
     const portraitDistBonus = (this.camera.aspect || 1) < 0.85 ? 11 : 0;
-    const ballZoomOut = Math.min(30, Math.max(0, sbState.diameter - 1.5) * 1.18);
+    const ballZoomOut =
+      sbState.locomotionMode === 'walking'
+        ? 0
+        : Math.min(30, Math.max(0, sbState.diameter - 1.5) * 1.18);
     const dynamicDist = angles.distance + plazaBonusDist + portraitDistBonus + ballZoomOut;
     const centerPos = this.snowball.getWorldCenterPosition();
-    const lookUpOffset = activeWorldId === 'plaza' ? 2.6 : 0.8;
+    const lookUpOffset = activeWorldId === 'plaza' ? 5.0 : 0.8;
 
     this.camLookTarget.lerp(
-      new THREE.Vector3(centerPos.x, centerPos.y + lookUpOffset, centerPos.z),
+      this.tmpCamTarget.set(centerPos.x, centerPos.y + lookUpOffset, centerPos.z),
       1 - Math.exp(-12 * dt)
     );
 
@@ -2308,11 +3257,31 @@ export class GameEngine {
     const nextGoal = this.economy.computeNextGoal(snowballState);
     const hasUpgradeableAction = this.economy.hasUpgradeableAction();
     const worldUnlockCosts = this.economy.getWorldUnlockCostsMap();
-    const continentProgressPct = Math.max(
-      0,
-      Math.min(100, Math.round(((113 - this.snowball.position.z) / 888) * 100))
-    );
+    const activeWorldId = this.worldManager.getActiveWorldId();
+    const isOnFloatingIsland = this.isFloatingWorldId(activeWorldId);
+    const frontlineWorldId = this.getFrontlineWorldId();
+    const hasPortableBeamAccess = this.economy.hasPortableBeamAccess();
+    const hasSuperMagnetAccess = this.economy.hasSuperMagnetAccess();
+    const plot0 = this.unifiedWorld.basePlots[0];
+    let nearSlot0Cannon = false;
+    if (plot0 && !isOnFloatingIsland) {
+      const cp = plot0.getLaunchCannonWorldPosition();
+      const dx = this.snowball.position.x - cp.x;
+      const dz = this.snowball.position.z - cp.z;
+      nearSlot0Cannon = dx * dx + dz * dz < 6.0 * 6.0;
+    }
+    const canLaunchFrontline =
+      frontlineWorldId !== 'w1' &&
+      frontlineWorldId !== activeWorldId &&
+      (hasPortableBeamAccess || nearSlot0Cannon);
+    const localZ = this.snowball.position.z - WORLDS_CONFIG[activeWorldId].center.z;
+    const continentProgressPct = isOnFloatingIsland
+      ? Math.max(0, Math.min(100, Math.round(((110 - localZ) / 220) * 100)))
+      : Math.max(0, Math.min(100, Math.round(((2 - localZ) / 200) * 100)));
     const continentRadar = this.aiAgents.getRadarPositions();
+    const activeTrialPet = this.liveops.getActiveTrialPet();
+    const trialPetRemainingSec = this.liveops.getTrialPetRemainingSec();
+    const trialVouchersRemainingSec = this.liveops.getAllTrialVouchersRemainingSec();
 
     return {
       save: this.save,
@@ -2357,6 +3326,16 @@ export class GameEngine {
       avatarPresetId: this.save.avatarPresetId ?? 'classic_santa',
       liveops: this.liveops.getSnapshot(continentProgressPct, continentRadar),
       easterEggs: this.easterEggs.getSnapshot(),
+      hitchhike: this.hitchhikeState,
+      trialPetRemainingSec,
+      activeTrialPet,
+      lastActiveIslandWorldId: this.save.lastActiveIslandWorldId ?? 'w1',
+      isOnFloatingIsland,
+      canLaunchFrontline,
+      frontlineWorldId,
+      hasPortableBeamAccess,
+      hasSuperMagnetAccess,
+      trialVouchersRemainingSec,
     };
   }
 

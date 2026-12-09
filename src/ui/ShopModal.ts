@@ -10,6 +10,7 @@ import {
 import type {
   GameStateSnapshot,
   OfflinePinataState,
+  PassId,
   ShopSkuId,
   ShopTabId,
   UIActionCallbacks,
@@ -18,6 +19,7 @@ import {
   escapeHtml,
   formatCompactNumber,
   formatCountdown,
+  formatMmSs,
   getPetPortraitHtml,
   safeText,
   UI_ICONS,
@@ -48,6 +50,8 @@ export class ShopModal {
 
   public render(containerEl: HTMLElement, snapshot: GameStateSnapshot, force = false): void {
     const eventsSig = snapshot.activeEvents.map((e) => `${e.id}:${Math.ceil(e.remainingSec)}`).join(',');
+    const beamVoucherSec = Math.ceil(snapshot.trialVouchersRemainingSec?.portable_beam ?? 0);
+    const magnetVoucherSec = Math.ceil(snapshot.trialVouchersRemainingSec?.super_magnet ?? 0);
     const sig = [
       this.activeTab,
       snapshot.save.robuxBalance,
@@ -57,6 +61,8 @@ export class ShopModal {
       snapshot.save.starterPackPurchased ? '1' : '0',
       snapshot.topGifterName,
       eventsSig,
+      beamVoucherSec,
+      magnetVoucherSec,
     ].join('|');
 
     if (!force && sig === this.lastSig) return;
@@ -73,7 +79,7 @@ export class ShopModal {
     const tabsHtml = `
       <div class="modal-tabs">
         <button type="button" class="modal-tab ${this.activeTab === 'prestige' ? 'is-active' : ''}" data-tab="prestige">${UI_ICONS.trophy} 荣耀阶梯 (T${curPrestige.tier})</button>
-        <button type="button" class="modal-tab ${this.activeTab === 'passes' ? 'is-active' : ''}" data-tab="passes">${UI_ICONS.crown} 4大黄金 Pass</button>
+        <button type="button" class="modal-tab ${this.activeTab === 'passes' ? 'is-active' : ''}" data-tab="passes">${UI_ICONS.crown} 5大黄金 Pass</button>
         <button type="button" class="modal-tab ${this.activeTab === 'events' ? 'is-active' : ''}" data-tab="events">${UI_ICONS.party} 全服派对 & 大餐</button>
         <button type="button" class="modal-tab ${this.activeTab === 'starter' ? 'is-active' : ''}" data-tab="starter">${UI_ICONS.bolt} 49 R$ 首充 & 充值</button>
       </div>
@@ -207,22 +213,43 @@ export class ShopModal {
   }
 
   private renderPassesTab(snapshot: GameStateSnapshot): string {
+    const passIconMap: Record<PassId, string> = {
+      pass_e: UI_ICONS.beam,
+      pass_b: UI_ICONS.drone,
+      pass_a: UI_ICONS.snowball,
+      pass_c: UI_ICONS.crown,
+      pass_d: UI_ICONS.sparkleStar,
+    };
+    const voucherSecMap: Partial<Record<PassId, number>> = {
+      pass_e: Math.ceil(snapshot.trialVouchersRemainingSec?.portable_beam ?? 0),
+      pass_b: Math.ceil(snapshot.trialVouchersRemainingSec?.super_magnet ?? 0),
+    };
+
     const cards = PASS_LIST.map((pass) => {
       const owned = snapshot.save.ownedPasses.includes(pass.id);
       const canAfford = snapshot.save.robuxBalance >= pass.priceRobux;
+      const voucherSec = voucherSecMap[pass.id] ?? 0;
+      const isVoucherActive = !owned && voucherSec > 0;
+      const spanCls = pass.id === 'pass_e' ? 'rbx-card--span2' : '';
       const highlightsHtml = pass.highlights
         .map((h) => `<li style="margin:2px 0;color:#166534;font-weight:800;">• ${safeText(h)}</li>`)
         .join('');
 
+      const statusBadgeHtml = isVoucherActive
+        ? `<span class="shop-voucher-badge rbx-num">${UI_ICONS.check} 体验券生效中 ${formatMmSs(voucherSec)}</span>`
+        : `<span style="font-size:12px;font-weight:900;color:${owned ? '#166534' : '#075985'};">${owned ? '已永久激活' : `${pass.priceRobux} R$`}</span>`;
+
       return `
-        <div class="rbx-card ${owned ? 'is-equipped' : ''}">
-          <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;">
-            <span class="rbx-tag" style="background:${escapeHtml(pass.accentColor)};color:#1e293b;">PASS ${pass.code}</span>
-            <span style="font-size:12px;font-weight:900;color:${owned ? '#166534' : '#075985'};">
-              ${owned ? '已永久激活' : `${pass.priceRobux} R$`}
+        <div class="rbx-card ${spanCls} ${owned ? 'is-equipped' : isVoucherActive ? 'is-highlight' : ''}">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap;">
+            <span class="rbx-tag" style="background:${escapeHtml(pass.accentColor)};color:#1e293b;">
+              ${passIconMap[pass.id]} PASS ${pass.code}
             </span>
+            ${statusBadgeHtml}
           </div>
-          <div style="font-size:15px;font-weight:900;color:#075985;">${safeText(pass.name)}</div>
+          <div style="font-size:15px;font-weight:900;color:#075985;display:flex;align-items:center;gap:6px;">
+            ${passIconMap[pass.id]} <span>${safeText(pass.name)}</span>
+          </div>
           <div style="font-size:12px;color:#475569;line-height:1.35;">${safeText(pass.tagline)}</div>
           <ul style="margin:4px 0 6px;padding-left:0;font-size:11px;list-style:none;">
             ${highlightsHtml}
@@ -233,7 +260,7 @@ export class ShopModal {
             data-buy-sku="${pass.id}"
             ${owned ? 'disabled' : ''}
           >
-            ${owned ? '已拥有 (永久生效)' : `立即解锁 · ${pass.priceRobux} R$`}
+            ${owned ? '已拥有 (永久生效)' : isVoucherActive ? `永久解锁留住特权 · ${pass.priceRobux} R$` : `立即解锁 · ${pass.priceRobux} R$`}
           </button>
         </div>
       `;
@@ -241,7 +268,7 @@ export class ShopModal {
 
     return `
       <div class="rbx-section-bar">
-        <span style="font-size:12px;color:#075985;font-weight:900;">正交 4 Pass 乘法叠加，绝无互噬！全 4 世界免费开放，购买同步累计荣耀阶梯！</span>
+        <span style="font-size:12px;color:#075985;font-weight:900;">正交 5 大黄金 Pass 乘法叠加，绝无互噬！全 4 世界免费开放，购买同步累计荣耀阶梯！</span>
         <button type="button" class="rbx-btn rbx-btn--sm rbx-btn--green" data-grant-robux="1000">+1,000 体验 R$</button>
       </div>
       <div class="card-grid card-grid--two-col">${cards}</div>
@@ -312,7 +339,7 @@ export class ShopModal {
           ${safeText(STARTER_PACK_CONFIG.name)}（仅 ${STARTER_PACK_CONFIG.priceRobux} R$）
         </div>
         <div style="font-size:13px;color:#475569;margin:4px 0 8px;">
-          立刻获赠限定传说神宠 <b>【${safeText(sp.displayName)}】</b> (${sp.baseCoinsPerSec} Coins/s) + 起始球径 <b>+50%</b> + <b>买即直达 Tier 1 星耀新星（+10% 全局金币 & 金色VIP名）</b>！
+          立刻获赠限定传说神宠 <b>【${safeText(sp.displayName)}】</b> (${sp.baseCoinsPerSec} Coins/s) + 起始球径 <b>+50%</b> + <b>10 分钟 P1 随身光束体验券</b> + <b>直达 Tier 1 星耀新星（+10% 全局金币 & 金色VIP名）</b>！
         </div>
         <button
           type="button"
@@ -327,7 +354,7 @@ export class ShopModal {
       <div class="rbx-section-bar">
         <div>
           <div style="font-size:14px;font-weight:900;color:#075985;">模拟 Robux 体验充值台</div>
-          <div style="font-size:11px;color:#475569;">本地网页版免费充 R$，零门槛畅玩全部 4 Pass、5 档荣耀阶梯与全服天空巨像</div>
+          <div style="font-size:11px;color:#475569;">本地网页版免费充 R$，零门槛畅玩全部 5 Pass、5 档荣耀阶梯与全服天空巨像</div>
         </div>
         <div style="display:flex;gap:8px;flex-wrap:wrap;">
           <button type="button" class="rbx-btn rbx-btn--sm rbx-btn--green" data-grant-robux="500">+500 R$</button>
@@ -358,6 +385,7 @@ export class ShopModal {
           <div style="font-size:13px;color:#334155;margin:6px 0;line-height:1.5;">
             <div>• 限定传说宠：<b>${safeText(sp.displayName)}</b>（75 Coins/s 起步）</div>
             <div>• 出生雪球初始直径永久 <b>+50%</b></div>
+            <div>• 赠送 <b>10 分钟 P1 随身光束体验券</b>（随时按 R 原地光束炸宠）</div>
             <div>• 直升 <b>荣耀 Tier 1 星耀新星</b>（金星基地 + 金色聊天名 + <b>+10% 全局金币</b>）</div>
           </div>
           <div style="display:flex;justify-content:center;gap:10px;margin-top:8px;flex-wrap:wrap;">

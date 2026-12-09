@@ -78,6 +78,21 @@ export class UIManager {
         this.callbacks.onToggleAutoRoll();
       } else if (e.code === 'KeyR') {
         this.callbacks.onRecallAndPop();
+      } else if (
+        e.code === 'KeyT' &&
+        this.latestSnapshot &&
+        this.latestSnapshot.canLaunchFrontline &&
+        (!this.latestSnapshot.isOnFloatingIsland ||
+          (this.latestSnapshot.hasPortableBeamAccess &&
+            this.latestSnapshot.frontlineWorldId !== this.latestSnapshot.save.currentWorld))
+      ) {
+        this.callbacks.onLaunchFrontline?.(this.latestSnapshot.frontlineWorldId);
+      } else if (
+        e.code === 'KeyH' &&
+        this.latestSnapshot?.isOnFloatingIsland &&
+        this.latestSnapshot.hasPortableBeamAccess
+      ) {
+        this.callbacks.onReturnToHub?.();
       }
     }
   };
@@ -242,7 +257,10 @@ export class UIManager {
     ) {
       this.shopModal.setTab(subTab);
     }
-    if (modalId === 'upgrades' && (subTab === 'snowball' || subTab === 'tree')) {
+    if (
+      modalId === 'upgrades' &&
+      (subTab === 'snowball' || subTab === 'stamina' || subTab === 'tree')
+    ) {
       this.upgradeModal.setTab(subTab);
     }
     if (modalId === 'inspect_neighbor' && typeof subTab === 'string') {

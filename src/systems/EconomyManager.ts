@@ -10,6 +10,8 @@ import type {
   PrestigeTierConfig,
   ServerEventId,
   SnowballState,
+  TrialPetState,
+  TrialVoucherId,
   UpgradeId,
 } from '../shared/types';
 import { ACHIEVEMENT_MAP } from '../config/achievements';
@@ -30,6 +32,7 @@ import {
 import {
   getMaxEquipSlots,
   getRebirthMultiplier,
+  getSprintCooldownSec as getConfigSprintCooldownSec,
   getTreeCoinsMultiplier,
   getTreeUpgradeCost,
   getUpgradeCost,
@@ -52,6 +55,8 @@ export interface EconomyExternalHooks {
   getAchievementGlobalBonusPct?: () => number;
   getRoomServerAuraPct?: () => number;
   isPotionActive?: (potionId: PotionId) => boolean;
+  getActiveTrialPet?: () => TrialPetState | null;
+  getTrialVoucherRemainingSec?: (id: TrialVoucherId) => number;
 }
 
 export interface GlobalMultiplierBreakdown {
@@ -102,6 +107,7 @@ const SNOWBALL_UPGRADE_IDS: readonly UpgradeId[] = [
   'initial_radius',
   'roll_growth',
   'move_speed',
+  'stamina_boots',
 ] as const;
 
 function formatCompactCoins(amount: number): string {
@@ -142,6 +148,32 @@ export class EconomyManager {
 
   public hasPass(passId: PassId): boolean {
     return this.save.ownedPasses.includes(passId);
+  }
+
+  public hasPortableBeamAccess(now = Date.now()): boolean {
+    if (this.hasPass('pass_e')) return true;
+    if (this.hooks.getTrialVoucherRemainingSec) {
+      return this.hooks.getTrialVoucherRemainingSec('portable_beam') > 0;
+    }
+    return (this.save.activeTrialVouchers?.portable_beam ?? 0) > now;
+  }
+
+  public hasSuperMagnetAccess(now = Date.now()): boolean {
+    if (this.hasPass('pass_b')) return true;
+    if (this.hooks.getTrialVoucherRemainingSec) {
+      return this.hooks.getTrialVoucherRemainingSec('super_magnet') > 0;
+    }
+    return (this.save.activeTrialVouchers?.super_magnet ?? 0) > now;
+  }
+
+  public getSuperMagnetRadiusBonus(now = Date.now()): number {
+    return this.hasSuperMagnetAccess(now)
+      ? (PASS_CONFIGS.pass_b.effects.superMagnetRadiusBonusPct ?? 0.65)
+      : 0;
+  }
+
+  public getSprintCooldownSec(): number {
+    return getConfigSprintCooldownSec(this.getSnowballUpgradeLevel('stamina_boots'));
   }
 
   // ============================================================================
@@ -346,13 +378,63 @@ export class EconomyManager {
     return this.getGlobalMultiplierBreakdown(overrides).totalMultiplier;
   }
 
+  private getMaxUnlockedWorldMultiplier(): number {
+    let maxMult = 1;
+    for (const wid of this.save.unlockedWorlds) {
+      const mult = WORLDS_CONFIG[wid]?.economyTierMultiplier ?? 1;
+      if (Number.isFinite(mult) && mult > maxMult) {
+        maxMult = mult;
+      }
+    }
+    return maxMult;
+  }
+
+  private getCappedTrialPetBaseCoinsPerSec(trialPet: TrialPetState | null | undefined): number {
+    if (!trialPet) return 0;
+    const species = getPetSpecies(trialPet.speciesId);
+    const mutationMult = MUTATION_CONFIGS[trialPet.mutation]?.multiplier ?? 1;
+    const rawTrialBase = species.baseCoinsPerSec * mutationMult;
+    const maxUnlockedWorldMult = this.getMaxUnlockedWorldMultiplier();
+    const capBase = 120 * maxUnlockedWorldMult * 1.5;
+    return Math.min(rawTrialBase, capBase);
+  }
+
+  /**
+   * 计算限时试用神龙的每秒产值（基础产值按玩家最高已解锁世界封顶，再乘全局乘区，不污染正式宠物与图鉴）
+   */
+  public getTrialPetCoinsPerSec(
+    trialPet: TrialPetState | null | undefined,
+    overrides?: {
+      afkStacks?: number;
+      isAuroraParty?: boolean;
+      roomServerAuraPct?: number;
+    }
+  ): number {
+    if (!trialPet) return 0;
+    return Number(
+      (
+        this.getCappedTrialPetBaseCoinsPerSec(trialPet) *
+        this.getGlobalMultiplier(overrides)
+      ).toFixed(2)
+    );
+  }
+
   public getTotalCoinsPerSec(overrides?: {
     afkStacks?: number;
     isAuroraParty?: boolean;
     roomServerAuraPct?: number;
+    trialPet?: TrialPetState | null;
   }): number {
+    const activeTrialPet =
+      overrides?.trialPet !== undefined
+        ? overrides.trialPet
+        : (this.hooks.getActiveTrialPet?.() ?? null);
+    const trialBase = this.getCappedTrialPetBaseCoinsPerSec(activeTrialPet);
     return Number(
-      (this.getBaseEquippedCoinsPerSec() * this.getGlobalMultiplier(overrides)).toFixed(2)
+      (
+        (this.getBaseEquippedCoinsPerSec() + trialBase) *
+        this.getGlobalMultiplier(overrides)
+      ).toFixed(2)
     );
   }
 
@@ -372,7 +454,13 @@ export class EconomyManager {
         return this.save.upgrades.rollGrowthLevel;
       case 'move_speed':
         return this.save.upgrades.moveSpeedLevel;
+      case 'stamina_boots':
+        return this.save.upgrades.staminaBootsLevel ?? 1;
     }
+  }
+
+  public getUpgradeLevel(upgradeId: UpgradeId): number {
+    return this.getSnowballUpgradeLevel(upgradeId);
   }
 
   private setSnowballUpgradeLevel(upgradeId: UpgradeId, level: number): void {
@@ -385,6 +473,9 @@ export class EconomyManager {
         break;
       case 'move_speed':
         this.save.upgrades.moveSpeedLevel = level;
+        break;
+      case 'stamina_boots':
+        this.save.upgrades.staminaBootsLevel = level;
         break;
     }
   }

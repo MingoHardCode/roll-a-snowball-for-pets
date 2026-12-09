@@ -1,6 +1,6 @@
 import * as THREE from 'three';
-import { HOME_BASE_PLOTS } from '../config/worlds';
-import type { WorldId } from '../shared/types';
+import { HOME_BASE_PLOTS, PLAZA_CONFIG, WORLDS_CONFIG } from '../config/worlds';
+import type { PlayableWorldId, PlayerLocomotionMode, WorldId } from '../shared/types';
 import type { FieldFoodEntity, FieldPetEntity } from './SnowballController';
 
 /**
@@ -66,30 +66,101 @@ export class TutorialGuide {
       fieldFoods: readonly FieldFoodEntity[];
       fieldPets: readonly FieldPetEntity[];
       isFullSnowball?: boolean;
+      locomotionMode?: PlayerLocomotionMode;
+      hasPortableBeamAccess?: boolean;
+      highestUnlockedWorld?: PlayableWorldId;
+      frontlineCannonWorldPos?: THREE.Vector3 | null;
+      frontlineGuideRemainingSec?: number;
     }
   ): void {
+    const highestWorld = params.highestUnlockedWorld ?? 'w1';
+    const isFloatingIsland =
+      params.activeWorldId === 'w2' ||
+      params.activeWorldId === 'w3' ||
+      params.activeWorldId === 'w4';
     const showFullGuide = Boolean(params.isFullSnowball);
-    const showBeginnerGuide =
-      !params.firstPopCompleted && (params.activeWorldId === 'w1' || params.activeWorldId === 'plaza');
+    const showFrontlineCannonGuide =
+      highestWorld !== 'w1' &&
+      !isFloatingIsland &&
+      params.locomotionMode === 'walking' &&
+      !showFullGuide &&
+      (params.frontlineGuideRemainingSec ?? 0) > 0 &&
+      Boolean(params.frontlineCannonWorldPos);
+    const showBeginnerGuide = !params.firstPopCompleted && highestWorld === 'w1';
 
-    if (!showFullGuide && !showBeginnerGuide) {
+    if (!showFullGuide && !showFrontlineCannonGuide && !showBeginnerGuide) {
       this.root.visible = false;
       return;
     }
 
     this.elapsed += dt;
+
+    // 浮岛满球：若持有 P1 随身光束则在球旁绕圈高亮绿环；否则指引滚向南端免费回收炸宠圈
+    if (isFloatingIsland && showFullGuide) {
+      if (params.hasPortableBeamAccess) {
+        this.root.visible = true;
+        this.arrowMat.color.set('#4ade80');
+        this.arrowMat.emissive.set('#22c55e');
+        this.ringMat.color.set('#4ade80');
+
+        const orbitRadius = Math.max(2.4, params.ballDiameter * 0.5 + 1.8);
+        for (let i = 0; i < this.arrows.length; i++) {
+          const arrow = this.arrows[i]!;
+          const angle = this.elapsed * 2.2 + (i / this.arrows.length) * Math.PI * 2;
+          arrow.position.set(
+            params.ballPos.x + Math.cos(angle) * orbitRadius,
+            0.48,
+            params.ballPos.z + Math.sin(angle) * orbitRadius
+          );
+          arrow.rotation.y = Math.atan2(-Math.sin(angle), Math.cos(angle));
+          const pulse = 0.88 + Math.sin(this.elapsed * 6 + i * 1.1) * 0.18;
+          arrow.scale.setScalar(pulse);
+        }
+
+        this.targetRing.position.set(params.ballPos.x, 0.48, params.ballPos.z);
+        const ringBase = Math.max(1.2, (params.ballDiameter * 0.5 + 1.2) / 1.8);
+        this.targetRing.scale.setScalar(ringBase * (1 + Math.sin(this.elapsed * 5.5) * 0.12));
+        return;
+      }
+    }
+
     let targetX: number | null = null;
     let targetZ: number | null = null;
     let targetIsHomePad = false;
 
-    // 满球常驻指引 OR 新手阶段 3（已粘 >=3 只宠）-> 绿色流光箭头直指 Slot 0 皮纳塔圆盘回家炸宠！
-    if (showFullGuide || params.stuckPetCount >= 3) {
+    // 已解锁 W2+ 的大佬在居民区步行时：前数秒鎏金光箭直指自家右侧空降炮（绝不再指 W1 新手村）
+    if (showFrontlineCannonGuide && params.frontlineCannonWorldPos) {
+      targetX = params.frontlineCannonWorldPos.x;
+      targetZ = params.frontlineCannonWorldPos.z;
+    }
+
+    if (targetX === null && isFloatingIsland && showFullGuide) {
+      const cfg = WORLDS_CONFIG[params.activeWorldId];
+      if (cfg.islandPads) {
+        targetX = cfg.center.x + cfg.islandPads.recyclePadOffset.x;
+        targetZ = cfg.center.z + cfg.islandPads.recyclePadOffset.z;
+        targetIsHomePad = true;
+      }
+    }
+
+    // 满球常驻指引 OR 新手阶段 3（已粘 >=3 只宠）-> 绿色流光箭头直指起跑线南侧/Slot 0 回家自动炸宠！
+    if (targetX === null && (showFullGuide || params.stuckPetCount >= 3)) {
       const home = HOME_BASE_PLOTS[0];
       if (home) {
         targetX = home.origin.x + home.pinataPadOffset.x;
         targetZ = home.origin.z + home.pinataPadOffset.z;
         targetIsHomePad = true;
       }
+    }
+
+    // 新手阶段 0：尚在广场步行态 -> 引导直奔 Slot 0 门前红色加速通道北上穿过起跑线
+    if (
+      targetX === null &&
+      params.locomotionMode === 'walking' &&
+      params.ballPos.z > PLAZA_CONFIG.startLineZ
+    ) {
+      targetX = HOME_BASE_PLOTS[0]?.origin.x ?? -17;
+      targetZ = -8;
     }
 
     // 阶段 2：已有食物/初始球径足够 -> 引导最近的可粘宠物
@@ -143,10 +214,20 @@ export class TutorialGuide {
     const nx = dx / dist;
     const nz = dz / dist;
 
-    const arrowColor = targetIsHomePad ? '#4ade80' : '#fde047';
+    const arrowColor = showFrontlineCannonGuide
+      ? '#facc15'
+      : targetIsHomePad
+        ? '#4ade80'
+        : '#fde047';
+    const emissiveColor = showFrontlineCannonGuide
+      ? '#f59e0b'
+      : targetIsHomePad
+        ? '#22c55e'
+        : '#f59e0b';
     this.arrowMat.color.set(arrowColor);
-    this.arrowMat.emissive.set(targetIsHomePad ? '#22c55e' : '#f59e0b');
+    this.arrowMat.emissive.set(emissiveColor);
     this.ringMat.color.set(arrowColor);
+    this.ringMat.emissive.set(emissiveColor);
 
     const startOffset = Math.max(1.6, params.ballDiameter * 0.5 + 1.0);
     const span = Math.max(2, Math.min(18, dist - startOffset - 1.2));
@@ -158,7 +239,7 @@ export class TutorialGuide {
       const along = startOffset + t * span;
       arrow.position.set(
         params.ballPos.x + nx * along,
-        0.24,
+        0.48,
         params.ballPos.z + nz * along
       );
       arrow.rotation.y = yaw;
@@ -166,8 +247,10 @@ export class TutorialGuide {
       arrow.scale.setScalar(pulse);
     }
 
-    this.targetRing.position.set(targetX, 0.22, targetZ);
-    const ringScale = (targetIsHomePad ? 2.2 : 1.0) * (1 + Math.sin(this.elapsed * 5.5) * 0.14);
+    this.targetRing.position.set(targetX, 0.46, targetZ);
+    const ringScale =
+      (targetIsHomePad || showFrontlineCannonGuide ? 2.2 : 1.0) *
+      (1 + Math.sin(this.elapsed * 5.5) * 0.14);
     this.targetRing.scale.setScalar(ringScale);
   }
 }
