@@ -76,7 +76,7 @@ npm run audit:ui
 
 ```text
 ├── .agents/
-│   ├── plugins/roblox-game-studio/ # 12 人 Roblox 爆款工作室插件 (v2.0.0 编制 + roblox-hit-review / roblox-luau-porting 双技能)
+│   ├── plugins/roblox-game-studio/ # 13 人全年龄段 Roblox 爆款工作室插件 (v2.1.0 编制 + roblox-hit-review / roblox-luau-porting 双技能)
 │   └── skills/                     # Roblox Modern Toy-Box UI 设计规范与静态审计脚本
 ├── docs/
 │   ├── GDD.md             # 完整游戏策划总纲（世界、宠物、数值、商业化、LiveOps）
@@ -105,8 +105,8 @@ npm run audit:ui
 
 ---
 
-## 五、 内嵌 Roblox 爆款工作室插件（`.agents/plugins/roblox-game-studio/` v2.0.0）
+## 五、 内嵌 Roblox 爆款工作室插件（`.agents/plugins/roblox-game-studio/` v2.1.0）
 
-仓库内置 **12 人 Roblox 爆款研发工作室插件与双核心技能**，确保后续迭代与 Roblox Studio 移植保持统一生产规范：
-- **12 人严格文件分工**：`studio-pm`、`game-designer`、`growth-monetization`（增长与商业化一票否决）、`playtest-critic`（只读毒舌试玩挑刺）、`roblox-luau-architect`（Rojo/ProfileStore/Luau 架构）、`art-director`、`artist-3d`、`vfx-audio`、`dev-core`、`dev-systems`、`ui-designer`、`qa-tester`。
+仓库内置 **13 人全年龄段 Roblox 爆款与商业化研发工作室插件与双核心技能**，确保后续迭代与 Roblox Studio 移植保持统一生产规范：
+- **13 人严格文件分工**：`studio-pm`、`game-designer`、`growth-monetization`（增长与商业化一票否决）、`playtest-critic`（全年龄段只读试玩挑刺）、`spender-critic`（付费玩家与商业化体验只读验货）、`roblox-luau-architect`（Rojo/ProfileStore/Luau 架构）、`art-director`、`artist-3d`、`vfx-audio`、`dev-core`、`dev-systems`、`ui-designer`、`qa-tester`。
 - **双核心技能**：[`roblox-hit-review`](.agents/plugins/roblox-game-studio/skills/roblox-hit-review/SKILL.md)（5 维爆款发版预审评分）与 [`roblox-luau-porting`](.agents/plugins/roblox-game-studio/skills/roblox-luau-porting/SKILL.md)（TS → Luau / Rojo 服务端权威 1:1 映射）。
