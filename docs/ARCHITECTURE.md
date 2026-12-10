@@ -1,5 +1,8 @@
 # 🏗️ 《滚雪球粘万兽！》技术架构与 Roblox Studio 1:1 复刻指南 (`ARCHITECTURE.md`)
 
+> [!NOTE]
+> **V6「十字环岛」地图已采纳（待开发）**，规格与需改模块清单见 [V6_CROSSROAD_MAP_SPEC.md](./V6_CROSSROAD_MAP_SPEC.md)。下面的空间布局章节仍是当前代码的 **V5 实现**，会在 V6 开发完成后替换。
+
 > **工程技术栈**：Vite 6 + TypeScript 5（严格模式）+ Three.js 0.170 + Procedural Canvas Textures + Web Audio API（零外部贴图、模型与音频文件，零网络 404）。
 > **V5 核心空间与性能架构**：**一排 4 户 `28×28m` 联排前院（`z=44`, 6m 巷距）× 门前横向商业开箱长街（`z=16`, 限高 `<= 3.5m`）× 步行/滚球 6m 迟滞状态机 × 云端 3 岛高空 `fog: false` LOD 天际线 × 3 远距按需流式宽阔浮岛（间距 `>= 2,400m` / Roblox `>= 2,000 studs`）**，客户端显存与活跃实体恒定 **`O(1)`**，支撑 10–50+ 主题世界稳 **`60 FPS`**。
 

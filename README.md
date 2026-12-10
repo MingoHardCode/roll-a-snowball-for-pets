@@ -8,6 +8,7 @@
 
 - **「滚 · 粘 · 炸」爽感物理循环**：推雪球吃糖果极速膨胀 → 把满地踢腿的 Q 版小动物粘在雪球外表面旋转 → 按 `R` 或点右下【回家炸宠】回基地发光圆盘炸开，更强神兽自动上展示台持续秒产金币，装入雪橇手动摇铃发车享 `1.5x` 奖励！
 - **940m 一体化无缝纵深大世界 + 6 人神兽炫耀大道**：
+  - 🗺️ **V6「十字环岛」4 人地图已采纳（待开发，当前代码仍为 V5）**，规格见 [docs/V6_CROSSROAD_MAP_SPEC.md](./docs/V6_CROSSROAD_MAP_SPEC.md)。
   - 全服 6 名玩家**永远在同一张连续大地图游玩**：南端炫耀大道居中出生，右前方 `FrostyBloxer`（Tier 4 黄金水晶宫殿 + 8 只发光变异巨兽 + 冲天稀有光柱）与左前方 `SantaClaus_Pro`（Tier 3 极光宫殿 + 6 只神兽）第 0 帧即入画；支持点击排行榜或 3D 基地直接弹出 **【围观神兽展厅】**。
   - 一路向北贯通 4 大反差主题区：**W1 北极雪坡 (`1x`)** → **W2 热带圣诞海岛 (`6x`)** → **W3 赛博玩具宇宙 (`48x`)** → **W4 跨年烟花元宝城 (`300x`)**，东西翼同图集成 **3D Top-3 领奖台 / 篝火挂机圈 / 50m 巨型大嘴 Boss**；AI 玩家真实活跃在 W1–W4 全区赛道并定时 `R` 回家炸宠炫耀。
 - **爆款级 Roblox 低模美术大升级（v3.0）**：
@@ -81,6 +82,8 @@ npm run audit:ui
 ├── docs/
 │   ├── GDD.md             # 完整游戏策划总纲（世界、宠物、数值、商业化、LiveOps）
 │   ├── ARCHITECTURE.md    # 工程架构、模块职责与 1:1 Roblox Studio Luau 映射指南
+│   ├── V6_CROSSROAD_MAP_SPEC.md # V6 十字环岛地图规格（已采纳、待开发）
+│   ├── images/v6/         # V6 中文蓝图、鸟瞰渲染与环岛视角图
 │   └── QA_Report.md       # 终版 5 项门禁、18/18 单测与三视口 Chromium 实机验收报告
 ├── src/
 │   ├── shared/            # 全局 TypeScript 领域契约与快照接口 (types.ts)
@@ -101,6 +104,7 @@ npm run audit:ui
 - 📘 **策划全案**：[docs/GDD.md](./docs/GDD.md)
 - 🏗️ **技术架构 & Roblox 复刻指南**：[docs/ARCHITECTURE.md](./docs/ARCHITECTURE.md)
 - 🧪 **终版 QA 验收报告**：[docs/QA_Report.md](./docs/QA_Report.md)
+- 🗺️ **V6 十字环岛地图规格（已采纳、待开发）**：[docs/V6_CROSSROAD_MAP_SPEC.md](./docs/V6_CROSSROAD_MAP_SPEC.md)
 
 
 ---
