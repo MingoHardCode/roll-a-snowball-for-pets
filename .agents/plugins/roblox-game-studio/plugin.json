@@ -1,11 +1,11 @@
 {
   "name": "roblox-game-studio",
   "displayName": "Roblox Game Studio Team",
-  "version": "2.1.0",
-  "description": "13-specialist all-ages Roblox front-page low-poly & Modern Toy-Box game studio team + dual skills (roblox-hit-review, roblox-luau-porting) for 《滚雪球粘万兽！》.",
+  "version": "3.1.0",
+  "description": "16-specialist dual-track (Roblox Studio Ultimate Lean --!strict Luau/Rojo + Web Three.js) V6.6 front-page game studio team + 5 core skills (roblox-hit-review, roblox-luau-porting, roblox-asset-hotswap, roblox-monetization-liveops, roblox-studio-toolchain) with 5-Layer Financial Zero-Data-Loss & Zero-Dropped-Payment protection for 《滚雪球粘万兽！》.",
   "suggestedPrompts": [
-    "拉起 13 人全年龄段 Roblox 爆款工作室全员做新玩法策划、Luau 可移植评审与 roblox-hit-review 预审",
-    "让 art-director、artist-3d、vfx-audio 和 ui-designer 联手打磨 QCTR 首帧爆点与短视频整活名场面",
-    "执行 playtest-critic 全年龄段挑刺 + spender-critic 付费体验验货 + growth-monetization 否决预审，并通过 qa-tester 四道门禁验收"
+    "按 Ultimate Lean 架构与 5 层零丢档/零掉单协议推进 V6.6 Roblox Rojo + --!strict Luau 底座与服务开发（roblox-luau-architect、dev-systems、roblox-client-dev、roblox-ui-dev、vfx-audio 协同）",
+    "按 roblox-asset-hotswap 契约并行推进 V6.6 十字环岛、零天花板三段式基地与 4 瓣动态雪道 3D 资产热插拔替换，并打磨 QCTR 与 Shorts 整活爆点",
+    "执行 playtest-critic + spender-critic + growth-monetization + roblox-security-qa + qa-tester 全流程发版验收（Web 4 门禁 + Roblox 5 门禁 + 支付压测）"
   ]
 }

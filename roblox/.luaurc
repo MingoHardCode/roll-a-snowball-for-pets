@@ -1,0 +1,13 @@
+{
+  "languageMode": "strict",
+  "lint": {
+    "*": true
+  },
+  "aliases": {
+    "shared": "./src/shared",
+    "config": "./src/config",
+    "server": "./src/server",
+    "client": "./src/client",
+    "gui": "./src/gui"
+  }
+}

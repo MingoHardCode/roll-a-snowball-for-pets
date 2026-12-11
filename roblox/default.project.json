@@ -1,0 +1,80 @@
+{
+  "name": "RollASnowballForPets",
+  "tree": {
+    "$className": "DataModel",
+    "Workspace": {
+      "$className": "Workspace",
+      "$properties": {
+        "StreamingEnabled": true,
+        "StreamingMinRadius": 160,
+        "StreamingTargetRadius": 768
+      },
+      "Hub": {
+        "$className": "Folder"
+      },
+      "ArmsFolder": {
+        "$className": "Folder"
+      },
+      "CloudSea": {
+        "$className": "Folder"
+      },
+      "ActivePools": {
+        "$className": "Folder"
+      }
+    },
+    "Lighting": {
+      "$className": "Lighting",
+      "$properties": {
+        "Brightness": 2.85,
+        "ClockTime": 14.5,
+        "GlobalShadows": true,
+        "ShadowSoftness": 0.28
+      }
+    },
+    "ReplicatedStorage": {
+      "$className": "ReplicatedStorage",
+      "Shared": {
+        "$path": "src/shared"
+      },
+      "Config": {
+        "$path": "src/config"
+      },
+      "Assets": {
+        "$className": "Folder"
+      },
+      "Remotes": {
+        "$className": "Folder"
+      }
+    },
+    "ServerStorage": {
+      "$className": "ServerStorage",
+      "TrackThemes": {
+        "$className": "Folder"
+      },
+      "YardStageModels": {
+        "$className": "Folder"
+      }
+    },
+    "ServerScriptService": {
+      "$className": "ServerScriptService",
+      "Server": {
+        "$path": "src/server"
+      }
+    },
+    "StarterPlayer": {
+      "$className": "StarterPlayer",
+      "StarterPlayerScripts": {
+        "$className": "StarterPlayerScripts",
+        "Client": {
+          "$path": "src/client"
+        }
+      }
+    },
+    "StarterGui": {
+      "$className": "StarterGui",
+      "ToyBoxGui": {
+        "$path": "src/gui"
+      }
+    }
+  }
+}

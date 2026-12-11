@@ -24,3 +24,11 @@ Thumbs.db
 .idea/
 .vscode/*
 !.vscode/extensions.json
+
+# Roblox Studio / Rojo / Wally generated artifacts
+roblox/Packages/
+roblox/ServerPackages/
+roblox/*.rbxl
+roblox/*.rbxlx
+roblox/sourcemap.json
+roblox/globalTypes.d.luau

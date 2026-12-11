@@ -1,0 +1,10 @@
+# Rokit toolchain manifest for Roll A Snowball For Pets! (V6.6)
+# Run `rokit install` inside `roblox/` to install all pinned CLI tools.
+
+[tools]
+rojo = "rojo-rbx/rojo@7.7.1"
+wally = "UpliftGames/wally@0.3.2"
+selene = "Kampfkarren/selene@0.32.0"
+stylua = "JohnnyMorganz/StyLua@2.6.0"
+luau-lsp = "JohnnyMorganz/luau-lsp@1.42.0"
+lune = "lune-org/lune@0.10.2"
