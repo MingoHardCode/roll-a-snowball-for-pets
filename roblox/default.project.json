@@ -2,28 +2,40 @@
   "name": "RollASnowballForPets",
   "tree": {
     "$className": "DataModel",
+    "HttpService": {
+      "$className": "HttpService",
+      "$properties": {
+        "HttpEnabled": true
+      }
+    },
     "Workspace": {
       "$className": "Workspace",
+      "$ignoreUnknownInstances": true,
       "$properties": {
         "StreamingEnabled": true,
         "StreamingMinRadius": 160,
         "StreamingTargetRadius": 768
       },
       "Hub": {
-        "$className": "Folder"
+        "$className": "Folder",
+        "$ignoreUnknownInstances": true
       },
       "ArmsFolder": {
-        "$className": "Folder"
+        "$className": "Folder",
+        "$ignoreUnknownInstances": true
       },
       "CloudSea": {
-        "$className": "Folder"
+        "$className": "Folder",
+        "$ignoreUnknownInstances": true
       },
       "ActivePools": {
-        "$className": "Folder"
+        "$className": "Folder",
+        "$ignoreUnknownInstances": true
       }
     },
     "Lighting": {
       "$className": "Lighting",
+      "$ignoreUnknownInstances": true,
       "$properties": {
         "Brightness": 2.85,
         "ClockTime": 14.5,
@@ -33,6 +45,10 @@
     },
     "ReplicatedStorage": {
       "$className": "ReplicatedStorage",
+      "$ignoreUnknownInstances": true,
+      "Packages": {
+        "$path": "Packages"
+      },
       "Shared": {
         "$path": "src/shared"
       },
@@ -40,25 +56,57 @@
         "$path": "src/config"
       },
       "Assets": {
-        "$className": "Folder"
+        "$className": "Folder",
+        "$ignoreUnknownInstances": true
       },
       "Remotes": {
-        "$className": "Folder"
+        "$className": "Folder",
+        "$ignoreUnknownInstances": true
       }
     },
     "ServerStorage": {
       "$className": "ServerStorage",
+      "$ignoreUnknownInstances": true,
+      "AssetKit": {
+        "$className": "Folder",
+        "$ignoreUnknownInstances": true
+      },
       "TrackThemes": {
-        "$className": "Folder"
+        "$className": "Folder",
+        "$ignoreUnknownInstances": true
       },
       "YardStageModels": {
-        "$className": "Folder"
+        "$className": "Folder",
+        "$ignoreUnknownInstances": true
+      },
+      "SceneManifests": {
+        "$className": "Folder",
+        "prop_catalog": {
+          "$path": "../assets/02_prop_catalog/prop_catalog.json"
+        },
+        "lobby_placements": {
+          "$path": "../assets/04_scene_layout/lobby_placements.json"
+        },
+        "w1_xmas_placements": {
+          "$path": "../assets/04_scene_layout/w1_xmas_placements.json"
+        }
       }
     },
     "ServerScriptService": {
       "$className": "ServerScriptService",
+      "$ignoreUnknownInstances": true,
+      "ServerPackages": {
+        "$path": "ServerPackages"
+      },
       "Server": {
         "$path": "src/server"
+      },
+      "Tools": {
+        "$className": "Folder",
+        "$ignoreUnknownInstances": true,
+        "SceneReconstructor": {
+          "$path": "../assets/04_scene_layout/SceneReconstructor.luau"
+        }
       }
     },
     "StarterPlayer": {

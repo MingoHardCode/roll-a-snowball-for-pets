@@ -32,3 +32,13 @@ roblox/*.rbxl
 roblox/*.rbxlx
 roblox/sourcemap.json
 roblox/globalTypes.d.luau
+
+# Heavy local 3D binary assets & Studio scene builds (kept locally, manifests/scripts remain tracked)
+assets/01_scene_renders/
+assets/03_props/**/*.glb
+assets/03_props/**/*.png
+assets/03_props/**/*.jpg
+assets/03_props/**/*.webp
+assets/**/*.rbxl
+assets/**/*.rbxlx
+assets/**/*.rbxlx.lock

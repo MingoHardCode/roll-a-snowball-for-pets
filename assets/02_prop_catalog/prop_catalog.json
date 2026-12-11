@@ -1,0 +1,2063 @@
+{
+  "schema_version": "1.0.0",
+  "project": "Roll A Snowball For Pets! (V6.6)",
+  "scale_studs_per_meter": 4,
+  "canonical_orientation": {
+    "front_axis": "-Z",
+    "up_axis": "+Y",
+    "right_axis": "+X",
+    "pivot": "bottom_center"
+  },
+  "summary": {
+    "total_entries": 79,
+    "native_parts": 30,
+    "roblox_native_rigs": 3,
+    "mesh_tripo_meshy": 46,
+    "total_canonical_placements": 226,
+    "zones": [
+      "lobby_hub",
+      "boss_arena",
+      "player_yard",
+      "w1_xmas_track"
+    ]
+  },
+  "props": [
+    {
+      "asset_id": "NATIVE_HUB_GRASS_DISC",
+      "name": "Hub Inner Market Grass Disc",
+      "zone": "lobby_hub",
+      "build_type": "native_part",
+      "size_studs": [
+        128,
+        0.12,
+        128
+      ],
+      "pivot": "bottom_center",
+      "front_axis": "-Z",
+      "tri_budget": 128,
+      "collision_fidelity": "Default",
+      "can_collide": true,
+      "streaming_mode": "Default",
+      "instance_count": 1,
+      "priority": "P0",
+      "color_hex": "#7ED957",
+      "material": "SmoothPlastic",
+      "shape": "Cylinder",
+      "tags": [
+        "HubFloor",
+        "Stud2D"
+      ]
+    },
+    {
+      "asset_id": "NATIVE_HUB_SPEED_RING",
+      "name": "Hub 1.35x Speed Boulevard Ring",
+      "zone": "lobby_hub",
+      "build_type": "native_part",
+      "size_studs": [
+        208,
+        2,
+        208
+      ],
+      "pivot": "bottom_center",
+      "front_axis": "-Z",
+      "tri_budget": 192,
+      "collision_fidelity": "Default",
+      "can_collide": true,
+      "streaming_mode": "Default",
+      "instance_count": 1,
+      "priority": "P0",
+      "color_hex": "#FFFDF7",
+      "material": "SmoothPlastic",
+      "shape": "Cylinder",
+      "tags": [
+        "SpeedRing",
+        "HubBoulevard",
+        "Stud2D"
+      ]
+    },
+    {
+      "asset_id": "NATIVE_HUB_CROSSWALK",
+      "name": "Hub Cardinal Axis Marble Crosswalk",
+      "zone": "lobby_hub",
+      "build_type": "native_part",
+      "size_studs": [
+        40,
+        0.03,
+        36
+      ],
+      "pivot": "bottom_center",
+      "front_axis": "-Z",
+      "tri_budget": 12,
+      "collision_fidelity": "Box",
+      "can_collide": true,
+      "streaming_mode": "Default",
+      "instance_count": 4,
+      "priority": "P0",
+      "color_hex": "#FFFDF7",
+      "material": "SmoothPlastic",
+      "shape": "Block",
+      "tags": [
+        "HubWalkway",
+        "Stud2D"
+      ]
+    },
+    {
+      "asset_id": "NATIVE_HUB_CENTER_PLAZA",
+      "name": "Hub Central Fountain Plaza Pad",
+      "zone": "lobby_hub",
+      "build_type": "native_part",
+      "size_studs": [
+        40,
+        0.03,
+        40
+      ],
+      "pivot": "bottom_center",
+      "front_axis": "-Z",
+      "tri_budget": 12,
+      "collision_fidelity": "Box",
+      "can_collide": true,
+      "streaming_mode": "Default",
+      "instance_count": 1,
+      "priority": "P0",
+      "color_hex": "#FFFDF7",
+      "material": "SmoothPlastic",
+      "shape": "Block",
+      "tags": [
+        "HubCenterPlaza",
+        "Stud2D"
+      ]
+    },
+    {
+      "asset_id": "NATIVE_HUB_ALCOVE_PAD",
+      "name": "Hub Outer Easter Egg Alcove Pad",
+      "zone": "lobby_hub",
+      "build_type": "native_part",
+      "size_studs": [
+        35,
+        2,
+        35
+      ],
+      "pivot": "bottom_center",
+      "front_axis": "-Z",
+      "tri_budget": 96,
+      "collision_fidelity": "Default",
+      "can_collide": true,
+      "streaming_mode": "Default",
+      "instance_count": 3,
+      "priority": "P1",
+      "color_hex": "#7ED957",
+      "material": "SmoothPlastic",
+      "shape": "Cylinder",
+      "tags": [
+        "HubAlcove",
+        "Stud2D"
+      ]
+    },
+    {
+      "asset_id": "NATIVE_BOSS_BRIDGE_DECK",
+      "name": "NE 45-Deg Boss Wooden Bridge Deck",
+      "zone": "boss_arena",
+      "build_type": "native_part",
+      "size_studs": [
+        24,
+        2,
+        94
+      ],
+      "pivot": "bottom_center",
+      "front_axis": "-Z",
+      "tri_budget": 12,
+      "collision_fidelity": "Box",
+      "can_collide": true,
+      "streaming_mode": "Default",
+      "instance_count": 1,
+      "priority": "P0",
+      "color_hex": "#D97706",
+      "material": "SmoothPlastic",
+      "shape": "Block",
+      "tags": [
+        "BossBridge"
+      ]
+    },
+    {
+      "asset_id": "NATIVE_BOSS_ARENA_DECK",
+      "name": "NE Boss Circular Ice-Dragon Arena Deck",
+      "zone": "boss_arena",
+      "build_type": "native_part",
+      "size_studs": [
+        192,
+        2,
+        192
+      ],
+      "pivot": "bottom_center",
+      "front_axis": "-Z",
+      "tri_budget": 192,
+      "collision_fidelity": "Default",
+      "can_collide": true,
+      "streaming_mode": "Default",
+      "instance_count": 1,
+      "priority": "P0",
+      "color_hex": "#F8FAFC",
+      "material": "SmoothPlastic",
+      "shape": "Cylinder",
+      "tags": [
+        "BossArena",
+        "Stud2D"
+      ]
+    },
+    {
+      "asset_id": "NATIVE_YARD_ZONEA_BASE",
+      "name": "Yard Zone A Grass Plot Base",
+      "zone": "player_yard",
+      "build_type": "native_part",
+      "size_studs": [
+        128,
+        2,
+        72
+      ],
+      "pivot": "bottom_center",
+      "front_axis": "-Z",
+      "tri_budget": 12,
+      "collision_fidelity": "Box",
+      "can_collide": true,
+      "streaming_mode": "Default",
+      "instance_count": 1,
+      "priority": "P0",
+      "color_hex": "#7ED957",
+      "material": "SmoothPlastic",
+      "shape": "Block",
+      "tags": [
+        "YardZoneA",
+        "Stud2D"
+      ]
+    },
+    {
+      "asset_id": "NATIVE_YARD_RED_CARPET",
+      "name": "Yard Central 40-Stud Open Red Carpet",
+      "zone": "player_yard",
+      "build_type": "native_part",
+      "size_studs": [
+        40,
+        0.1,
+        128
+      ],
+      "pivot": "bottom_center",
+      "front_axis": "-Z",
+      "tri_budget": 12,
+      "collision_fidelity": "Box",
+      "can_collide": false,
+      "streaming_mode": "Default",
+      "instance_count": 1,
+      "priority": "P0",
+      "color_hex": "#FB7185",
+      "material": "SmoothPlastic",
+      "shape": "Block",
+      "tags": [
+        "RedCarpet",
+        "Stud2D"
+      ]
+    },
+    {
+      "asset_id": "NATIVE_YARD_TERRACE_T1",
+      "name": "Zone A Stage 2 Open Terrace Tier 1",
+      "zone": "player_yard",
+      "build_type": "native_part",
+      "size_studs": [
+        14,
+        1.6,
+        48
+      ],
+      "pivot": "bottom_center",
+      "front_axis": "-Z",
+      "tri_budget": 12,
+      "collision_fidelity": "Box",
+      "can_collide": true,
+      "streaming_mode": "Default",
+      "instance_count": 2,
+      "priority": "P0",
+      "color_hex": "#FFFDF7",
+      "material": "SmoothPlastic",
+      "shape": "Block",
+      "tags": [
+        "TerraceSlot",
+        "ZoneATerrace",
+        "ZeroCeiling"
+      ]
+    },
+    {
+      "asset_id": "NATIVE_YARD_TERRACE_T2",
+      "name": "Zone A Stage 2 Open Terrace Tier 2",
+      "zone": "player_yard",
+      "build_type": "native_part",
+      "size_studs": [
+        14,
+        7.2,
+        48
+      ],
+      "pivot": "bottom_center",
+      "front_axis": "-Z",
+      "tri_budget": 12,
+      "collision_fidelity": "Box",
+      "can_collide": true,
+      "streaming_mode": "Default",
+      "instance_count": 2,
+      "priority": "P0",
+      "color_hex": "#FFFDF7",
+      "material": "SmoothPlastic",
+      "shape": "Block",
+      "tags": [
+        "TerraceSlot",
+        "ZoneATerrace",
+        "ZeroCeiling"
+      ]
+    },
+    {
+      "asset_id": "NATIVE_YARD_TERRACE_T3",
+      "name": "Zone A Stage 2 Open Terrace Tier 3",
+      "zone": "player_yard",
+      "build_type": "native_part",
+      "size_studs": [
+        14,
+        14.4,
+        44
+      ],
+      "pivot": "bottom_center",
+      "front_axis": "-Z",
+      "tri_budget": 12,
+      "collision_fidelity": "Box",
+      "can_collide": true,
+      "streaming_mode": "Default",
+      "instance_count": 2,
+      "priority": "P0",
+      "color_hex": "#FDE68A",
+      "material": "SmoothPlastic",
+      "shape": "Block",
+      "tags": [
+        "TerraceSlot",
+        "ZoneATerrace",
+        "ZeroCeiling"
+      ]
+    },
+    {
+      "asset_id": "NATIVE_YARD_DIVIDER_BAND",
+      "name": "Zone A/B Cream-Gold Divider Band Floor",
+      "zone": "player_yard",
+      "build_type": "native_part",
+      "size_studs": [
+        128,
+        2,
+        8
+      ],
+      "pivot": "bottom_center",
+      "front_axis": "-Z",
+      "tri_budget": 12,
+      "collision_fidelity": "Box",
+      "can_collide": true,
+      "streaming_mode": "Default",
+      "instance_count": 1,
+      "priority": "P0",
+      "color_hex": "#FACC15",
+      "material": "SmoothPlastic",
+      "shape": "Block",
+      "tags": [
+        "DividerBand",
+        "Stud2D"
+      ]
+    },
+    {
+      "asset_id": "NATIVE_YARD_ZONEB_SANDSTONE",
+      "name": "Zone B Warm Sandstone Forecourt Floor",
+      "zone": "player_yard",
+      "build_type": "native_part",
+      "size_studs": [
+        128,
+        2,
+        48
+      ],
+      "pivot": "bottom_center",
+      "front_axis": "-Z",
+      "tri_budget": 12,
+      "collision_fidelity": "Box",
+      "can_collide": true,
+      "streaming_mode": "Default",
+      "instance_count": 1,
+      "priority": "P0",
+      "color_hex": "#FEF9C3",
+      "material": "SmoothPlastic",
+      "shape": "Block",
+      "tags": [
+        "YardZoneB",
+        "Stud2D"
+      ]
+    },
+    {
+      "asset_id": "NATIVE_YARD_APRON_PAD",
+      "name": "Yard-to-Track Transition Apron Pad",
+      "zone": "player_yard",
+      "build_type": "native_part",
+      "size_studs": [
+        136,
+        2,
+        16
+      ],
+      "pivot": "bottom_center",
+      "front_axis": "-Z",
+      "tri_budget": 12,
+      "collision_fidelity": "Box",
+      "can_collide": true,
+      "streaming_mode": "Default",
+      "instance_count": 1,
+      "priority": "P0",
+      "color_hex": "#FFFDF7",
+      "material": "SmoothPlastic",
+      "shape": "Block",
+      "tags": [
+        "YardApron",
+        "Stud2D"
+      ]
+    },
+    {
+      "asset_id": "NATIVE_YARD_SKY_ISLAND",
+      "name": "Stage 3 Floating Titan Sky Island Disc",
+      "zone": "player_yard",
+      "build_type": "native_part",
+      "size_studs": [
+        28,
+        4,
+        28
+      ],
+      "pivot": "bottom_center",
+      "front_axis": "-Z",
+      "tri_budget": 96,
+      "collision_fidelity": "Default",
+      "can_collide": true,
+      "streaming_mode": "Default",
+      "instance_count": 4,
+      "priority": "P1",
+      "color_hex": "#FFFDF7",
+      "material": "SmoothPlastic",
+      "shape": "Cylinder",
+      "tags": [
+        "SkyIslandSlot",
+        "ZeroCeiling"
+      ]
+    },
+    {
+      "asset_id": "NATIVE_YARD_RAINBOW_BRIDGE",
+      "name": "Stage 3 Short Rainbow Cloud Bridge",
+      "zone": "player_yard",
+      "build_type": "native_part",
+      "size_studs": [
+        8,
+        1,
+        6
+      ],
+      "pivot": "bottom_center",
+      "front_axis": "-Z",
+      "tri_budget": 12,
+      "collision_fidelity": "Box",
+      "can_collide": true,
+      "streaming_mode": "Default",
+      "instance_count": 4,
+      "priority": "P1",
+      "color_hex": "#38BDF8",
+      "material": "Neon",
+      "shape": "Block",
+      "tags": [
+        "SkyIslandBridge"
+      ]
+    },
+    {
+      "asset_id": "NATIVE_STEP_PAD_SM",
+      "name": "Small Neon STEP Trigger Pad (r=3.4 studs)",
+      "zone": "lobby_hub",
+      "build_type": "native_part",
+      "size_studs": [
+        6.8,
+        0.25,
+        6.8
+      ],
+      "pivot": "bottom_center",
+      "front_axis": "-Z",
+      "tri_budget": 48,
+      "collision_fidelity": "Box",
+      "can_collide": false,
+      "streaming_mode": "Default",
+      "instance_count": 5,
+      "priority": "P0",
+      "color_hex": "#38BDF8",
+      "material": "Neon",
+      "shape": "Cylinder",
+      "tags": [
+        "StepOnPad"
+      ]
+    },
+    {
+      "asset_id": "NATIVE_STEP_PAD_MD",
+      "name": "Medium Neon STEP Trigger Pad (r=4.4 studs)",
+      "zone": "player_yard",
+      "build_type": "native_part",
+      "size_studs": [
+        8.8,
+        0.25,
+        8.8
+      ],
+      "pivot": "bottom_center",
+      "front_axis": "-Z",
+      "tri_budget": 48,
+      "collision_fidelity": "Box",
+      "can_collide": false,
+      "streaming_mode": "Default",
+      "instance_count": 13,
+      "priority": "P0",
+      "color_hex": "#FACC15",
+      "material": "Neon",
+      "shape": "Cylinder",
+      "tags": [
+        "StepOnPad"
+      ]
+    },
+    {
+      "asset_id": "NATIVE_STEP_PAD_LG",
+      "name": "Large Neon STEP Trigger Pad (r=5.4 studs)",
+      "zone": "lobby_hub",
+      "build_type": "native_part",
+      "size_studs": [
+        10.8,
+        0.25,
+        10.8
+      ],
+      "pivot": "bottom_center",
+      "front_axis": "-Z",
+      "tri_budget": 48,
+      "collision_fidelity": "Box",
+      "can_collide": false,
+      "streaming_mode": "Default",
+      "instance_count": 1,
+      "priority": "P0",
+      "color_hex": "#A855F7",
+      "material": "Neon",
+      "shape": "Cylinder",
+      "tags": [
+        "StepOnPad"
+      ]
+    },
+    {
+      "asset_id": "NATIVE_CASHOUT_LINE",
+      "name": "59m (236 studs) Auto-Cashout Hysteresis Strip",
+      "zone": "player_yard",
+      "build_type": "native_part",
+      "size_studs": [
+        40,
+        0.12,
+        4
+      ],
+      "pivot": "bottom_center",
+      "front_axis": "-Z",
+      "tri_budget": 12,
+      "collision_fidelity": "Box",
+      "can_collide": false,
+      "streaming_mode": "Default",
+      "instance_count": 1,
+      "priority": "P0",
+      "color_hex": "#FACC15",
+      "material": "Neon",
+      "shape": "Block",
+      "tags": [
+        "CashoutPad"
+      ]
+    },
+    {
+      "asset_id": "NATIVE_W1_TRACK_NECK",
+      "name": "W1 Racquet Track Neck Slab",
+      "zone": "w1_xmas_track",
+      "build_type": "native_part",
+      "size_studs": [
+        136,
+        2,
+        88
+      ],
+      "pivot": "bottom_center",
+      "front_axis": "-Z",
+      "tri_budget": 12,
+      "collision_fidelity": "Box",
+      "can_collide": true,
+      "streaming_mode": "Default",
+      "instance_count": 1,
+      "priority": "P0",
+      "color_hex": "#F8FAFC",
+      "material": "SmoothPlastic",
+      "shape": "Block",
+      "tags": [
+        "W1TrackFloor",
+        "Stud2D"
+      ]
+    },
+    {
+      "asset_id": "NATIVE_W1_TRACK_SHOULDER_1",
+      "name": "W1 Racquet Track Shoulder Segment 1 (-5.102 deg Downhill)",
+      "zone": "w1_xmas_track",
+      "build_type": "native_part",
+      "size_studs": [
+        180,
+        2,
+        113
+      ],
+      "pivot": "bottom_center",
+      "front_axis": "-Z",
+      "tri_budget": 12,
+      "collision_fidelity": "Box",
+      "can_collide": true,
+      "streaming_mode": "Default",
+      "instance_count": 1,
+      "priority": "P0",
+      "color_hex": "#E0F2FE",
+      "material": "SmoothPlastic",
+      "shape": "Block",
+      "tags": [
+        "W1TrackFloor",
+        "Stud2D"
+      ]
+    },
+    {
+      "asset_id": "NATIVE_W1_TRACK_SHOULDER_2",
+      "name": "W1 Racquet Track Shoulder Segment 2 (-5.102 deg Downhill)",
+      "zone": "w1_xmas_track",
+      "build_type": "native_part",
+      "size_studs": [
+        220,
+        2,
+        113
+      ],
+      "pivot": "bottom_center",
+      "front_axis": "-Z",
+      "tri_budget": 12,
+      "collision_fidelity": "Box",
+      "can_collide": true,
+      "streaming_mode": "Default",
+      "instance_count": 1,
+      "priority": "P0",
+      "color_hex": "#E0F2FE",
+      "material": "SmoothPlastic",
+      "shape": "Block",
+      "tags": [
+        "W1TrackFloor",
+        "Stud2D"
+      ]
+    },
+    {
+      "asset_id": "NATIVE_W1_TRACK_BELLY",
+      "name": "W1 Racquet Track Aurora Ice Valley Belly Slab",
+      "zone": "w1_xmas_track",
+      "build_type": "native_part",
+      "size_studs": [
+        300,
+        2,
+        224
+      ],
+      "pivot": "bottom_center",
+      "front_axis": "-Z",
+      "tri_budget": 12,
+      "collision_fidelity": "Box",
+      "can_collide": true,
+      "streaming_mode": "Default",
+      "instance_count": 1,
+      "priority": "P0",
+      "color_hex": "#BAE6FD",
+      "material": "SmoothPlastic",
+      "shape": "Block",
+      "tags": [
+        "W1TrackFloor",
+        "Stud2D"
+      ]
+    },
+    {
+      "asset_id": "NATIVE_W1_TRACK_ENDCAP",
+      "name": "W1 Racquet Track End Landmark Platform",
+      "zone": "w1_xmas_track",
+      "build_type": "native_part",
+      "size_studs": [
+        300,
+        2,
+        128
+      ],
+      "pivot": "bottom_center",
+      "front_axis": "-Z",
+      "tri_budget": 12,
+      "collision_fidelity": "Box",
+      "can_collide": true,
+      "streaming_mode": "Default",
+      "instance_count": 1,
+      "priority": "P0",
+      "color_hex": "#BAE6FD",
+      "material": "SmoothPlastic",
+      "shape": "Block",
+      "tags": [
+        "W1TrackFloor",
+        "Stud2D"
+      ]
+    },
+    {
+      "asset_id": "NATIVE_W1_RUNWAY_CARPET",
+      "name": "W1 First-3s Dopamine Runway Carpet",
+      "zone": "w1_xmas_track",
+      "build_type": "native_part",
+      "size_studs": [
+        36,
+        0.08,
+        64
+      ],
+      "pivot": "bottom_center",
+      "front_axis": "-Z",
+      "tri_budget": 12,
+      "collision_fidelity": "Box",
+      "can_collide": false,
+      "streaming_mode": "Default",
+      "instance_count": 1,
+      "priority": "P0",
+      "color_hex": "#FB7185",
+      "material": "SmoothPlastic",
+      "shape": "Block",
+      "tags": [
+        "W1Runway",
+        "Stud2D"
+      ]
+    },
+    {
+      "asset_id": "NATIVE_W1_BOOST_SLOPE",
+      "name": "W1 Snow Boost Slope Zone",
+      "zone": "w1_xmas_track",
+      "build_type": "native_part",
+      "size_studs": [
+        88,
+        1.2,
+        64
+      ],
+      "pivot": "bottom_center",
+      "front_axis": "-Z",
+      "tri_budget": 12,
+      "collision_fidelity": "Box",
+      "can_collide": false,
+      "streaming_mode": "Default",
+      "instance_count": 4,
+      "priority": "P1",
+      "color_hex": "#38BDF8",
+      "material": "SmoothPlastic",
+      "shape": "Block",
+      "tags": [
+        "SpeedRing",
+        "BoostSlope"
+      ]
+    },
+    {
+      "asset_id": "NATIVE_CLOUD_SEA_PLANE",
+      "name": "Surrounding Cloud Sea Perimeter Plane",
+      "zone": "lobby_hub",
+      "build_type": "native_part",
+      "size_studs": [
+        2400,
+        2,
+        2400
+      ],
+      "pivot": "bottom_center",
+      "front_axis": "-Z",
+      "tri_budget": 12,
+      "collision_fidelity": "Box",
+      "can_collide": false,
+      "streaming_mode": "Default",
+      "instance_count": 1,
+      "priority": "P0",
+      "color_hex": "#E0F2FE",
+      "material": "SmoothPlastic",
+      "shape": "Block",
+      "tags": [
+        "CloudSea"
+      ]
+    },
+    {
+      "asset_id": "NATIVE_W1_CLOUD_SEA_WALL",
+      "name": "W1 Continuous Invisible Perimeter CloudSeaWall Barrier",
+      "zone": "w1_xmas_track",
+      "build_type": "native_part",
+      "size_studs": [
+        4,
+        64,
+        64
+      ],
+      "pivot": "bottom_center",
+      "front_axis": "-Z",
+      "tri_budget": 12,
+      "collision_fidelity": "Box",
+      "can_collide": true,
+      "streaming_mode": "Default",
+      "instance_count": 15,
+      "priority": "P0",
+      "color_hex": "#38BDF8",
+      "material": "SmoothPlastic",
+      "shape": "Block",
+      "tags": [
+        "CloudSeaWall",
+        "InvisibleBoundary"
+      ]
+    },
+    {
+      "asset_id": "PROP_HUB_01_candy_fountain",
+      "name": "Central Candy Tiered Fountain (PILOT #1)",
+      "zone": "lobby_hub",
+      "build_type": "mesh_tripo_meshy",
+      "size_studs": [
+        18,
+        12,
+        18
+      ],
+      "pivot": "bottom_center",
+      "front_axis": "-Z",
+      "tri_budget": 6500,
+      "collision_fidelity": "Hull",
+      "can_collide": true,
+      "streaming_mode": "Persistent",
+      "instance_count": 1,
+      "priority": "P0",
+      "color_hex": "#FFFDF7",
+      "material": "SmoothPlastic",
+      "shape": "MeshPart",
+      "tags": [
+        "Landmark",
+        "CenterFountain",
+        "PilotAsset"
+      ]
+    },
+    {
+      "asset_id": "PROP_HUB_02_limited_chest_stall",
+      "name": "NW-A Purple-Gold Limited Vault Canopy Stall",
+      "zone": "lobby_hub",
+      "build_type": "mesh_tripo_meshy",
+      "size_studs": [
+        10,
+        12.4,
+        9
+      ],
+      "pivot": "bottom_center",
+      "front_axis": "-Z",
+      "tri_budget": 5500,
+      "collision_fidelity": "Box",
+      "can_collide": true,
+      "streaming_mode": "Atomic",
+      "instance_count": 1,
+      "priority": "P0",
+      "color_hex": "#A855F7",
+      "material": "SmoothPlastic",
+      "shape": "MeshPart",
+      "tags": [
+        "StreetStall",
+        "PolicyServiceGate"
+      ]
+    },
+    {
+      "asset_id": "PROP_HUB_03_lucky_wheel_stall",
+      "name": "NW-B 8-Sector Lucky Wheel Canopy Stall",
+      "zone": "lobby_hub",
+      "build_type": "mesh_tripo_meshy",
+      "size_studs": [
+        12,
+        12.4,
+        10
+      ],
+      "pivot": "bottom_center",
+      "front_axis": "-Z",
+      "tri_budget": 6000,
+      "collision_fidelity": "Box",
+      "can_collide": true,
+      "streaming_mode": "Atomic",
+      "instance_count": 1,
+      "priority": "P0",
+      "color_hex": "#38BDF8",
+      "material": "SmoothPlastic",
+      "shape": "MeshPart",
+      "tags": [
+        "StreetStall",
+        "PolicyServiceGate"
+      ]
+    },
+    {
+      "asset_id": "PROP_HUB_04_passes_arcade_stall",
+      "name": "NE-A 5-Pass Open Display Canopy Stall",
+      "zone": "lobby_hub",
+      "build_type": "mesh_tripo_meshy",
+      "size_studs": [
+        14,
+        12,
+        10
+      ],
+      "pivot": "bottom_center",
+      "front_axis": "-Z",
+      "tri_budget": 6500,
+      "collision_fidelity": "Box",
+      "can_collide": true,
+      "streaming_mode": "Atomic",
+      "instance_count": 1,
+      "priority": "P0",
+      "color_hex": "#FACC15",
+      "material": "SmoothPlastic",
+      "shape": "MeshPart",
+      "tags": [
+        "StreetStall",
+        "PassesRack"
+      ]
+    },
+    {
+      "asset_id": "PROP_HUB_05_starter_49r_cart",
+      "name": "NE-B 49 R$ Red-Gold Umbrella Pushcart",
+      "zone": "lobby_hub",
+      "build_type": "mesh_tripo_meshy",
+      "size_studs": [
+        10,
+        10.8,
+        8
+      ],
+      "pivot": "bottom_center",
+      "front_axis": "-Z",
+      "tri_budget": 4500,
+      "collision_fidelity": "Box",
+      "can_collide": true,
+      "streaming_mode": "Atomic",
+      "instance_count": 1,
+      "priority": "P0",
+      "color_hex": "#EF4444",
+      "material": "SmoothPlastic",
+      "shape": "MeshPart",
+      "tags": [
+        "StreetStall",
+        "StarterPack49R"
+      ]
+    },
+    {
+      "asset_id": "PROP_HUB_06_party_cup_stall",
+      "name": "SE-A Global Party Gold Chalice Canopy Stall",
+      "zone": "lobby_hub",
+      "build_type": "mesh_tripo_meshy",
+      "size_studs": [
+        12,
+        12.4,
+        10
+      ],
+      "pivot": "bottom_center",
+      "front_axis": "-Z",
+      "tri_budget": 5500,
+      "collision_fidelity": "Box",
+      "can_collide": true,
+      "streaming_mode": "Atomic",
+      "instance_count": 1,
+      "priority": "P0",
+      "color_hex": "#F59E0B",
+      "material": "SmoothPlastic",
+      "shape": "MeshPart",
+      "tags": [
+        "StreetStall",
+        "PartyAltar"
+      ]
+    },
+    {
+      "asset_id": "PROP_HUB_07_campfire_hearth",
+      "name": "SE-B 5-Min Airdrop Low-Poly Campfire Hearth",
+      "zone": "lobby_hub",
+      "build_type": "mesh_tripo_meshy",
+      "size_studs": [
+        10,
+        7.2,
+        10
+      ],
+      "pivot": "bottom_center",
+      "front_axis": "-Z",
+      "tri_budget": 3500,
+      "collision_fidelity": "Hull",
+      "can_collide": true,
+      "streaming_mode": "Atomic",
+      "instance_count": 1,
+      "priority": "P1",
+      "color_hex": "#D97706",
+      "material": "SmoothPlastic",
+      "shape": "MeshPart",
+      "tags": [
+        "StreetStall",
+        "CampfireAFK"
+      ]
+    },
+    {
+      "asset_id": "PROP_HUB_08_top3_podium_stall",
+      "name": "SW-A Top-3 Honor Podium Canopy Stall",
+      "zone": "lobby_hub",
+      "build_type": "mesh_tripo_meshy",
+      "size_studs": [
+        14,
+        12.4,
+        10
+      ],
+      "pivot": "bottom_center",
+      "front_axis": "-Z",
+      "tri_budget": 5500,
+      "collision_fidelity": "Box",
+      "can_collide": true,
+      "streaming_mode": "Atomic",
+      "instance_count": 1,
+      "priority": "P0",
+      "color_hex": "#38BDF8",
+      "material": "SmoothPlastic",
+      "shape": "MeshPart",
+      "tags": [
+        "StreetStall",
+        "LeaderboardPodium"
+      ],
+      "notes": "Modeled EMPTY of any Roblox characters/avatars; native R15 rigs placed separately at runtime."
+    },
+    {
+      "asset_id": "PROP_HUB_09_top_gifter_statue",
+      "name": "SW-B Pure Gold Top Gifter R15 Statue (No Canopy)",
+      "zone": "lobby_hub",
+      "build_type": "roblox_native_rig",
+      "size_studs": [
+        6,
+        18,
+        6
+      ],
+      "pivot": "bottom_center",
+      "front_axis": "-Z",
+      "tri_budget": 0,
+      "collision_fidelity": "Hull",
+      "can_collide": true,
+      "streaming_mode": "Atomic",
+      "instance_count": 1,
+      "priority": "P1",
+      "color_hex": "#FACC15",
+      "material": "SmoothPlastic",
+      "shape": "R15Rig",
+      "tags": [
+        "TopGifterStatue"
+      ],
+      "notes": "Native Roblox R15 rig via Players:CreateHumanoidModelFromDescription; NEVER modeled in Tripo/Meshy."
+    },
+    {
+      "asset_id": "PROP_HUB_10_vendor_npc",
+      "name": "Hub Waving Blocky R15 Vendor NPC",
+      "zone": "lobby_hub",
+      "build_type": "roblox_native_rig",
+      "size_studs": [
+        2.4,
+        5.5,
+        1.4
+      ],
+      "pivot": "bottom_center",
+      "front_axis": "-Z",
+      "tri_budget": 0,
+      "collision_fidelity": "Box",
+      "can_collide": false,
+      "streaming_mode": "Default",
+      "instance_count": 4,
+      "priority": "P1",
+      "color_hex": "#38BDF8",
+      "material": "SmoothPlastic",
+      "shape": "R15Rig",
+      "tags": [
+        "VendorNPC"
+      ],
+      "notes": "Native Roblox R15 rig via Players:CreateHumanoidModelFromDescription; NEVER modeled in Tripo/Meshy."
+    },
+    {
+      "asset_id": "PROP_HUB_11_egg_red_button",
+      "name": "NW Alcove Do-Not-Press Red Button Pedestal",
+      "zone": "lobby_hub",
+      "build_type": "mesh_tripo_meshy",
+      "size_studs": [
+        12,
+        8,
+        12
+      ],
+      "pivot": "bottom_center",
+      "front_axis": "-Z",
+      "tri_budget": 2800,
+      "collision_fidelity": "Hull",
+      "can_collide": true,
+      "streaming_mode": "Atomic",
+      "instance_count": 1,
+      "priority": "P1",
+      "color_hex": "#EF4444",
+      "material": "SmoothPlastic",
+      "shape": "MeshPart",
+      "tags": [
+        "EasterEggTrigger",
+        "egg_do_not_press"
+      ]
+    },
+    {
+      "asset_id": "PROP_HUB_12_egg_dj_yeti",
+      "name": "SE Alcove Sunglasses DJ Yeti Booth",
+      "zone": "lobby_hub",
+      "build_type": "mesh_tripo_meshy",
+      "size_studs": [
+        16,
+        10,
+        12
+      ],
+      "pivot": "bottom_center",
+      "front_axis": "-Z",
+      "tri_budget": 4800,
+      "collision_fidelity": "Hull",
+      "can_collide": true,
+      "streaming_mode": "Atomic",
+      "instance_count": 1,
+      "priority": "P1",
+      "color_hex": "#38BDF8",
+      "material": "SmoothPlastic",
+      "shape": "MeshPart",
+      "tags": [
+        "EasterEggTrigger",
+        "egg_dj_yeti"
+      ]
+    },
+    {
+      "asset_id": "PROP_HUB_13_egg_dev_bench",
+      "name": "SW Alcove Slacking Developer Bench",
+      "zone": "lobby_hub",
+      "build_type": "mesh_tripo_meshy",
+      "size_studs": [
+        14,
+        6,
+        8
+      ],
+      "pivot": "bottom_center",
+      "front_axis": "-Z",
+      "tri_budget": 2600,
+      "collision_fidelity": "Box",
+      "can_collide": true,
+      "streaming_mode": "Atomic",
+      "instance_count": 1,
+      "priority": "P1",
+      "color_hex": "#D97706",
+      "material": "SmoothPlastic",
+      "shape": "MeshPart",
+      "tags": [
+        "EasterEggTrigger",
+        "egg_developer_bench"
+      ],
+      "notes": "Modeled EMPTY of any Roblox characters/avatars; native R15 rigs placed separately at runtime."
+    },
+    {
+      "asset_id": "PROP_BOSS_01_countdown_arch",
+      "name": "NE Boss Bridge Entrance Countdown Arch",
+      "zone": "boss_arena",
+      "build_type": "mesh_tripo_meshy",
+      "size_studs": [
+        28,
+        22,
+        6
+      ],
+      "pivot": "bottom_center",
+      "front_axis": "-Z",
+      "tri_budget": 5200,
+      "collision_fidelity": "Box",
+      "can_collide": false,
+      "streaming_mode": "Atomic",
+      "instance_count": 1,
+      "priority": "P0",
+      "color_hex": "#FACC15",
+      "material": "SmoothPlastic",
+      "shape": "MeshPart",
+      "tags": [
+        "BossCountdownArch"
+      ]
+    },
+    {
+      "asset_id": "PROP_BOSS_02_bridge_rail",
+      "name": "NE Boss Bridge Honey-Wood Railing Segment",
+      "zone": "boss_arena",
+      "build_type": "mesh_tripo_meshy",
+      "size_studs": [
+        2,
+        4,
+        16
+      ],
+      "pivot": "bottom_center",
+      "front_axis": "-Z",
+      "tri_budget": 950,
+      "collision_fidelity": "Box",
+      "can_collide": true,
+      "streaming_mode": "Default",
+      "instance_count": 10,
+      "priority": "P2",
+      "color_hex": "#D97706",
+      "material": "SmoothPlastic",
+      "shape": "MeshPart",
+      "tags": [
+        "BridgeRail"
+      ]
+    },
+    {
+      "asset_id": "PROP_BOSS_03_candy_ice_dragon",
+      "name": "NE Arena Centerpiece Candy Ice Dragon Boss",
+      "zone": "boss_arena",
+      "build_type": "mesh_tripo_meshy",
+      "size_studs": [
+        48,
+        80,
+        52
+      ],
+      "pivot": "bottom_center",
+      "front_axis": "-Z",
+      "tri_budget": 18000,
+      "collision_fidelity": "Hull",
+      "can_collide": true,
+      "streaming_mode": "Persistent",
+      "instance_count": 1,
+      "priority": "P0",
+      "color_hex": "#38BDF8",
+      "material": "SmoothPlastic",
+      "shape": "MeshPart",
+      "tags": [
+        "BossEntity",
+        "Landmark"
+      ]
+    },
+    {
+      "asset_id": "PROP_BOSS_04_ice_crystal_cluster",
+      "name": "NE Boss Arena Perimeter Faceted Ice Crystal",
+      "zone": "boss_arena",
+      "build_type": "mesh_tripo_meshy",
+      "size_studs": [
+        10,
+        14,
+        10
+      ],
+      "pivot": "bottom_center",
+      "front_axis": "-Z",
+      "tri_budget": 1200,
+      "collision_fidelity": "Hull",
+      "can_collide": true,
+      "streaming_mode": "Default",
+      "instance_count": 6,
+      "priority": "P2",
+      "color_hex": "#7DD3FC",
+      "material": "SmoothPlastic",
+      "shape": "MeshPart",
+      "tags": [
+        "BossDecor"
+      ]
+    },
+    {
+      "asset_id": "PROP_YARD_01_pet_pedestal",
+      "name": "Universal Low-Poly Pet Showcase Pedestal",
+      "zone": "player_yard",
+      "build_type": "mesh_tripo_meshy",
+      "size_studs": [
+        5.6,
+        0.8,
+        5.6
+      ],
+      "pivot": "bottom_center",
+      "front_axis": "-Z",
+      "tri_budget": 900,
+      "collision_fidelity": "Box",
+      "can_collide": true,
+      "streaming_mode": "Default",
+      "instance_count": 30,
+      "priority": "P1",
+      "color_hex": "#FFFDF7",
+      "material": "SmoothPlastic",
+      "shape": "MeshPart",
+      "tags": [
+        "ShowcaseSlot"
+      ]
+    },
+    {
+      "asset_id": "PROP_YARD_02_titan_altar_pedestal",
+      "name": "Left 45-Deg Universal Dragon Titan Shrine",
+      "zone": "player_yard",
+      "build_type": "mesh_tripo_meshy",
+      "size_studs": [
+        12,
+        4,
+        12
+      ],
+      "pivot": "bottom_center",
+      "front_axis": "-Z",
+      "tri_budget": 3800,
+      "collision_fidelity": "Hull",
+      "can_collide": true,
+      "streaming_mode": "Atomic",
+      "instance_count": 1,
+      "priority": "P0",
+      "color_hex": "#FACC15",
+      "material": "SmoothPlastic",
+      "shape": "MeshPart",
+      "tags": [
+        "TitanShrine",
+        "ZeroCeiling"
+      ]
+    },
+    {
+      "asset_id": "PROP_YARD_03_universal_wish_tree",
+      "name": "Right 45-Deg Universal Golden Wish Tree",
+      "zone": "player_yard",
+      "build_type": "mesh_tripo_meshy",
+      "size_studs": [
+        14,
+        18,
+        14
+      ],
+      "pivot": "bottom_center",
+      "front_axis": "-Z",
+      "tri_budget": 4200,
+      "collision_fidelity": "Hull",
+      "can_collide": true,
+      "streaming_mode": "Atomic",
+      "instance_count": 1,
+      "priority": "P0",
+      "color_hex": "#FACC15",
+      "material": "SmoothPlastic",
+      "shape": "MeshPart",
+      "tags": [
+        "WishTree",
+        "ZeroCeiling"
+      ]
+    },
+    {
+      "asset_id": "PROP_YARD_04_aurora_pillar",
+      "name": "Stage 2 Rear Gold Crown Aurora Pillar",
+      "zone": "player_yard",
+      "build_type": "mesh_tripo_meshy",
+      "size_studs": [
+        6,
+        48,
+        6
+      ],
+      "pivot": "bottom_center",
+      "front_axis": "-Z",
+      "tri_budget": 2400,
+      "collision_fidelity": "Box",
+      "can_collide": true,
+      "streaming_mode": "Atomic",
+      "instance_count": 2,
+      "priority": "P1",
+      "color_hex": "#FACC15",
+      "material": "SmoothPlastic",
+      "shape": "MeshPart",
+      "tags": [
+        "AuroraPillar"
+      ]
+    },
+    {
+      "asset_id": "PROP_YARD_05_terrace_railing",
+      "name": "Zone A White-Gold Balustrade Terrace Railing",
+      "zone": "player_yard",
+      "build_type": "mesh_tripo_meshy",
+      "size_studs": [
+        2,
+        4,
+        14
+      ],
+      "pivot": "bottom_center",
+      "front_axis": "-Z",
+      "tri_budget": 1100,
+      "collision_fidelity": "Box",
+      "can_collide": true,
+      "streaming_mode": "Default",
+      "instance_count": 4,
+      "priority": "P2",
+      "color_hex": "#FFFDF7",
+      "material": "SmoothPlastic",
+      "shape": "MeshPart",
+      "tags": [
+        "YardRailing"
+      ]
+    },
+    {
+      "asset_id": "PROP_YARD_06_divider_lamp_post",
+      "name": "Divider Band Stone-Gold Lantern Post",
+      "zone": "player_yard",
+      "build_type": "mesh_tripo_meshy",
+      "size_studs": [
+        3.2,
+        7.2,
+        3.2
+      ],
+      "pivot": "bottom_center",
+      "front_axis": "-Z",
+      "tri_budget": 1400,
+      "collision_fidelity": "Box",
+      "can_collide": true,
+      "streaming_mode": "Default",
+      "instance_count": 2,
+      "priority": "P1",
+      "color_hex": "#FACC15",
+      "material": "SmoothPlastic",
+      "shape": "MeshPart",
+      "tags": [
+        "DividerLandmark"
+      ]
+    },
+    {
+      "asset_id": "PROP_YARD_07_divider_low_curb",
+      "name": "Divider Band Low Stone Curb (No Overhead Beam)",
+      "zone": "player_yard",
+      "build_type": "mesh_tripo_meshy",
+      "size_studs": [
+        38,
+        3.2,
+        4
+      ],
+      "pivot": "bottom_center",
+      "front_axis": "-Z",
+      "tri_budget": 1100,
+      "collision_fidelity": "Box",
+      "can_collide": true,
+      "streaming_mode": "Default",
+      "instance_count": 2,
+      "priority": "P2",
+      "color_hex": "#FFFDF7",
+      "material": "SmoothPlastic",
+      "shape": "MeshPart",
+      "tags": [
+        "DividerCurb"
+      ]
+    },
+    {
+      "asset_id": "PROP_YARD_08_cart_snowball_upgrade",
+      "name": "Zone B L-1 Snowball Upgrade Open Wood Pushcart",
+      "zone": "player_yard",
+      "build_type": "mesh_tripo_meshy",
+      "size_studs": [
+        8.4,
+        6.2,
+        6.4
+      ],
+      "pivot": "bottom_center",
+      "front_axis": "-Z",
+      "tri_budget": 2400,
+      "collision_fidelity": "Box",
+      "can_collide": true,
+      "streaming_mode": "Atomic",
+      "instance_count": 1,
+      "priority": "P0",
+      "color_hex": "#D97706",
+      "material": "SmoothPlastic",
+      "shape": "MeshPart",
+      "tags": [
+        "StreetStall",
+        "ZoneBCart"
+      ]
+    },
+    {
+      "asset_id": "PROP_YARD_09_cart_49r_potions",
+      "name": "Zone B L-2 49 R$ & 2x Potions Open Mini Cart",
+      "zone": "player_yard",
+      "build_type": "mesh_tripo_meshy",
+      "size_studs": [
+        8.8,
+        6.4,
+        6.8
+      ],
+      "pivot": "bottom_center",
+      "front_axis": "-Z",
+      "tri_budget": 2800,
+      "collision_fidelity": "Box",
+      "can_collide": true,
+      "streaming_mode": "Atomic",
+      "instance_count": 1,
+      "priority": "P0",
+      "color_hex": "#EF4444",
+      "material": "SmoothPlastic",
+      "shape": "MeshPart",
+      "tags": [
+        "StreetStall",
+        "ZoneBCart",
+        "StarterPack49R"
+      ]
+    },
+    {
+      "asset_id": "PROP_YARD_10_cart_bluegreen_crates",
+      "name": "Zone B L-3 Blue-Green Daily Crates Open Cart",
+      "zone": "player_yard",
+      "build_type": "mesh_tripo_meshy",
+      "size_studs": [
+        8.4,
+        6.2,
+        6.4
+      ],
+      "pivot": "bottom_center",
+      "front_axis": "-Z",
+      "tri_budget": 2400,
+      "collision_fidelity": "Box",
+      "can_collide": true,
+      "streaming_mode": "Atomic",
+      "instance_count": 1,
+      "priority": "P0",
+      "color_hex": "#10B981",
+      "material": "SmoothPlastic",
+      "shape": "MeshPart",
+      "tags": [
+        "StreetStall",
+        "ZoneBCart"
+      ]
+    },
+    {
+      "asset_id": "PROP_YARD_11_signpost_worlds",
+      "name": "Zone B L-4 4-World Switch & Codex Signpost",
+      "zone": "player_yard",
+      "build_type": "mesh_tripo_meshy",
+      "size_studs": [
+        8,
+        6.4,
+        6
+      ],
+      "pivot": "bottom_center",
+      "front_axis": "-Z",
+      "tri_budget": 2100,
+      "collision_fidelity": "Box",
+      "can_collide": true,
+      "streaming_mode": "Atomic",
+      "instance_count": 1,
+      "priority": "P1",
+      "color_hex": "#38BDF8",
+      "material": "SmoothPlastic",
+      "shape": "MeshPart",
+      "tags": [
+        "StreetStall",
+        "ZoneBCart",
+        "WorldsSignpost"
+      ]
+    },
+    {
+      "asset_id": "PROP_YARD_12_cart_cashout_gold",
+      "name": "Zone B R-1 Universal Gold-Haul Delivery Pushcart",
+      "zone": "player_yard",
+      "build_type": "mesh_tripo_meshy",
+      "size_studs": [
+        9.6,
+        6.2,
+        7
+      ],
+      "pivot": "bottom_center",
+      "front_axis": "-Z",
+      "tri_budget": 2800,
+      "collision_fidelity": "Box",
+      "can_collide": true,
+      "streaming_mode": "Atomic",
+      "instance_count": 1,
+      "priority": "P0",
+      "color_hex": "#FACC15",
+      "material": "SmoothPlastic",
+      "shape": "MeshPart",
+      "tags": [
+        "StreetStall",
+        "ZoneBCart",
+        "CashoutCart"
+      ]
+    },
+    {
+      "asset_id": "PROP_YARD_13_cart_treadmill_train",
+      "name": "Zone B R-2 Fitness Treadmill & Dumbbells Cart",
+      "zone": "player_yard",
+      "build_type": "mesh_tripo_meshy",
+      "size_studs": [
+        8.4,
+        6,
+        6.4
+      ],
+      "pivot": "bottom_center",
+      "front_axis": "-Z",
+      "tri_budget": 2500,
+      "collision_fidelity": "Box",
+      "can_collide": true,
+      "streaming_mode": "Atomic",
+      "instance_count": 1,
+      "priority": "P1",
+      "color_hex": "#38BDF8",
+      "material": "SmoothPlastic",
+      "shape": "MeshPart",
+      "tags": [
+        "StreetStall",
+        "ZoneBCart"
+      ]
+    },
+    {
+      "asset_id": "PROP_YARD_14_easel_vip_passes",
+      "name": "Zone B R-3 Open Royal Gold-Wood VIP Easel Stand",
+      "zone": "player_yard",
+      "build_type": "mesh_tripo_meshy",
+      "size_studs": [
+        8.4,
+        6.3,
+        6.4
+      ],
+      "pivot": "bottom_center",
+      "front_axis": "-Z",
+      "tri_budget": 2200,
+      "collision_fidelity": "Box",
+      "can_collide": true,
+      "streaming_mode": "Atomic",
+      "instance_count": 1,
+      "priority": "P1",
+      "color_hex": "#FACC15",
+      "material": "SmoothPlastic",
+      "shape": "MeshPart",
+      "tags": [
+        "StreetStall",
+        "ZoneBCart"
+      ]
+    },
+    {
+      "asset_id": "PROP_YARD_15_neutral_vendor_npc",
+      "name": "Zone B Neutral Toy-Box Waving R15 Vendor NPC",
+      "zone": "player_yard",
+      "build_type": "roblox_native_rig",
+      "size_studs": [
+        2.4,
+        5.5,
+        1.4
+      ],
+      "pivot": "bottom_center",
+      "front_axis": "-Z",
+      "tri_budget": 0,
+      "collision_fidelity": "Box",
+      "can_collide": false,
+      "streaming_mode": "Default",
+      "instance_count": 7,
+      "priority": "P1",
+      "color_hex": "#D97706",
+      "material": "SmoothPlastic",
+      "shape": "R15Rig",
+      "tags": [
+        "VendorNPC"
+      ],
+      "notes": "Native Roblox R15 rig via Players:CreateHumanoidModelFromDescription; NEVER modeled in Tripo/Meshy."
+    },
+    {
+      "asset_id": "PROP_YARD_16_universal_star_start_arch",
+      "name": "62m (248st) Universal Cream-Gold Star Start Arch",
+      "zone": "player_yard",
+      "build_type": "mesh_tripo_meshy",
+      "size_studs": [
+        108,
+        72,
+        12
+      ],
+      "pivot": "bottom_center",
+      "front_axis": "-Z",
+      "tri_budget": 7500,
+      "collision_fidelity": "Box",
+      "can_collide": false,
+      "streaming_mode": "Persistent",
+      "instance_count": 1,
+      "priority": "P0",
+      "color_hex": "#FFFDF7",
+      "material": "SmoothPlastic",
+      "shape": "MeshPart",
+      "tags": [
+        "StartArchVisual"
+      ]
+    },
+    {
+      "asset_id": "PROP_W1_01_candy_cane_mid_arch",
+      "name": "W1 Mid-Track Red-White Candy Cane Arch",
+      "zone": "w1_xmas_track",
+      "build_type": "mesh_tripo_meshy",
+      "size_studs": [
+        76,
+        48,
+        10
+      ],
+      "pivot": "bottom_center",
+      "front_axis": "-Z",
+      "tri_budget": 4800,
+      "collision_fidelity": "Box",
+      "can_collide": false,
+      "streaming_mode": "Atomic",
+      "instance_count": 1,
+      "priority": "P0",
+      "color_hex": "#EF4444",
+      "material": "SmoothPlastic",
+      "shape": "MeshPart",
+      "tags": [
+        "W1MidArch"
+      ]
+    },
+    {
+      "asset_id": "PROP_W1_02_fragile_ice_wall",
+      "name": "W1 Staggered Breakable Ice Brick Wall",
+      "zone": "w1_xmas_track",
+      "build_type": "mesh_tripo_meshy",
+      "size_studs": [
+        96,
+        28,
+        12
+      ],
+      "pivot": "bottom_center",
+      "front_axis": "-Z",
+      "tri_budget": 3200,
+      "collision_fidelity": "Box",
+      "can_collide": true,
+      "streaming_mode": "Atomic",
+      "instance_count": 5,
+      "priority": "P0",
+      "color_hex": "#38BDF8",
+      "material": "SmoothPlastic",
+      "shape": "MeshPart",
+      "tags": [
+        "FragileWall"
+      ]
+    },
+    {
+      "asset_id": "PROP_W1_03_ferris_wheel",
+      "name": "W1 End Landmark Left: Giant Candy Ferris Wheel (Sub-Mesh Split)",
+      "zone": "w1_xmas_track",
+      "build_type": "mesh_tripo_meshy",
+      "size_studs": [
+        140,
+        192,
+        48
+      ],
+      "pivot": "bottom_center",
+      "front_axis": "-Z",
+      "tri_budget": 22000,
+      "collision_fidelity": "Hull",
+      "can_collide": true,
+      "streaming_mode": "Persistent",
+      "instance_count": 1,
+      "priority": "P0",
+      "color_hex": "#FB7185",
+      "material": "SmoothPlastic",
+      "shape": "MeshPart",
+      "tags": [
+        "Landmark",
+        "W1EndLandmark"
+      ]
+    },
+    {
+      "asset_id": "PROP_W1_04_gingerbread_clock_tower",
+      "name": "W1 End Landmark Right: Giant Gingerbread Clock Tower (Sub-Mesh Split)",
+      "zone": "w1_xmas_track",
+      "build_type": "mesh_tripo_meshy",
+      "size_studs": [
+        96,
+        200,
+        84
+      ],
+      "pivot": "bottom_center",
+      "front_axis": "-Z",
+      "tri_budget": 24000,
+      "collision_fidelity": "Box",
+      "can_collide": true,
+      "streaming_mode": "Persistent",
+      "instance_count": 1,
+      "priority": "P0",
+      "color_hex": "#D97706",
+      "material": "SmoothPlastic",
+      "shape": "MeshPart",
+      "tags": [
+        "Landmark",
+        "W1EndLandmark"
+      ]
+    },
+    {
+      "asset_id": "PROP_W1_05_giant_sunglasses_duck",
+      "name": "W1 Left Shoulder Giant Sunglasses Duck Easter Egg",
+      "zone": "w1_xmas_track",
+      "build_type": "mesh_tripo_meshy",
+      "size_studs": [
+        24,
+        24,
+        26
+      ],
+      "pivot": "bottom_center",
+      "front_axis": "-Z",
+      "tri_budget": 4200,
+      "collision_fidelity": "Hull",
+      "can_collide": true,
+      "streaming_mode": "Atomic",
+      "instance_count": 1,
+      "priority": "P0",
+      "color_hex": "#FACC15",
+      "material": "SmoothPlastic",
+      "shape": "MeshPart",
+      "tags": [
+        "EasterEggTrigger",
+        "egg_giant_duck"
+      ]
+    },
+    {
+      "asset_id": "PROP_W1_06_chimney_cannon",
+      "name": "W1 Snow-Topped Brick Chimney Cannon (PILOT #2)",
+      "zone": "w1_xmas_track",
+      "build_type": "mesh_tripo_meshy",
+      "size_studs": [
+        14,
+        18,
+        14
+      ],
+      "pivot": "bottom_center",
+      "front_axis": "-Z",
+      "tri_budget": 5500,
+      "collision_fidelity": "Hull",
+      "can_collide": true,
+      "streaming_mode": "Atomic",
+      "instance_count": 1,
+      "priority": "P0",
+      "color_hex": "#EF4444",
+      "material": "SmoothPlastic",
+      "shape": "MeshPart",
+      "tags": [
+        "EasterEggTrigger",
+        "egg_chimney_cannon",
+        "PilotAsset"
+      ]
+    },
+    {
+      "asset_id": "PROP_W1_07_next_world_portal",
+      "name": "W1 Pre-Landmark Next World Teleport Portal Gate",
+      "zone": "w1_xmas_track",
+      "build_type": "mesh_tripo_meshy",
+      "size_studs": [
+        36,
+        36,
+        12
+      ],
+      "pivot": "bottom_center",
+      "front_axis": "-Z",
+      "tri_budget": 4800,
+      "collision_fidelity": "Box",
+      "can_collide": false,
+      "streaming_mode": "Atomic",
+      "instance_count": 1,
+      "priority": "P0",
+      "color_hex": "#38BDF8",
+      "material": "SmoothPlastic",
+      "shape": "MeshPart",
+      "tags": [
+        "TeleportPortal"
+      ]
+    },
+    {
+      "asset_id": "PROP_W1_08_snow_toy_train",
+      "name": "W1 End Zone Snow Toy Train Engine & Cars",
+      "zone": "w1_xmas_track",
+      "build_type": "mesh_tripo_meshy",
+      "size_studs": [
+        16,
+        14,
+        52
+      ],
+      "pivot": "bottom_center",
+      "front_axis": "-Z",
+      "tri_budget": 5200,
+      "collision_fidelity": "Box",
+      "can_collide": false,
+      "streaming_mode": "Atomic",
+      "instance_count": 1,
+      "priority": "P1",
+      "color_hex": "#EF4444",
+      "material": "SmoothPlastic",
+      "shape": "MeshPart",
+      "tags": [
+        "W1ToyTrain"
+      ]
+    },
+    {
+      "asset_id": "PROP_W1_09_train_track_segment",
+      "name": "W1 Modular Toy Train Track Segment",
+      "zone": "w1_xmas_track",
+      "build_type": "mesh_tripo_meshy",
+      "size_studs": [
+        14,
+        1.5,
+        32
+      ],
+      "pivot": "bottom_center",
+      "front_axis": "-Z",
+      "tri_budget": 900,
+      "collision_fidelity": "Box",
+      "can_collide": false,
+      "streaming_mode": "Default",
+      "instance_count": 6,
+      "priority": "P2",
+      "color_hex": "#D97706",
+      "material": "SmoothPlastic",
+      "shape": "MeshPart",
+      "tags": [
+        "W1TrainTrack"
+      ]
+    },
+    {
+      "asset_id": "PROP_W1_10_bounce_pad",
+      "name": "W1 End-Zone Anti-Stuck Snow Bounce Pad",
+      "zone": "w1_xmas_track",
+      "build_type": "mesh_tripo_meshy",
+      "size_studs": [
+        18,
+        3,
+        18
+      ],
+      "pivot": "bottom_center",
+      "front_axis": "-Z",
+      "tri_budget": 1400,
+      "collision_fidelity": "Hull",
+      "can_collide": false,
+      "streaming_mode": "Default",
+      "instance_count": 2,
+      "priority": "P1",
+      "color_hex": "#34D399",
+      "material": "SmoothPlastic",
+      "shape": "MeshPart",
+      "tags": [
+        "BouncePad"
+      ]
+    },
+    {
+      "asset_id": "PROP_W1_11_snow_pine_sm",
+      "name": "W1 Modular Snow-Capped Pine Tree (Small)",
+      "zone": "w1_xmas_track",
+      "build_type": "mesh_tripo_meshy",
+      "size_studs": [
+        14,
+        22,
+        14
+      ],
+      "pivot": "bottom_center",
+      "front_axis": "-Z",
+      "tri_budget": 1600,
+      "collision_fidelity": "Hull",
+      "can_collide": true,
+      "streaming_mode": "Default",
+      "instance_count": 4,
+      "priority": "P1",
+      "color_hex": "#34D399",
+      "material": "SmoothPlastic",
+      "shape": "MeshPart",
+      "tags": [
+        "W1Foliage"
+      ]
+    },
+    {
+      "asset_id": "PROP_W1_12_snow_pine_lg",
+      "name": "W1 Modular Snow-Capped Pine Tree (Large)",
+      "zone": "w1_xmas_track",
+      "build_type": "mesh_tripo_meshy",
+      "size_studs": [
+        20,
+        34,
+        20
+      ],
+      "pivot": "bottom_center",
+      "front_axis": "-Z",
+      "tri_budget": 2100,
+      "collision_fidelity": "Hull",
+      "can_collide": true,
+      "streaming_mode": "Default",
+      "instance_count": 7,
+      "priority": "P1",
+      "color_hex": "#34D399",
+      "material": "SmoothPlastic",
+      "shape": "MeshPart",
+      "tags": [
+        "W1Foliage"
+      ]
+    },
+    {
+      "asset_id": "PROP_W1_13_candy_fence",
+      "name": "W1 Modular Candy-Trim Track Perimeter Fence",
+      "zone": "w1_xmas_track",
+      "build_type": "mesh_tripo_meshy",
+      "size_studs": [
+        20,
+        6,
+        3
+      ],
+      "pivot": "bottom_center",
+      "front_axis": "-Z",
+      "tri_budget": 850,
+      "collision_fidelity": "Box",
+      "can_collide": true,
+      "streaming_mode": "Default",
+      "instance_count": 8,
+      "priority": "P2",
+      "color_hex": "#FFFDF7",
+      "material": "SmoothPlastic",
+      "shape": "MeshPart",
+      "tags": [
+        "W1Fence"
+      ]
+    },
+    {
+      "asset_id": "PROP_W1_14_candy_lamp_post",
+      "name": "W1 Modular Candy-Stripe Trackside Lamp Post",
+      "zone": "w1_xmas_track",
+      "build_type": "mesh_tripo_meshy",
+      "size_studs": [
+        4,
+        14,
+        4
+      ],
+      "pivot": "bottom_center",
+      "front_axis": "-Z",
+      "tri_budget": 1100,
+      "collision_fidelity": "Box",
+      "can_collide": false,
+      "streaming_mode": "Default",
+      "instance_count": 8,
+      "priority": "P2",
+      "color_hex": "#EF4444",
+      "material": "SmoothPlastic",
+      "shape": "MeshPart",
+      "tags": [
+        "W1Lamp"
+      ]
+    },
+    {
+      "asset_id": "PROP_W1_15_dopamine_candy_marker",
+      "name": "W1 Low-Poly Wrapped Candy Pickup",
+      "zone": "w1_xmas_track",
+      "build_type": "mesh_tripo_meshy",
+      "size_studs": [
+        5,
+        5,
+        5
+      ],
+      "pivot": "bottom_center",
+      "front_axis": "-Z",
+      "tri_budget": 650,
+      "collision_fidelity": "Box",
+      "can_collide": false,
+      "streaming_mode": "Default",
+      "instance_count": 8,
+      "priority": "P2",
+      "color_hex": "#FB7185",
+      "material": "SmoothPlastic",
+      "shape": "MeshPart",
+      "tags": [
+        "CandyPickup"
+      ]
+    },
+    {
+      "asset_id": "PROP_W1_16_starter_pet_pedestal",
+      "name": "W1 First-3s Runway Starter Pet Spawn Marker",
+      "zone": "w1_xmas_track",
+      "build_type": "mesh_tripo_meshy",
+      "size_studs": [
+        6,
+        4,
+        6
+      ],
+      "pivot": "bottom_center",
+      "front_axis": "-Z",
+      "tri_budget": 750,
+      "collision_fidelity": "Box",
+      "can_collide": false,
+      "streaming_mode": "Default",
+      "instance_count": 3,
+      "priority": "P2",
+      "color_hex": "#38BDF8",
+      "material": "SmoothPlastic",
+      "shape": "MeshPart",
+      "tags": [
+        "WildPet"
+      ]
+    }
+  ]
+}

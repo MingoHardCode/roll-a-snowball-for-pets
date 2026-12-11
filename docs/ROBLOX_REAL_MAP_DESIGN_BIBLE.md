@@ -482,3 +482,13 @@ graph TD
      - `dev-systems`：更新 `SaveManager.ts`（V5/V6.2 → V6.6 `yardShowcaseLevel`、`activeYardSkin`、`ownedYardSkins`、`unlockedSkyIslands` 无损迁移）、`FarmManager.ts`（按臂局部坐标判定蹭车与串门红包）；
      - `vfx-audio` & `ui-designer`：落实炸宠金色抛投弧线、`80ms` 顿帧及 `0/0/0` Modern Toy-Box 3D/HUD 导视与 `PolicyService` 3D 门禁。
   3. **Wave 3（跨海架构与发版门禁）**：`roblox-luau-architect` 完成 TS → `--!strict` Luau/Rojo 对照审核后，由 `qa-tester` 执行 `typecheck` / `build` / `test` / `audit:ui --strict` 及三视口浏览器终审验收，并在 V6 正式上线后同步刷新 `docs/GDD.md` 与 `docs/ARCHITECTURE.md`。
+
+---
+
+## 附录：V6.7 圣诞首发前 W1 雪道专项勘误与定稿（Pre-Modeling Lock）
+
+在正式启动 Tripo3D/Meshy 批量转模前，策划与工程团队在不改变 **「1 人 1 雪道 + 圣诞主题」** 及 **零新增 3D 资产包（43 个资产包 100% 复用）** 前提下，对 W1 圣诞雪道完成以下最终工程锁定：
+
+1. **防卡死与防掉崖锁死**：`YARD_ARM0_APRON_PAD` 扩宽至 `136 st` 与颈部齐平；新增 `NATIVE_W1_CLOUD_SEA_WALL`（15 段隐形空气墙 + 45° 颈肩导流斜墙 + `z = -826` 观景台封口墙，资产库总条目更新为 `30 native + 3 native_rig + 46 mesh = 79`）；8 根糖果路灯外移至边缘且与 6 节火车铁轨/小火车全设 `can_collide = false`；两座弹跳垫由钟楼前死角移至传送门两侧开阔位 `(±78, -20, -786)` 并改为朝南 `"FLY HOME!"` 回城弹射垫；烟囱炮调至 `[+76, -14.64, -500]` 避开中段冰墙；修复 `w1_xmas_placements.json` 15 处畸形坐标并在 `SceneReconstructor.luau` / `validate_layout.mjs` 强制数值校验。
+2. **真下坡雪场与真门槛**：Shoulder 1/2 收窄至 `180 / 220 st` 并以 `-5.102°` 连续下坡（落差 `-20 st`）进入瘦身 **`300 st`** 极光冰晶谷（`#F8FAFC → #E0F2FE → #BAE6FD` 三段色温分层）；开局 8 颗糖收拢至 `x = ±2..±5 st` 保证前 3 秒 100% 吸满；中段双拼冰墙（`87.3%` 封锁，门槛 `12 st`）与深区三拼冰墙（`96.0%` 封锁，门槛 `24 st`）形成真实突破感；侧翼加速带调转 180° 作南向返程高速滑道。
+3. **标尺与运行时 Attribute 注入**：统一 Roblox 滚球速度 `32 → 52 → 78 st/s`、球径 `4.8 → 12 → 24 → 32 st`（硬上限 `40 st` 低于 `48 st` 中段拱门），并由 `SceneReconstructor.luau` 自动向地标、机关与 `W1_Xmas` 根节点写入运行期 `Attribute`（`ThresholdStuds`、`BounceMode`、`PatrolMinX/MaxX`、`ChimeIntervalSec`、`ZonePetQuotas` 等）。

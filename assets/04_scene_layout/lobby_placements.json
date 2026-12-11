@@ -1,0 +1,4717 @@
+{
+  "version": "V6.6",
+  "scale_studs_per_meter": 4,
+  "coordinate_system": {
+    "handedness": "right_handed_y_up",
+    "unit": "studs",
+    "origin_studs": [
+      0,
+      0,
+      0
+    ],
+    "canonical_arm_0_forward": "-Z",
+    "canonical_arm_0_right": "+X",
+    "up": "+Y",
+    "default_pivot": "bottom_center",
+    "default_front_axis": "-Z"
+  },
+  "spawn_studs": [
+    0,
+    0,
+    -186
+  ],
+  "spawn_facing_axis": "-Z",
+  "arm_pivots": [
+    {
+      "arm_id": "Arm_0",
+      "world_id": "w1",
+      "cardinal": "North",
+      "forward_axis": "-Z",
+      "yaw_deg": 0,
+      "pivot_origin_studs": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "arm_id": "Arm_1",
+      "world_id": "w2",
+      "cardinal": "East",
+      "forward_axis": "+X",
+      "yaw_deg": -90,
+      "pivot_origin_studs": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "arm_id": "Arm_2",
+      "world_id": "w4",
+      "cardinal": "South",
+      "forward_axis": "+Z",
+      "yaw_deg": 180,
+      "pivot_origin_studs": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "arm_id": "Arm_3",
+      "world_id": "w3",
+      "cardinal": "West",
+      "forward_axis": "-X",
+      "yaw_deg": 90,
+      "pivot_origin_studs": [
+        0,
+        0,
+        0
+      ]
+    }
+  ],
+  "placements": [
+    {
+      "instance_id": "CLOUD_SEA_PLANE",
+      "asset_id": "NATIVE_CLOUD_SEA_PLANE",
+      "build_type": "native_part",
+      "zone": "cloud_sea",
+      "position_studs": [
+        0,
+        -20,
+        0
+      ],
+      "rotation_deg": [
+        0,
+        0,
+        0
+      ],
+      "size_studs": [
+        2400,
+        2,
+        2400
+      ],
+      "pivot": "bottom_center",
+      "front_axis": "-Z",
+      "can_collide": false,
+      "collision_fidelity": "Box",
+      "streaming_mode": "Persistent",
+      "color_hex": "#E0F2FE",
+      "material": "SmoothPlastic",
+      "shape": "Block",
+      "tags": [
+        "CloudSea"
+      ],
+      "notes": "Distant stylized cloud sea horizon deck 18 studs below ground"
+    },
+    {
+      "instance_id": "HUB_SPEED_RING",
+      "asset_id": "NATIVE_HUB_SPEED_RING",
+      "build_type": "native_part",
+      "zone": "hub_speed_ring",
+      "position_studs": [
+        0,
+        -2.15,
+        0
+      ],
+      "rotation_deg": [
+        0,
+        0,
+        0
+      ],
+      "size_studs": [
+        208,
+        2,
+        208
+      ],
+      "pivot": "bottom_center",
+      "front_axis": "-Z",
+      "can_collide": true,
+      "collision_fidelity": "Box",
+      "streaming_mode": "Default",
+      "color_hex": "#FFFDF7",
+      "material": "SmoothPlastic",
+      "shape": "Cylinder",
+      "tags": [
+        "SpeedRing"
+      ],
+      "notes": "Outer r=64..104 studs 1.35x walk speed ring (top y=-0.15)"
+    },
+    {
+      "instance_id": "HUB_GRASS_DISC",
+      "asset_id": "NATIVE_HUB_GRASS_DISC",
+      "build_type": "native_part",
+      "zone": "hub_market",
+      "position_studs": [
+        0,
+        -0.15,
+        0
+      ],
+      "rotation_deg": [
+        0,
+        0,
+        0
+      ],
+      "size_studs": [
+        128,
+        0.12,
+        128
+      ],
+      "pivot": "bottom_center",
+      "front_axis": "-Z",
+      "can_collide": true,
+      "collision_fidelity": "Box",
+      "streaming_mode": "Default",
+      "color_hex": "#7ED957",
+      "material": "SmoothPlastic_Stud2D",
+      "shape": "Cylinder",
+      "tags": [
+        "HubFloor"
+      ],
+      "notes": "Hub inner green grass plaza r=0..64 studs (top y=-0.03)"
+    },
+    {
+      "instance_id": "HUB_CENTER_PLAZA",
+      "asset_id": "NATIVE_HUB_CENTER_PLAZA",
+      "build_type": "native_part",
+      "zone": "hub_center",
+      "position_studs": [
+        0,
+        -0.03,
+        0
+      ],
+      "rotation_deg": [
+        0,
+        0,
+        0
+      ],
+      "size_studs": [
+        40,
+        0.03,
+        40
+      ],
+      "pivot": "bottom_center",
+      "front_axis": "-Z",
+      "can_collide": true,
+      "collision_fidelity": "Box",
+      "streaming_mode": "Default",
+      "color_hex": "#FFFDF7",
+      "material": "SmoothPlastic",
+      "shape": "Block",
+      "tags": [
+        "HubPlaza"
+      ],
+      "notes": "Cream marble central fountain plaza (top y=0)"
+    },
+    {
+      "instance_id": "HUB_CROSSWALK_N",
+      "asset_id": "NATIVE_HUB_CROSSWALK",
+      "build_type": "native_part",
+      "zone": "hub_market",
+      "position_studs": [
+        0,
+        -0.03,
+        -46
+      ],
+      "rotation_deg": [
+        0,
+        0,
+        0
+      ],
+      "size_studs": [
+        40,
+        0.03,
+        36
+      ],
+      "pivot": "bottom_center",
+      "front_axis": "-Z",
+      "can_collide": true,
+      "collision_fidelity": "Box",
+      "streaming_mode": "Default",
+      "color_hex": "#FFFDF7",
+      "material": "SmoothPlastic",
+      "shape": "Block",
+      "tags": [
+        "HubCrosswalk"
+      ],
+      "notes": "North 40-stud cardinal avenue toward Arm_0"
+    },
+    {
+      "instance_id": "HUB_CROSSWALK_S",
+      "asset_id": "NATIVE_HUB_CROSSWALK",
+      "build_type": "native_part",
+      "zone": "hub_market",
+      "position_studs": [
+        0,
+        -0.03,
+        46
+      ],
+      "rotation_deg": [
+        0,
+        180,
+        0
+      ],
+      "size_studs": [
+        40,
+        0.03,
+        36
+      ],
+      "pivot": "bottom_center",
+      "front_axis": "-Z",
+      "can_collide": true,
+      "collision_fidelity": "Box",
+      "streaming_mode": "Default",
+      "color_hex": "#FFFDF7",
+      "material": "SmoothPlastic",
+      "shape": "Block",
+      "tags": [
+        "HubCrosswalk"
+      ],
+      "notes": "South 40-stud cardinal avenue toward Arm_2"
+    },
+    {
+      "instance_id": "HUB_CROSSWALK_E",
+      "asset_id": "NATIVE_HUB_CROSSWALK",
+      "build_type": "native_part",
+      "zone": "hub_market",
+      "position_studs": [
+        46,
+        -0.03,
+        0
+      ],
+      "rotation_deg": [
+        0,
+        -90,
+        0
+      ],
+      "size_studs": [
+        40,
+        0.03,
+        36
+      ],
+      "pivot": "bottom_center",
+      "front_axis": "-Z",
+      "can_collide": true,
+      "collision_fidelity": "Box",
+      "streaming_mode": "Default",
+      "color_hex": "#FFFDF7",
+      "material": "SmoothPlastic",
+      "shape": "Block",
+      "tags": [
+        "HubCrosswalk"
+      ],
+      "notes": "East 40-stud cardinal avenue toward Arm_1"
+    },
+    {
+      "instance_id": "HUB_CROSSWALK_W",
+      "asset_id": "NATIVE_HUB_CROSSWALK",
+      "build_type": "native_part",
+      "zone": "hub_market",
+      "position_studs": [
+        -46,
+        -0.03,
+        0
+      ],
+      "rotation_deg": [
+        0,
+        90,
+        0
+      ],
+      "size_studs": [
+        40,
+        0.03,
+        36
+      ],
+      "pivot": "bottom_center",
+      "front_axis": "-Z",
+      "can_collide": true,
+      "collision_fidelity": "Box",
+      "streaming_mode": "Default",
+      "color_hex": "#FFFDF7",
+      "material": "SmoothPlastic",
+      "shape": "Block",
+      "tags": [
+        "HubCrosswalk"
+      ],
+      "notes": "West 40-stud cardinal avenue toward Arm_3"
+    },
+    {
+      "instance_id": "HUB_FOUNTAIN_CENTER",
+      "asset_id": "PROP_HUB_01_candy_fountain",
+      "build_type": "mesh_tripo_meshy",
+      "zone": "hub_center",
+      "position_studs": [
+        0,
+        0,
+        0
+      ],
+      "rotation_deg": [
+        0,
+        0,
+        0
+      ],
+      "size_studs": [
+        18,
+        12,
+        18
+      ],
+      "pivot": "bottom_center",
+      "front_axis": "-Z",
+      "can_collide": true,
+      "collision_fidelity": "Hull",
+      "streaming_mode": "Persistent",
+      "color_hex": "#38BDF8",
+      "material": "SmoothPlastic",
+      "shape": "Block",
+      "tags": [],
+      "notes": "Pilot 1: Candy Tiered Fountain (<=12.8st keeps cross-hub sightline clear)"
+    },
+    {
+      "instance_id": "HUB_STALL_NW_A",
+      "asset_id": "PROP_HUB_02_limited_chest_stall",
+      "build_type": "mesh_tripo_meshy",
+      "zone": "hub_market_nw",
+      "position_studs": [
+        -36,
+        0,
+        -25
+      ],
+      "rotation_deg": [
+        0,
+        35,
+        0
+      ],
+      "size_studs": [
+        10,
+        12.4,
+        9
+      ],
+      "pivot": "bottom_center",
+      "front_axis": "-Z",
+      "can_collide": true,
+      "collision_fidelity": "Hull",
+      "streaming_mode": "Default",
+      "color_hex": "#A855F7",
+      "material": "SmoothPlastic",
+      "shape": "Block",
+      "tags": [
+        "StreetStall",
+        "PolicyGated"
+      ],
+      "notes": "NW-A Limited Chest canopy stall (PolicyService 3D gate)"
+    },
+    {
+      "instance_id": "HUB_STEP_NW_A",
+      "asset_id": "NATIVE_STEP_PAD_MD",
+      "build_type": "native_part",
+      "zone": "hub_market_nw",
+      "position_studs": [
+        -50,
+        -0.03,
+        -32
+      ],
+      "rotation_deg": [
+        0,
+        0,
+        0
+      ],
+      "size_studs": [
+        8.8,
+        0.25,
+        8.8
+      ],
+      "pivot": "bottom_center",
+      "front_axis": "-Z",
+      "can_collide": false,
+      "collision_fidelity": "Box",
+      "streaming_mode": "Default",
+      "color_hex": "#A855F7",
+      "material": "Neon",
+      "shape": "Cylinder",
+      "tags": [
+        "StepOnPad",
+        "PolicyGated"
+      ],
+      "notes": "NW-A Limited Chest STEP pad"
+    },
+    {
+      "instance_id": "HUB_STALL_NW_B",
+      "asset_id": "PROP_HUB_03_lucky_wheel_stall",
+      "build_type": "mesh_tripo_meshy",
+      "zone": "hub_market_nw",
+      "position_studs": [
+        -29,
+        0,
+        -42
+      ],
+      "rotation_deg": [
+        0,
+        20,
+        0
+      ],
+      "size_studs": [
+        12,
+        12.4,
+        10
+      ],
+      "pivot": "bottom_center",
+      "front_axis": "-Z",
+      "can_collide": true,
+      "collision_fidelity": "Hull",
+      "streaming_mode": "Default",
+      "color_hex": "#FACC15",
+      "material": "SmoothPlastic",
+      "shape": "Block",
+      "tags": [
+        "StreetStall",
+        "PolicyGated"
+      ],
+      "notes": "NW-B 29/249 R$ Lucky Wheel stall (PolicyService 3D gate)"
+    },
+    {
+      "instance_id": "HUB_STEP_NW_B",
+      "asset_id": "NATIVE_STEP_PAD_MD",
+      "build_type": "native_part",
+      "zone": "hub_market_nw",
+      "position_studs": [
+        -34,
+        -0.03,
+        -54
+      ],
+      "rotation_deg": [
+        0,
+        0,
+        0
+      ],
+      "size_studs": [
+        8.8,
+        0.25,
+        8.8
+      ],
+      "pivot": "bottom_center",
+      "front_axis": "-Z",
+      "can_collide": false,
+      "collision_fidelity": "Box",
+      "streaming_mode": "Default",
+      "color_hex": "#FACC15",
+      "material": "Neon",
+      "shape": "Cylinder",
+      "tags": [
+        "StepOnPad",
+        "PolicyGated"
+      ],
+      "notes": "NW-B Lucky Wheel STEP pad"
+    },
+    {
+      "instance_id": "HUB_NPC_NW",
+      "asset_id": "PROP_HUB_10_vendor_npc",
+      "build_type": "roblox_native_rig",
+      "zone": "hub_market_nw",
+      "position_studs": [
+        -28,
+        0,
+        -28
+      ],
+      "rotation_deg": [
+        0,
+        45,
+        0
+      ],
+      "size_studs": [
+        2.4,
+        5.5,
+        1.4
+      ],
+      "pivot": "bottom_center",
+      "front_axis": "-Z",
+      "can_collide": false,
+      "collision_fidelity": "Box",
+      "streaming_mode": "Default",
+      "color_hex": "#38BDF8",
+      "material": "SmoothPlastic",
+      "shape": "Block",
+      "tags": [
+        "VendorNPC"
+      ],
+      "notes": "cyber_neon waving R15 vendor NPC"
+    },
+    {
+      "instance_id": "HUB_STALL_NE_A",
+      "asset_id": "PROP_HUB_04_passes_arcade_stall",
+      "build_type": "mesh_tripo_meshy",
+      "zone": "hub_market_ne",
+      "position_studs": [
+        33,
+        0,
+        -46
+      ],
+      "rotation_deg": [
+        0,
+        -20,
+        0
+      ],
+      "size_studs": [
+        14,
+        12,
+        10
+      ],
+      "pivot": "bottom_center",
+      "front_axis": "-Z",
+      "can_collide": true,
+      "collision_fidelity": "Hull",
+      "streaming_mode": "Default",
+      "color_hex": "#FACC15",
+      "material": "SmoothPlastic",
+      "shape": "Block",
+      "tags": [
+        "StreetStall"
+      ],
+      "notes": "NE-A 5-Pass open-air arcade shelf"
+    },
+    {
+      "instance_id": "HUB_STEP_NE_A_PASS1",
+      "asset_id": "NATIVE_STEP_PAD_SM",
+      "build_type": "native_part",
+      "zone": "hub_market_ne",
+      "position_studs": [
+        24,
+        -0.03,
+        -34
+      ],
+      "rotation_deg": [
+        0,
+        0,
+        0
+      ],
+      "size_studs": [
+        6.8,
+        0.25,
+        6.8
+      ],
+      "pivot": "bottom_center",
+      "front_axis": "-Z",
+      "can_collide": false,
+      "collision_fidelity": "Box",
+      "streaming_mode": "Default",
+      "color_hex": "#38BDF8",
+      "material": "Neon",
+      "shape": "Cylinder",
+      "tags": [
+        "StepOnPad"
+      ],
+      "notes": "Pass A Blizzard magnet pad"
+    },
+    {
+      "instance_id": "HUB_STEP_NE_A_PASS2",
+      "asset_id": "NATIVE_STEP_PAD_SM",
+      "build_type": "native_part",
+      "zone": "hub_market_ne",
+      "position_studs": [
+        31.5,
+        -0.03,
+        -34
+      ],
+      "rotation_deg": [
+        0,
+        0,
+        0
+      ],
+      "size_studs": [
+        6.8,
+        0.25,
+        6.8
+      ],
+      "pivot": "bottom_center",
+      "front_axis": "-Z",
+      "can_collide": false,
+      "collision_fidelity": "Box",
+      "streaming_mode": "Default",
+      "color_hex": "#A855F7",
+      "material": "Neon",
+      "shape": "Cylinder",
+      "tags": [
+        "StepOnPad"
+      ],
+      "notes": "Pass E Warp beam pad"
+    },
+    {
+      "instance_id": "HUB_STEP_NE_A_PASS3",
+      "asset_id": "NATIVE_STEP_PAD_SM",
+      "build_type": "native_part",
+      "zone": "hub_market_ne",
+      "position_studs": [
+        39,
+        -0.03,
+        -34
+      ],
+      "rotation_deg": [
+        0,
+        0,
+        0
+      ],
+      "size_studs": [
+        6.8,
+        0.25,
+        6.8
+      ],
+      "pivot": "bottom_center",
+      "front_axis": "-Z",
+      "can_collide": false,
+      "collision_fidelity": "Box",
+      "streaming_mode": "Default",
+      "color_hex": "#34D399",
+      "material": "Neon",
+      "shape": "Cylinder",
+      "tags": [
+        "StepOnPad"
+      ],
+      "notes": "Pass B Twin Drone pad"
+    },
+    {
+      "instance_id": "HUB_STEP_NE_A_PASS4",
+      "asset_id": "NATIVE_STEP_PAD_SM",
+      "build_type": "native_part",
+      "zone": "hub_market_ne",
+      "position_studs": [
+        25,
+        -0.03,
+        -25
+      ],
+      "rotation_deg": [
+        0,
+        0,
+        0
+      ],
+      "size_studs": [
+        6.8,
+        0.25,
+        6.8
+      ],
+      "pivot": "bottom_center",
+      "front_axis": "-Z",
+      "can_collide": false,
+      "collision_fidelity": "Box",
+      "streaming_mode": "Default",
+      "color_hex": "#FB7185",
+      "material": "Neon",
+      "shape": "Cylinder",
+      "tags": [
+        "StepOnPad"
+      ],
+      "notes": "Pass D Titan Crown pad"
+    },
+    {
+      "instance_id": "HUB_STEP_NE_A_PASS5",
+      "asset_id": "NATIVE_STEP_PAD_SM",
+      "build_type": "native_part",
+      "zone": "hub_market_ne",
+      "position_studs": [
+        34,
+        -0.03,
+        -25
+      ],
+      "rotation_deg": [
+        0,
+        0,
+        0
+      ],
+      "size_studs": [
+        6.8,
+        0.25,
+        6.8
+      ],
+      "pivot": "bottom_center",
+      "front_axis": "-Z",
+      "can_collide": false,
+      "collision_fidelity": "Box",
+      "streaming_mode": "Default",
+      "color_hex": "#FACC15",
+      "material": "Neon",
+      "shape": "Cylinder",
+      "tags": [
+        "StepOnPad"
+      ],
+      "notes": "Pass C 2x VIP Gold pad"
+    },
+    {
+      "instance_id": "HUB_STALL_NE_B",
+      "asset_id": "PROP_HUB_05_starter_49r_cart",
+      "build_type": "mesh_tripo_meshy",
+      "zone": "hub_market_ne",
+      "position_studs": [
+        52,
+        0,
+        -27
+      ],
+      "rotation_deg": [
+        0,
+        -45,
+        0
+      ],
+      "size_studs": [
+        10,
+        10.8,
+        8
+      ],
+      "pivot": "bottom_center",
+      "front_axis": "-Z",
+      "can_collide": true,
+      "collision_fidelity": "Hull",
+      "streaming_mode": "Default",
+      "color_hex": "#EF4444",
+      "material": "SmoothPlastic",
+      "shape": "Block",
+      "tags": [
+        "StreetStall"
+      ],
+      "notes": "NE-B 49 R$ Starter Pack / Feast cart with Golden Reindeer"
+    },
+    {
+      "instance_id": "HUB_STEP_NE_B",
+      "asset_id": "NATIVE_STEP_PAD_MD",
+      "build_type": "native_part",
+      "zone": "hub_market_ne",
+      "position_studs": [
+        47,
+        -0.03,
+        -40
+      ],
+      "rotation_deg": [
+        0,
+        0,
+        0
+      ],
+      "size_studs": [
+        8.8,
+        0.25,
+        8.8
+      ],
+      "pivot": "bottom_center",
+      "front_axis": "-Z",
+      "can_collide": false,
+      "collision_fidelity": "Box",
+      "streaming_mode": "Default",
+      "color_hex": "#EF4444",
+      "material": "Neon",
+      "shape": "Cylinder",
+      "tags": [
+        "StepOnPad"
+      ],
+      "notes": "NE-B 49 R$ Cart STEP pad"
+    },
+    {
+      "instance_id": "HUB_NPC_NE",
+      "asset_id": "PROP_HUB_10_vendor_npc",
+      "build_type": "roblox_native_rig",
+      "zone": "hub_market_ne",
+      "position_studs": [
+        42,
+        0,
+        -25
+      ],
+      "rotation_deg": [
+        0,
+        -45,
+        0
+      ],
+      "size_studs": [
+        2.4,
+        5.5,
+        1.4
+      ],
+      "pivot": "bottom_center",
+      "front_axis": "-Z",
+      "can_collide": false,
+      "collision_fidelity": "Box",
+      "streaming_mode": "Default",
+      "color_hex": "#FACC15",
+      "material": "SmoothPlastic",
+      "shape": "Block",
+      "tags": [
+        "VendorNPC"
+      ],
+      "notes": "gold_vip waving R15 vendor NPC"
+    },
+    {
+      "instance_id": "HUB_STALL_SE_A",
+      "asset_id": "PROP_HUB_06_party_cup_stall",
+      "build_type": "mesh_tripo_meshy",
+      "zone": "hub_market_se",
+      "position_studs": [
+        31,
+        0,
+        42
+      ],
+      "rotation_deg": [
+        0,
+        -155,
+        0
+      ],
+      "size_studs": [
+        12,
+        12.4,
+        10
+      ],
+      "pivot": "bottom_center",
+      "front_axis": "-Z",
+      "can_collide": true,
+      "collision_fidelity": "Hull",
+      "streaming_mode": "Default",
+      "color_hex": "#FB7185",
+      "material": "SmoothPlastic",
+      "shape": "Block",
+      "tags": [
+        "StreetStall"
+      ],
+      "notes": "SE-A World Party Cup canopy stall"
+    },
+    {
+      "instance_id": "HUB_STEP_SE_A",
+      "asset_id": "NATIVE_STEP_PAD_MD",
+      "build_type": "native_part",
+      "zone": "hub_market_se",
+      "position_studs": [
+        31,
+        -0.03,
+        29
+      ],
+      "rotation_deg": [
+        0,
+        0,
+        0
+      ],
+      "size_studs": [
+        8.8,
+        0.25,
+        8.8
+      ],
+      "pivot": "bottom_center",
+      "front_axis": "-Z",
+      "can_collide": false,
+      "collision_fidelity": "Box",
+      "streaming_mode": "Default",
+      "color_hex": "#FACC15",
+      "material": "Neon",
+      "shape": "Cylinder",
+      "tags": [
+        "StepOnPad"
+      ],
+      "notes": "SE-A World Party STEP pad"
+    },
+    {
+      "instance_id": "HUB_STALL_SE_B",
+      "asset_id": "PROP_HUB_07_campfire_hearth",
+      "build_type": "mesh_tripo_meshy",
+      "zone": "hub_market_se",
+      "position_studs": [
+        48,
+        0,
+        28
+      ],
+      "rotation_deg": [
+        0,
+        -135,
+        0
+      ],
+      "size_studs": [
+        10,
+        7.2,
+        10
+      ],
+      "pivot": "bottom_center",
+      "front_axis": "-Z",
+      "can_collide": true,
+      "collision_fidelity": "Hull",
+      "streaming_mode": "Default",
+      "color_hex": "#F97316",
+      "material": "SmoothPlastic",
+      "shape": "Block",
+      "tags": [
+        "StreetStall"
+      ],
+      "notes": "SE-B Cozy 5-min Airdrop Campfire Hearth"
+    },
+    {
+      "instance_id": "HUB_STEP_SE_B",
+      "asset_id": "NATIVE_STEP_PAD_MD",
+      "build_type": "native_part",
+      "zone": "hub_market_se",
+      "position_studs": [
+        47,
+        -0.03,
+        41
+      ],
+      "rotation_deg": [
+        0,
+        0,
+        0
+      ],
+      "size_studs": [
+        8.8,
+        0.25,
+        8.8
+      ],
+      "pivot": "bottom_center",
+      "front_axis": "-Z",
+      "can_collide": false,
+      "collision_fidelity": "Box",
+      "streaming_mode": "Default",
+      "color_hex": "#F97316",
+      "material": "Neon",
+      "shape": "Cylinder",
+      "tags": [
+        "StepOnPad"
+      ],
+      "notes": "SE-B Campfire AFK aura STEP pad"
+    },
+    {
+      "instance_id": "HUB_NPC_SE",
+      "asset_id": "PROP_HUB_10_vendor_npc",
+      "build_type": "roblox_native_rig",
+      "zone": "hub_market_se",
+      "position_studs": [
+        39,
+        0,
+        31
+      ],
+      "rotation_deg": [
+        0,
+        -135,
+        0
+      ],
+      "size_studs": [
+        2.4,
+        5.5,
+        1.4
+      ],
+      "pivot": "bottom_center",
+      "front_axis": "-Z",
+      "can_collide": false,
+      "collision_fidelity": "Box",
+      "streaming_mode": "Default",
+      "color_hex": "#D97706",
+      "material": "SmoothPlastic",
+      "shape": "Block",
+      "tags": [
+        "VendorNPC"
+      ],
+      "notes": "ginger_chef waving R15 vendor NPC"
+    },
+    {
+      "instance_id": "HUB_STALL_SW_A",
+      "asset_id": "PROP_HUB_08_top3_podium_stall",
+      "build_type": "mesh_tripo_meshy",
+      "zone": "hub_market_sw",
+      "position_studs": [
+        -32,
+        0,
+        42
+      ],
+      "rotation_deg": [
+        0,
+        155,
+        0
+      ],
+      "size_studs": [
+        14,
+        12.4,
+        10
+      ],
+      "pivot": "bottom_center",
+      "front_axis": "-Z",
+      "can_collide": true,
+      "collision_fidelity": "Hull",
+      "streaming_mode": "Default",
+      "color_hex": "#38BDF8",
+      "material": "SmoothPlastic",
+      "shape": "Block",
+      "tags": [
+        "StreetStall"
+      ],
+      "notes": "SW-A Top-3 Honor Podium canopy stall (modeled empty of avatars)"
+    },
+    {
+      "instance_id": "HUB_STEP_SW_A",
+      "asset_id": "NATIVE_STEP_PAD_MD",
+      "build_type": "native_part",
+      "zone": "hub_market_sw",
+      "position_studs": [
+        -32,
+        -0.03,
+        29
+      ],
+      "rotation_deg": [
+        0,
+        0,
+        0
+      ],
+      "size_studs": [
+        8.8,
+        0.25,
+        8.8
+      ],
+      "pivot": "bottom_center",
+      "front_axis": "-Z",
+      "can_collide": false,
+      "collision_fidelity": "Box",
+      "streaming_mode": "Default",
+      "color_hex": "#38BDF8",
+      "material": "Neon",
+      "shape": "Cylinder",
+      "tags": [
+        "StepOnPad"
+      ],
+      "notes": "SW-A Top-3 Leaderboard STEP pad"
+    },
+    {
+      "instance_id": "HUB_STALL_SW_B",
+      "asset_id": "PROP_HUB_09_top_gifter_statue",
+      "build_type": "roblox_native_rig",
+      "zone": "hub_market_sw",
+      "position_studs": [
+        -48,
+        0,
+        28
+      ],
+      "rotation_deg": [
+        0,
+        135,
+        0
+      ],
+      "size_studs": [
+        6,
+        18,
+        6
+      ],
+      "pivot": "bottom_center",
+      "front_axis": "-Z",
+      "can_collide": true,
+      "collision_fidelity": "Hull",
+      "streaming_mode": "Default",
+      "color_hex": "#FACC15",
+      "material": "SmoothPlastic",
+      "shape": "Block",
+      "tags": [
+        "StreetStall"
+      ],
+      "notes": "SW-B Open-air 18-stud Top Gifter #1 Golden R15 Statue"
+    },
+    {
+      "instance_id": "HUB_STEP_SW_B",
+      "asset_id": "NATIVE_STEP_PAD_MD",
+      "build_type": "native_part",
+      "zone": "hub_market_sw",
+      "position_studs": [
+        -47,
+        -0.03,
+        40
+      ],
+      "rotation_deg": [
+        0,
+        0,
+        0
+      ],
+      "size_studs": [
+        8.8,
+        0.25,
+        8.8
+      ],
+      "pivot": "bottom_center",
+      "front_axis": "-Z",
+      "can_collide": false,
+      "collision_fidelity": "Box",
+      "streaming_mode": "Default",
+      "color_hex": "#FACC15",
+      "material": "Neon",
+      "shape": "Cylinder",
+      "tags": [
+        "StepOnPad"
+      ],
+      "notes": "SW-B Top Gifter #1 STEP pad"
+    },
+    {
+      "instance_id": "HUB_NPC_SW",
+      "asset_id": "PROP_HUB_10_vendor_npc",
+      "build_type": "roblox_native_rig",
+      "zone": "hub_market_sw",
+      "position_studs": [
+        -41,
+        0,
+        31
+      ],
+      "rotation_deg": [
+        0,
+        135,
+        0
+      ],
+      "size_studs": [
+        2.4,
+        5.5,
+        1.4
+      ],
+      "pivot": "bottom_center",
+      "front_axis": "-Z",
+      "can_collide": false,
+      "collision_fidelity": "Box",
+      "streaming_mode": "Default",
+      "color_hex": "#EF4444",
+      "material": "SmoothPlastic",
+      "shape": "Block",
+      "tags": [
+        "VendorNPC"
+      ],
+      "notes": "classic_santa waving R15 vendor NPC"
+    },
+    {
+      "instance_id": "HUB_ALCOVE_PAD_NW",
+      "asset_id": "NATIVE_HUB_ALCOVE_PAD",
+      "build_type": "native_part",
+      "zone": "hub_alcoves",
+      "position_studs": [
+        -86,
+        -2.15,
+        -86
+      ],
+      "rotation_deg": [
+        0,
+        0,
+        0
+      ],
+      "size_studs": [
+        35,
+        2,
+        35
+      ],
+      "pivot": "bottom_center",
+      "front_axis": "-Z",
+      "can_collide": true,
+      "collision_fidelity": "Box",
+      "streaming_mode": "Default",
+      "color_hex": "#7ED957",
+      "material": "SmoothPlastic_Stud2D",
+      "shape": "Cylinder",
+      "tags": [],
+      "notes": "NW Alcove pad r=121.6st (flush with Speed Ring at y=-0.15)"
+    },
+    {
+      "instance_id": "HUB_EGG_RED_BUTTON",
+      "asset_id": "PROP_HUB_11_egg_red_button",
+      "build_type": "mesh_tripo_meshy",
+      "zone": "hub_alcoves",
+      "position_studs": [
+        -86,
+        -0.15,
+        -86
+      ],
+      "rotation_deg": [
+        0,
+        45,
+        0
+      ],
+      "size_studs": [
+        12,
+        8,
+        12
+      ],
+      "pivot": "bottom_center",
+      "front_axis": "-Z",
+      "can_collide": true,
+      "collision_fidelity": "Hull",
+      "streaming_mode": "Default",
+      "color_hex": "#EF4444",
+      "material": "SmoothPlastic",
+      "shape": "Block",
+      "tags": [
+        "EasterEggTrigger"
+      ],
+      "notes": "egg_do_not_press Giant Red Button"
+    },
+    {
+      "instance_id": "HUB_ALCOVE_PAD_SE",
+      "asset_id": "NATIVE_HUB_ALCOVE_PAD",
+      "build_type": "native_part",
+      "zone": "hub_alcoves",
+      "position_studs": [
+        86,
+        -2.15,
+        86
+      ],
+      "rotation_deg": [
+        0,
+        0,
+        0
+      ],
+      "size_studs": [
+        35,
+        2,
+        35
+      ],
+      "pivot": "bottom_center",
+      "front_axis": "-Z",
+      "can_collide": true,
+      "collision_fidelity": "Box",
+      "streaming_mode": "Default",
+      "color_hex": "#7ED957",
+      "material": "SmoothPlastic_Stud2D",
+      "shape": "Cylinder",
+      "tags": [],
+      "notes": "SE Alcove pad r=121.6st"
+    },
+    {
+      "instance_id": "HUB_EGG_DJ_YETI",
+      "asset_id": "PROP_HUB_12_egg_dj_yeti",
+      "build_type": "mesh_tripo_meshy",
+      "zone": "hub_alcoves",
+      "position_studs": [
+        86,
+        -0.15,
+        86
+      ],
+      "rotation_deg": [
+        0,
+        -135,
+        0
+      ],
+      "size_studs": [
+        16,
+        10,
+        12
+      ],
+      "pivot": "bottom_center",
+      "front_axis": "-Z",
+      "can_collide": true,
+      "collision_fidelity": "Hull",
+      "streaming_mode": "Default",
+      "color_hex": "#38BDF8",
+      "material": "SmoothPlastic",
+      "shape": "Block",
+      "tags": [
+        "EasterEggTrigger"
+      ],
+      "notes": "egg_dj_yeti DJ Sunglasses Yeti Turntable Booth"
+    },
+    {
+      "instance_id": "HUB_ALCOVE_PAD_SW",
+      "asset_id": "NATIVE_HUB_ALCOVE_PAD",
+      "build_type": "native_part",
+      "zone": "hub_alcoves",
+      "position_studs": [
+        -86,
+        -2.15,
+        86
+      ],
+      "rotation_deg": [
+        0,
+        0,
+        0
+      ],
+      "size_studs": [
+        35,
+        2,
+        35
+      ],
+      "pivot": "bottom_center",
+      "front_axis": "-Z",
+      "can_collide": true,
+      "collision_fidelity": "Box",
+      "streaming_mode": "Default",
+      "color_hex": "#7ED957",
+      "material": "SmoothPlastic_Stud2D",
+      "shape": "Cylinder",
+      "tags": [],
+      "notes": "SW Alcove pad r=121.6st"
+    },
+    {
+      "instance_id": "HUB_EGG_DEV_BENCH",
+      "asset_id": "PROP_HUB_13_egg_dev_bench",
+      "build_type": "mesh_tripo_meshy",
+      "zone": "hub_alcoves",
+      "position_studs": [
+        -86,
+        -0.15,
+        86
+      ],
+      "rotation_deg": [
+        0,
+        135,
+        0
+      ],
+      "size_studs": [
+        14,
+        6,
+        8
+      ],
+      "pivot": "bottom_center",
+      "front_axis": "-Z",
+      "can_collide": true,
+      "collision_fidelity": "Hull",
+      "streaming_mode": "Default",
+      "color_hex": "#D97706",
+      "material": "SmoothPlastic",
+      "shape": "Block",
+      "tags": [
+        "EasterEggTrigger"
+      ],
+      "notes": "egg_developer_bench Slacking Developer Bench (modeled empty of avatars)"
+    },
+    {
+      "instance_id": "BOSS_BRIDGE_DECK",
+      "asset_id": "NATIVE_BOSS_BRIDGE_DECK",
+      "build_type": "native_part",
+      "zone": "boss_bridge",
+      "position_studs": [
+        106.83,
+        -2,
+        -106.83
+      ],
+      "rotation_deg": [
+        0,
+        -45,
+        0
+      ],
+      "size_studs": [
+        24,
+        2,
+        94
+      ],
+      "pivot": "bottom_center",
+      "front_axis": "-Z",
+      "can_collide": true,
+      "collision_fidelity": "Box",
+      "streaming_mode": "Default",
+      "color_hex": "#D97706",
+      "material": "WoodPlanks",
+      "shape": "Block",
+      "tags": [
+        "BossBridge"
+      ],
+      "notes": "45-deg NE Boss Bridge (width=24st, r=104..198st, >=16.28st from Yard corners)"
+    },
+    {
+      "instance_id": "BOSS_COUNTDOWN_ARCH",
+      "asset_id": "PROP_BOSS_01_countdown_arch",
+      "build_type": "mesh_tripo_meshy",
+      "zone": "boss_bridge",
+      "position_studs": [
+        68,
+        0,
+        -68
+      ],
+      "rotation_deg": [
+        0,
+        -45,
+        0
+      ],
+      "size_studs": [
+        28,
+        22,
+        6
+      ],
+      "pivot": "bottom_center",
+      "front_axis": "-Z",
+      "can_collide": false,
+      "collision_fidelity": "Box",
+      "streaming_mode": "Default",
+      "color_hex": "#38BDF8",
+      "material": "SmoothPlastic",
+      "shape": "Block",
+      "tags": [],
+      "notes": "NE Boss 8-min countdown entrance arch at Speed Ring edge (CanCollide=false)"
+    },
+    {
+      "instance_id": "BOSS_BRIDGE_RAIL_L_1",
+      "asset_id": "PROP_BOSS_02_bridge_rail",
+      "build_type": "mesh_tripo_meshy",
+      "zone": "boss_bridge",
+      "position_studs": [
+        74.25,
+        0,
+        -89.8
+      ],
+      "rotation_deg": [
+        0,
+        -45,
+        0
+      ],
+      "size_studs": [
+        2,
+        4,
+        16
+      ],
+      "pivot": "bottom_center",
+      "front_axis": "-Z",
+      "can_collide": true,
+      "collision_fidelity": "Box",
+      "streaming_mode": "Default",
+      "color_hex": "#D97706",
+      "material": "SmoothPlastic",
+      "shape": "Block",
+      "tags": [],
+      "notes": "Boss bridge timber side railing"
+    },
+    {
+      "instance_id": "BOSS_BRIDGE_RAIL_R_1",
+      "asset_id": "PROP_BOSS_02_bridge_rail",
+      "build_type": "mesh_tripo_meshy",
+      "zone": "boss_bridge",
+      "position_studs": [
+        89.8,
+        0,
+        -74.25
+      ],
+      "rotation_deg": [
+        0,
+        -45,
+        0
+      ],
+      "size_studs": [
+        2,
+        4,
+        16
+      ],
+      "pivot": "bottom_center",
+      "front_axis": "-Z",
+      "can_collide": true,
+      "collision_fidelity": "Box",
+      "streaming_mode": "Default",
+      "color_hex": "#D97706",
+      "material": "SmoothPlastic",
+      "shape": "Block",
+      "tags": [],
+      "notes": "Boss bridge timber side railing"
+    },
+    {
+      "instance_id": "BOSS_BRIDGE_RAIL_L_2",
+      "asset_id": "PROP_BOSS_02_bridge_rail",
+      "build_type": "mesh_tripo_meshy",
+      "zone": "boss_bridge",
+      "position_studs": [
+        86.97,
+        0,
+        -102.53
+      ],
+      "rotation_deg": [
+        0,
+        -45,
+        0
+      ],
+      "size_studs": [
+        2,
+        4,
+        16
+      ],
+      "pivot": "bottom_center",
+      "front_axis": "-Z",
+      "can_collide": true,
+      "collision_fidelity": "Box",
+      "streaming_mode": "Default",
+      "color_hex": "#D97706",
+      "material": "SmoothPlastic",
+      "shape": "Block",
+      "tags": [],
+      "notes": "Boss bridge timber side railing"
+    },
+    {
+      "instance_id": "BOSS_BRIDGE_RAIL_R_2",
+      "asset_id": "PROP_BOSS_02_bridge_rail",
+      "build_type": "mesh_tripo_meshy",
+      "zone": "boss_bridge",
+      "position_studs": [
+        102.53,
+        0,
+        -86.97
+      ],
+      "rotation_deg": [
+        0,
+        -45,
+        0
+      ],
+      "size_studs": [
+        2,
+        4,
+        16
+      ],
+      "pivot": "bottom_center",
+      "front_axis": "-Z",
+      "can_collide": true,
+      "collision_fidelity": "Box",
+      "streaming_mode": "Default",
+      "color_hex": "#D97706",
+      "material": "SmoothPlastic",
+      "shape": "Block",
+      "tags": [],
+      "notes": "Boss bridge timber side railing"
+    },
+    {
+      "instance_id": "BOSS_BRIDGE_RAIL_L_3",
+      "asset_id": "PROP_BOSS_02_bridge_rail",
+      "build_type": "mesh_tripo_meshy",
+      "zone": "boss_bridge",
+      "position_studs": [
+        99.7,
+        0,
+        -115.26
+      ],
+      "rotation_deg": [
+        0,
+        -45,
+        0
+      ],
+      "size_studs": [
+        2,
+        4,
+        16
+      ],
+      "pivot": "bottom_center",
+      "front_axis": "-Z",
+      "can_collide": true,
+      "collision_fidelity": "Box",
+      "streaming_mode": "Default",
+      "color_hex": "#D97706",
+      "material": "SmoothPlastic",
+      "shape": "Block",
+      "tags": [],
+      "notes": "Boss bridge timber side railing"
+    },
+    {
+      "instance_id": "BOSS_BRIDGE_RAIL_R_3",
+      "asset_id": "PROP_BOSS_02_bridge_rail",
+      "build_type": "mesh_tripo_meshy",
+      "zone": "boss_bridge",
+      "position_studs": [
+        115.26,
+        0,
+        -99.7
+      ],
+      "rotation_deg": [
+        0,
+        -45,
+        0
+      ],
+      "size_studs": [
+        2,
+        4,
+        16
+      ],
+      "pivot": "bottom_center",
+      "front_axis": "-Z",
+      "can_collide": true,
+      "collision_fidelity": "Box",
+      "streaming_mode": "Default",
+      "color_hex": "#D97706",
+      "material": "SmoothPlastic",
+      "shape": "Block",
+      "tags": [],
+      "notes": "Boss bridge timber side railing"
+    },
+    {
+      "instance_id": "BOSS_BRIDGE_RAIL_L_4",
+      "asset_id": "PROP_BOSS_02_bridge_rail",
+      "build_type": "mesh_tripo_meshy",
+      "zone": "boss_bridge",
+      "position_studs": [
+        112.43,
+        0,
+        -127.99
+      ],
+      "rotation_deg": [
+        0,
+        -45,
+        0
+      ],
+      "size_studs": [
+        2,
+        4,
+        16
+      ],
+      "pivot": "bottom_center",
+      "front_axis": "-Z",
+      "can_collide": true,
+      "collision_fidelity": "Box",
+      "streaming_mode": "Default",
+      "color_hex": "#D97706",
+      "material": "SmoothPlastic",
+      "shape": "Block",
+      "tags": [],
+      "notes": "Boss bridge timber side railing"
+    },
+    {
+      "instance_id": "BOSS_BRIDGE_RAIL_R_4",
+      "asset_id": "PROP_BOSS_02_bridge_rail",
+      "build_type": "mesh_tripo_meshy",
+      "zone": "boss_bridge",
+      "position_studs": [
+        127.99,
+        0,
+        -112.43
+      ],
+      "rotation_deg": [
+        0,
+        -45,
+        0
+      ],
+      "size_studs": [
+        2,
+        4,
+        16
+      ],
+      "pivot": "bottom_center",
+      "front_axis": "-Z",
+      "can_collide": true,
+      "collision_fidelity": "Box",
+      "streaming_mode": "Default",
+      "color_hex": "#D97706",
+      "material": "SmoothPlastic",
+      "shape": "Block",
+      "tags": [],
+      "notes": "Boss bridge timber side railing"
+    },
+    {
+      "instance_id": "BOSS_BRIDGE_RAIL_L_5",
+      "asset_id": "PROP_BOSS_02_bridge_rail",
+      "build_type": "mesh_tripo_meshy",
+      "zone": "boss_bridge",
+      "position_studs": [
+        125.16,
+        0,
+        -140.71
+      ],
+      "rotation_deg": [
+        0,
+        -45,
+        0
+      ],
+      "size_studs": [
+        2,
+        4,
+        16
+      ],
+      "pivot": "bottom_center",
+      "front_axis": "-Z",
+      "can_collide": true,
+      "collision_fidelity": "Box",
+      "streaming_mode": "Default",
+      "color_hex": "#D97706",
+      "material": "SmoothPlastic",
+      "shape": "Block",
+      "tags": [],
+      "notes": "Boss bridge timber side railing"
+    },
+    {
+      "instance_id": "BOSS_BRIDGE_RAIL_R_5",
+      "asset_id": "PROP_BOSS_02_bridge_rail",
+      "build_type": "mesh_tripo_meshy",
+      "zone": "boss_bridge",
+      "position_studs": [
+        140.71,
+        0,
+        -125.16
+      ],
+      "rotation_deg": [
+        0,
+        -45,
+        0
+      ],
+      "size_studs": [
+        2,
+        4,
+        16
+      ],
+      "pivot": "bottom_center",
+      "front_axis": "-Z",
+      "can_collide": true,
+      "collision_fidelity": "Box",
+      "streaming_mode": "Default",
+      "color_hex": "#D97706",
+      "material": "SmoothPlastic",
+      "shape": "Block",
+      "tags": [],
+      "notes": "Boss bridge timber side railing"
+    },
+    {
+      "instance_id": "BOSS_ARENA_DECK",
+      "asset_id": "NATIVE_BOSS_ARENA_DECK",
+      "build_type": "native_part",
+      "zone": "boss_arena",
+      "position_studs": [
+        208,
+        -2,
+        -208
+      ],
+      "rotation_deg": [
+        0,
+        0,
+        0
+      ],
+      "size_studs": [
+        192,
+        2,
+        192
+      ],
+      "pivot": "bottom_center",
+      "front_axis": "-Z",
+      "can_collide": true,
+      "collision_fidelity": "Box",
+      "streaming_mode": "Default",
+      "color_hex": "#E0F2FE",
+      "material": "SmoothPlastic",
+      "shape": "Cylinder",
+      "tags": [
+        "BossArena"
+      ],
+      "notes": "NE Boss Arena deck center (+208, 0, -208), radius 96 studs"
+    },
+    {
+      "instance_id": "BOSS_CANDY_ICE_DRAGON",
+      "asset_id": "PROP_BOSS_03_candy_ice_dragon",
+      "build_type": "mesh_tripo_meshy",
+      "zone": "boss_arena",
+      "position_studs": [
+        208,
+        0,
+        -208
+      ],
+      "rotation_deg": [
+        0,
+        135,
+        0
+      ],
+      "size_studs": [
+        48,
+        80,
+        52
+      ],
+      "pivot": "bottom_center",
+      "front_axis": "-Z",
+      "can_collide": true,
+      "collision_fidelity": "Hull",
+      "streaming_mode": "Persistent",
+      "color_hex": "#38BDF8",
+      "material": "SmoothPlastic",
+      "shape": "Block",
+      "tags": [
+        "BossEntity"
+      ],
+      "notes": "80-stud Candy Ice Dragon Boss facing bridge (leaves ~70st battle ring)"
+    },
+    {
+      "instance_id": "BOSS_CRYSTAL_N60",
+      "asset_id": "PROP_BOSS_04_ice_crystal_cluster",
+      "build_type": "mesh_tripo_meshy",
+      "zone": "boss_arena",
+      "position_studs": [
+        249,
+        0,
+        -279.01
+      ],
+      "rotation_deg": [
+        0,
+        -60,
+        0
+      ],
+      "size_studs": [
+        10,
+        14,
+        10
+      ],
+      "pivot": "bottom_center",
+      "front_axis": "-Z",
+      "can_collide": true,
+      "collision_fidelity": "Hull",
+      "streaming_mode": "Default",
+      "color_hex": "#38BDF8",
+      "material": "SmoothPlastic",
+      "shape": "Block",
+      "tags": [],
+      "notes": "Arena perimeter crystal cluster (clears battle ring)"
+    },
+    {
+      "instance_id": "BOSS_CRYSTAL_N15",
+      "asset_id": "PROP_BOSS_04_ice_crystal_cluster",
+      "build_type": "mesh_tripo_meshy",
+      "zone": "boss_arena",
+      "position_studs": [
+        287.21,
+        0,
+        -229.22
+      ],
+      "rotation_deg": [
+        0,
+        -15,
+        0
+      ],
+      "size_studs": [
+        10,
+        14,
+        10
+      ],
+      "pivot": "bottom_center",
+      "front_axis": "-Z",
+      "can_collide": true,
+      "collision_fidelity": "Hull",
+      "streaming_mode": "Default",
+      "color_hex": "#38BDF8",
+      "material": "SmoothPlastic",
+      "shape": "Block",
+      "tags": [],
+      "notes": "Arena perimeter crystal cluster (clears battle ring)"
+    },
+    {
+      "instance_id": "BOSS_CRYSTAL_30",
+      "asset_id": "PROP_BOSS_04_ice_crystal_cluster",
+      "build_type": "mesh_tripo_meshy",
+      "zone": "boss_arena",
+      "position_studs": [
+        279.01,
+        0,
+        -167
+      ],
+      "rotation_deg": [
+        0,
+        30,
+        0
+      ],
+      "size_studs": [
+        10,
+        14,
+        10
+      ],
+      "pivot": "bottom_center",
+      "front_axis": "-Z",
+      "can_collide": true,
+      "collision_fidelity": "Hull",
+      "streaming_mode": "Default",
+      "color_hex": "#38BDF8",
+      "material": "SmoothPlastic",
+      "shape": "Block",
+      "tags": [],
+      "notes": "Arena perimeter crystal cluster (clears battle ring)"
+    },
+    {
+      "instance_id": "BOSS_CRYSTAL_75",
+      "asset_id": "PROP_BOSS_04_ice_crystal_cluster",
+      "build_type": "mesh_tripo_meshy",
+      "zone": "boss_arena",
+      "position_studs": [
+        229.22,
+        0,
+        -128.79
+      ],
+      "rotation_deg": [
+        0,
+        75,
+        0
+      ],
+      "size_studs": [
+        10,
+        14,
+        10
+      ],
+      "pivot": "bottom_center",
+      "front_axis": "-Z",
+      "can_collide": true,
+      "collision_fidelity": "Hull",
+      "streaming_mode": "Default",
+      "color_hex": "#38BDF8",
+      "material": "SmoothPlastic",
+      "shape": "Block",
+      "tags": [],
+      "notes": "Arena perimeter crystal cluster (clears battle ring)"
+    },
+    {
+      "instance_id": "BOSS_CRYSTAL_120",
+      "asset_id": "PROP_BOSS_04_ice_crystal_cluster",
+      "build_type": "mesh_tripo_meshy",
+      "zone": "boss_arena",
+      "position_studs": [
+        167,
+        0,
+        -136.99
+      ],
+      "rotation_deg": [
+        0,
+        120,
+        0
+      ],
+      "size_studs": [
+        10,
+        14,
+        10
+      ],
+      "pivot": "bottom_center",
+      "front_axis": "-Z",
+      "can_collide": true,
+      "collision_fidelity": "Hull",
+      "streaming_mode": "Default",
+      "color_hex": "#38BDF8",
+      "material": "SmoothPlastic",
+      "shape": "Block",
+      "tags": [],
+      "notes": "Arena perimeter crystal cluster (clears battle ring)"
+    },
+    {
+      "instance_id": "BOSS_CRYSTAL_165",
+      "asset_id": "PROP_BOSS_04_ice_crystal_cluster",
+      "build_type": "mesh_tripo_meshy",
+      "zone": "boss_arena",
+      "position_studs": [
+        128.79,
+        0,
+        -186.78
+      ],
+      "rotation_deg": [
+        0,
+        165,
+        0
+      ],
+      "size_studs": [
+        10,
+        14,
+        10
+      ],
+      "pivot": "bottom_center",
+      "front_axis": "-Z",
+      "can_collide": true,
+      "collision_fidelity": "Hull",
+      "streaming_mode": "Default",
+      "color_hex": "#38BDF8",
+      "material": "SmoothPlastic",
+      "shape": "Block",
+      "tags": [],
+      "notes": "Arena perimeter crystal cluster (clears battle ring)"
+    },
+    {
+      "instance_id": "YARD_ARM0_ZONEA_BASE",
+      "asset_id": "NATIVE_YARD_ZONEA_BASE",
+      "build_type": "native_part",
+      "zone": "yard_zone_a",
+      "position_studs": [
+        0,
+        -2,
+        -140
+      ],
+      "rotation_deg": [
+        0,
+        0,
+        0
+      ],
+      "size_studs": [
+        128,
+        2,
+        72
+      ],
+      "pivot": "bottom_center",
+      "front_axis": "-Z",
+      "can_collide": true,
+      "collision_fidelity": "Box",
+      "streaming_mode": "Default",
+      "color_hex": "#7ED957",
+      "material": "SmoothPlastic_Stud2D",
+      "shape": "Block",
+      "tags": [],
+      "notes": "Zone A open-air yard base fwd=104..176 (top y=0)"
+    },
+    {
+      "instance_id": "YARD_ARM0_DIVIDER_BAND",
+      "asset_id": "NATIVE_YARD_DIVIDER_BAND",
+      "build_type": "native_part",
+      "zone": "yard_divider",
+      "position_studs": [
+        0,
+        -2,
+        -180
+      ],
+      "rotation_deg": [
+        0,
+        0,
+        0
+      ],
+      "size_studs": [
+        128,
+        2,
+        8
+      ],
+      "pivot": "bottom_center",
+      "front_axis": "-Z",
+      "can_collide": true,
+      "collision_fidelity": "Box",
+      "streaming_mode": "Default",
+      "color_hex": "#FDE68A",
+      "material": "SmoothPlastic",
+      "shape": "Block",
+      "tags": [],
+      "notes": "Divider Band dual-tone stone strip fwd=176..184 (top y=0)"
+    },
+    {
+      "instance_id": "YARD_ARM0_ZONEB_SANDSTONE",
+      "asset_id": "NATIVE_YARD_ZONEB_SANDSTONE",
+      "build_type": "native_part",
+      "zone": "yard_zone_b",
+      "position_studs": [
+        0,
+        -2,
+        -208
+      ],
+      "rotation_deg": [
+        0,
+        0,
+        0
+      ],
+      "size_studs": [
+        128,
+        2,
+        48
+      ],
+      "pivot": "bottom_center",
+      "front_axis": "-Z",
+      "can_collide": true,
+      "collision_fidelity": "Box",
+      "streaming_mode": "Default",
+      "color_hex": "#FEF9C3",
+      "material": "SmoothPlastic_Stud2D",
+      "shape": "Block",
+      "tags": [],
+      "notes": "Zone B warm sandstone forecourt fwd=184..232 (top y=0)"
+    },
+    {
+      "instance_id": "YARD_ARM0_APRON_PAD",
+      "asset_id": "NATIVE_YARD_APRON_PAD",
+      "build_type": "native_part",
+      "zone": "yard_apron",
+      "position_studs": [
+        0,
+        -2,
+        -240
+      ],
+      "rotation_deg": [
+        0,
+        0,
+        0
+      ],
+      "size_studs": [
+        136,
+        2,
+        16
+      ],
+      "pivot": "bottom_center",
+      "front_axis": "-Z",
+      "can_collide": true,
+      "collision_fidelity": "Box",
+      "streaming_mode": "Default",
+      "color_hex": "#FFFDF7",
+      "material": "SmoothPlastic",
+      "shape": "Block",
+      "tags": [],
+      "notes": "Apron transition platform fwd=232..248 (top y=0)"
+    },
+    {
+      "instance_id": "YARD_ARM0_RED_CARPET",
+      "asset_id": "NATIVE_YARD_RED_CARPET",
+      "build_type": "native_part",
+      "zone": "yard_zone_a",
+      "position_studs": [
+        0,
+        0,
+        -168
+      ],
+      "rotation_deg": [
+        0,
+        0,
+        0
+      ],
+      "size_studs": [
+        40,
+        0.1,
+        128
+      ],
+      "pivot": "bottom_center",
+      "front_axis": "-Z",
+      "can_collide": false,
+      "collision_fidelity": "Box",
+      "streaming_mode": "Default",
+      "color_hex": "#FB7185",
+      "material": "SmoothPlastic_Stud2D",
+      "shape": "Block",
+      "tags": [],
+      "notes": "40-stud center coral red carpet fwd=104..232 (100% open sky)"
+    },
+    {
+      "instance_id": "YARD_ARM0_CASHOUT_LINE",
+      "asset_id": "NATIVE_CASHOUT_LINE",
+      "build_type": "native_part",
+      "zone": "yard_apron",
+      "position_studs": [
+        0,
+        0.1,
+        -236
+      ],
+      "rotation_deg": [
+        0,
+        0,
+        0
+      ],
+      "size_studs": [
+        40,
+        0.12,
+        4
+      ],
+      "pivot": "bottom_center",
+      "front_axis": "-Z",
+      "can_collide": false,
+      "collision_fidelity": "Box",
+      "streaming_mode": "Default",
+      "color_hex": "#FACC15",
+      "material": "Neon",
+      "shape": "Block",
+      "tags": [
+        "CashoutPad"
+      ],
+      "notes": "59m (236st) directional return-to-walk cashout line"
+    },
+    {
+      "instance_id": "YARD_ARM0_TERRACE_T1_L",
+      "asset_id": "NATIVE_YARD_TERRACE_T1",
+      "build_type": "native_part",
+      "zone": "yard_zone_a",
+      "position_studs": [
+        -29,
+        0,
+        -130
+      ],
+      "rotation_deg": [
+        0,
+        0,
+        0
+      ],
+      "size_studs": [
+        14,
+        1.6,
+        48
+      ],
+      "pivot": "bottom_center",
+      "front_axis": "-Z",
+      "can_collide": true,
+      "collision_fidelity": "Box",
+      "streaming_mode": "Default",
+      "color_hex": "#FFFDF7",
+      "material": "SmoothPlastic",
+      "shape": "Block",
+      "tags": [
+        "TerraceSlot"
+      ],
+      "notes": "Stage 2 Tier 1 open terrace (+1.6st)"
+    },
+    {
+      "instance_id": "YARD_ARM0_TERRACE_T2_L",
+      "asset_id": "NATIVE_YARD_TERRACE_T2",
+      "build_type": "native_part",
+      "zone": "yard_zone_a",
+      "position_studs": [
+        -43,
+        0,
+        -130
+      ],
+      "rotation_deg": [
+        0,
+        0,
+        0
+      ],
+      "size_studs": [
+        14,
+        7.2,
+        48
+      ],
+      "pivot": "bottom_center",
+      "front_axis": "-Z",
+      "can_collide": true,
+      "collision_fidelity": "Box",
+      "streaming_mode": "Default",
+      "color_hex": "#FFFDF7",
+      "material": "SmoothPlastic",
+      "shape": "Block",
+      "tags": [
+        "TerraceSlot"
+      ],
+      "notes": "Stage 2 Tier 2 open terrace (+7.2st)"
+    },
+    {
+      "instance_id": "YARD_ARM0_TERRACE_T3_L",
+      "asset_id": "NATIVE_YARD_TERRACE_T3",
+      "build_type": "native_part",
+      "zone": "yard_zone_a",
+      "position_studs": [
+        -57,
+        0,
+        -132
+      ],
+      "rotation_deg": [
+        0,
+        0,
+        0
+      ],
+      "size_studs": [
+        14,
+        14.4,
+        44
+      ],
+      "pivot": "bottom_center",
+      "front_axis": "-Z",
+      "can_collide": true,
+      "collision_fidelity": "Box",
+      "streaming_mode": "Default",
+      "color_hex": "#FFFDF7",
+      "material": "SmoothPlastic",
+      "shape": "Block",
+      "tags": [
+        "TerraceSlot"
+      ],
+      "notes": "Stage 2 Tier 3 open terrace (+14.4st, fwd=110..154)"
+    },
+    {
+      "instance_id": "YARD_ARM0_AURORA_PILLAR_L",
+      "asset_id": "PROP_YARD_04_aurora_pillar",
+      "build_type": "mesh_tripo_meshy",
+      "zone": "yard_zone_a",
+      "position_studs": [
+        -66,
+        0,
+        -162
+      ],
+      "rotation_deg": [
+        0,
+        0,
+        0
+      ],
+      "size_studs": [
+        6,
+        48,
+        6
+      ],
+      "pivot": "bottom_center",
+      "front_axis": "-Z",
+      "can_collide": true,
+      "collision_fidelity": "Hull",
+      "streaming_mode": "Default",
+      "color_hex": "#FACC15",
+      "material": "SmoothPlastic",
+      "shape": "Block",
+      "tags": [],
+      "notes": "Lv.6 outer backdrop aurora crown pillar (outside Tier 3, never over pets)"
+    },
+    {
+      "instance_id": "YARD_ARM0_T3_RAIL_1_L",
+      "asset_id": "PROP_YARD_05_terrace_railing",
+      "build_type": "mesh_tripo_meshy",
+      "zone": "yard_zone_a",
+      "position_studs": [
+        -63,
+        14.4,
+        -120
+      ],
+      "rotation_deg": [
+        0,
+        0,
+        0
+      ],
+      "size_studs": [
+        2,
+        4,
+        14
+      ],
+      "pivot": "bottom_center",
+      "front_axis": "-Z",
+      "can_collide": true,
+      "collision_fidelity": "Box",
+      "streaming_mode": "Default",
+      "color_hex": "#FFFDF7",
+      "material": "SmoothPlastic",
+      "shape": "Block",
+      "tags": [],
+      "notes": "Tier 3 outer balustrade rail"
+    },
+    {
+      "instance_id": "YARD_ARM0_T3_RAIL_2_L",
+      "asset_id": "PROP_YARD_05_terrace_railing",
+      "build_type": "mesh_tripo_meshy",
+      "zone": "yard_zone_a",
+      "position_studs": [
+        -63,
+        14.4,
+        -135
+      ],
+      "rotation_deg": [
+        0,
+        0,
+        0
+      ],
+      "size_studs": [
+        2,
+        4,
+        14
+      ],
+      "pivot": "bottom_center",
+      "front_axis": "-Z",
+      "can_collide": true,
+      "collision_fidelity": "Box",
+      "streaming_mode": "Default",
+      "color_hex": "#FFFDF7",
+      "material": "SmoothPlastic",
+      "shape": "Block",
+      "tags": [],
+      "notes": "Tier 3 outer balustrade rail"
+    },
+    {
+      "instance_id": "YARD_ARM0_PED_T1_L_1",
+      "asset_id": "PROP_YARD_01_pet_pedestal",
+      "build_type": "mesh_tripo_meshy",
+      "zone": "yard_zone_a",
+      "position_studs": [
+        -29,
+        1.6,
+        -112
+      ],
+      "rotation_deg": [
+        0,
+        0,
+        0
+      ],
+      "size_studs": [
+        5.6,
+        0.8,
+        5.6
+      ],
+      "pivot": "bottom_center",
+      "front_axis": "-Z",
+      "can_collide": true,
+      "collision_fidelity": "Box",
+      "streaming_mode": "Default",
+      "color_hex": "#FACC15",
+      "material": "SmoothPlastic",
+      "shape": "Block",
+      "tags": [
+        "ShowcaseSlot"
+      ],
+      "notes": "Tier 1 open-air pet pedestal"
+    },
+    {
+      "instance_id": "YARD_ARM0_PED_T2_L_1",
+      "asset_id": "PROP_YARD_01_pet_pedestal",
+      "build_type": "mesh_tripo_meshy",
+      "zone": "yard_zone_a",
+      "position_studs": [
+        -43,
+        7.2,
+        -112
+      ],
+      "rotation_deg": [
+        0,
+        0,
+        0
+      ],
+      "size_studs": [
+        5.6,
+        0.8,
+        5.6
+      ],
+      "pivot": "bottom_center",
+      "front_axis": "-Z",
+      "can_collide": true,
+      "collision_fidelity": "Box",
+      "streaming_mode": "Default",
+      "color_hex": "#FACC15",
+      "material": "SmoothPlastic",
+      "shape": "Block",
+      "tags": [
+        "ShowcaseSlot"
+      ],
+      "notes": "Tier 2 open-air pet pedestal"
+    },
+    {
+      "instance_id": "YARD_ARM0_PED_T1_L_2",
+      "asset_id": "PROP_YARD_01_pet_pedestal",
+      "build_type": "mesh_tripo_meshy",
+      "zone": "yard_zone_a",
+      "position_studs": [
+        -29,
+        1.6,
+        -124
+      ],
+      "rotation_deg": [
+        0,
+        0,
+        0
+      ],
+      "size_studs": [
+        5.6,
+        0.8,
+        5.6
+      ],
+      "pivot": "bottom_center",
+      "front_axis": "-Z",
+      "can_collide": true,
+      "collision_fidelity": "Box",
+      "streaming_mode": "Default",
+      "color_hex": "#FACC15",
+      "material": "SmoothPlastic",
+      "shape": "Block",
+      "tags": [
+        "ShowcaseSlot"
+      ],
+      "notes": "Tier 1 open-air pet pedestal"
+    },
+    {
+      "instance_id": "YARD_ARM0_PED_T2_L_2",
+      "asset_id": "PROP_YARD_01_pet_pedestal",
+      "build_type": "mesh_tripo_meshy",
+      "zone": "yard_zone_a",
+      "position_studs": [
+        -43,
+        7.2,
+        -124
+      ],
+      "rotation_deg": [
+        0,
+        0,
+        0
+      ],
+      "size_studs": [
+        5.6,
+        0.8,
+        5.6
+      ],
+      "pivot": "bottom_center",
+      "front_axis": "-Z",
+      "can_collide": true,
+      "collision_fidelity": "Box",
+      "streaming_mode": "Default",
+      "color_hex": "#FACC15",
+      "material": "SmoothPlastic",
+      "shape": "Block",
+      "tags": [
+        "ShowcaseSlot"
+      ],
+      "notes": "Tier 2 open-air pet pedestal"
+    },
+    {
+      "instance_id": "YARD_ARM0_PED_T1_L_3",
+      "asset_id": "PROP_YARD_01_pet_pedestal",
+      "build_type": "mesh_tripo_meshy",
+      "zone": "yard_zone_a",
+      "position_studs": [
+        -29,
+        1.6,
+        -136
+      ],
+      "rotation_deg": [
+        0,
+        0,
+        0
+      ],
+      "size_studs": [
+        5.6,
+        0.8,
+        5.6
+      ],
+      "pivot": "bottom_center",
+      "front_axis": "-Z",
+      "can_collide": true,
+      "collision_fidelity": "Box",
+      "streaming_mode": "Default",
+      "color_hex": "#FACC15",
+      "material": "SmoothPlastic",
+      "shape": "Block",
+      "tags": [
+        "ShowcaseSlot"
+      ],
+      "notes": "Tier 1 open-air pet pedestal"
+    },
+    {
+      "instance_id": "YARD_ARM0_PED_T2_L_3",
+      "asset_id": "PROP_YARD_01_pet_pedestal",
+      "build_type": "mesh_tripo_meshy",
+      "zone": "yard_zone_a",
+      "position_studs": [
+        -43,
+        7.2,
+        -136
+      ],
+      "rotation_deg": [
+        0,
+        0,
+        0
+      ],
+      "size_studs": [
+        5.6,
+        0.8,
+        5.6
+      ],
+      "pivot": "bottom_center",
+      "front_axis": "-Z",
+      "can_collide": true,
+      "collision_fidelity": "Box",
+      "streaming_mode": "Default",
+      "color_hex": "#FACC15",
+      "material": "SmoothPlastic",
+      "shape": "Block",
+      "tags": [
+        "ShowcaseSlot"
+      ],
+      "notes": "Tier 2 open-air pet pedestal"
+    },
+    {
+      "instance_id": "YARD_ARM0_PED_T1_L_4",
+      "asset_id": "PROP_YARD_01_pet_pedestal",
+      "build_type": "mesh_tripo_meshy",
+      "zone": "yard_zone_a",
+      "position_studs": [
+        -29,
+        1.6,
+        -148
+      ],
+      "rotation_deg": [
+        0,
+        0,
+        0
+      ],
+      "size_studs": [
+        5.6,
+        0.8,
+        5.6
+      ],
+      "pivot": "bottom_center",
+      "front_axis": "-Z",
+      "can_collide": true,
+      "collision_fidelity": "Box",
+      "streaming_mode": "Default",
+      "color_hex": "#FACC15",
+      "material": "SmoothPlastic",
+      "shape": "Block",
+      "tags": [
+        "ShowcaseSlot"
+      ],
+      "notes": "Tier 1 open-air pet pedestal"
+    },
+    {
+      "instance_id": "YARD_ARM0_PED_T2_L_4",
+      "asset_id": "PROP_YARD_01_pet_pedestal",
+      "build_type": "mesh_tripo_meshy",
+      "zone": "yard_zone_a",
+      "position_studs": [
+        -43,
+        7.2,
+        -148
+      ],
+      "rotation_deg": [
+        0,
+        0,
+        0
+      ],
+      "size_studs": [
+        5.6,
+        0.8,
+        5.6
+      ],
+      "pivot": "bottom_center",
+      "front_axis": "-Z",
+      "can_collide": true,
+      "collision_fidelity": "Box",
+      "streaming_mode": "Default",
+      "color_hex": "#FACC15",
+      "material": "SmoothPlastic",
+      "shape": "Block",
+      "tags": [
+        "ShowcaseSlot"
+      ],
+      "notes": "Tier 2 open-air pet pedestal"
+    },
+    {
+      "instance_id": "YARD_ARM0_PED_T3_L_1",
+      "asset_id": "PROP_YARD_01_pet_pedestal",
+      "build_type": "mesh_tripo_meshy",
+      "zone": "yard_zone_a",
+      "position_studs": [
+        -56,
+        14.4,
+        -116
+      ],
+      "rotation_deg": [
+        0,
+        0,
+        0
+      ],
+      "size_studs": [
+        5.6,
+        0.8,
+        5.6
+      ],
+      "pivot": "bottom_center",
+      "front_axis": "-Z",
+      "can_collide": true,
+      "collision_fidelity": "Box",
+      "streaming_mode": "Default",
+      "color_hex": "#FACC15",
+      "material": "SmoothPlastic",
+      "shape": "Block",
+      "tags": [
+        "ShowcaseSlot"
+      ],
+      "notes": "Tier 3 open-air pet pedestal"
+    },
+    {
+      "instance_id": "YARD_ARM0_PED_T3_L_2",
+      "asset_id": "PROP_YARD_01_pet_pedestal",
+      "build_type": "mesh_tripo_meshy",
+      "zone": "yard_zone_a",
+      "position_studs": [
+        -56,
+        14.4,
+        -130
+      ],
+      "rotation_deg": [
+        0,
+        0,
+        0
+      ],
+      "size_studs": [
+        5.6,
+        0.8,
+        5.6
+      ],
+      "pivot": "bottom_center",
+      "front_axis": "-Z",
+      "can_collide": true,
+      "collision_fidelity": "Box",
+      "streaming_mode": "Default",
+      "color_hex": "#FACC15",
+      "material": "SmoothPlastic",
+      "shape": "Block",
+      "tags": [
+        "ShowcaseSlot"
+      ],
+      "notes": "Tier 3 open-air pet pedestal"
+    },
+    {
+      "instance_id": "YARD_ARM0_PED_T3_L_3",
+      "asset_id": "PROP_YARD_01_pet_pedestal",
+      "build_type": "mesh_tripo_meshy",
+      "zone": "yard_zone_a",
+      "position_studs": [
+        -56,
+        14.4,
+        -146
+      ],
+      "rotation_deg": [
+        0,
+        0,
+        0
+      ],
+      "size_studs": [
+        5.6,
+        0.8,
+        5.6
+      ],
+      "pivot": "bottom_center",
+      "front_axis": "-Z",
+      "can_collide": true,
+      "collision_fidelity": "Box",
+      "streaming_mode": "Default",
+      "color_hex": "#FACC15",
+      "material": "SmoothPlastic",
+      "shape": "Block",
+      "tags": [
+        "ShowcaseSlot"
+      ],
+      "notes": "Tier 3 open-air pet pedestal"
+    },
+    {
+      "instance_id": "YARD_ARM0_ISLAND_L1",
+      "asset_id": "NATIVE_YARD_SKY_ISLAND",
+      "build_type": "native_part",
+      "zone": "yard_sky_islands",
+      "position_studs": [
+        -84,
+        15.2,
+        -146
+      ],
+      "rotation_deg": [
+        0,
+        0,
+        0
+      ],
+      "size_studs": [
+        28,
+        4,
+        28
+      ],
+      "pivot": "bottom_center",
+      "front_axis": "-Z",
+      "can_collide": true,
+      "collision_fidelity": "Box",
+      "streaming_mode": "Default",
+      "color_hex": "#FFFDF7",
+      "material": "SmoothPlastic",
+      "shape": "Cylinder",
+      "tags": [
+        "SkyIslandSlot"
+      ],
+      "notes": "Stage 3 Sky Island L1 (top y=19.2st)"
+    },
+    {
+      "instance_id": "YARD_ARM0_ISLAND_L2",
+      "asset_id": "NATIVE_YARD_SKY_ISLAND",
+      "build_type": "native_part",
+      "zone": "yard_sky_islands",
+      "position_studs": [
+        -84,
+        20.8,
+        -180
+      ],
+      "rotation_deg": [
+        0,
+        0,
+        0
+      ],
+      "size_studs": [
+        28,
+        4,
+        28
+      ],
+      "pivot": "bottom_center",
+      "front_axis": "-Z",
+      "can_collide": true,
+      "collision_fidelity": "Box",
+      "streaming_mode": "Default",
+      "color_hex": "#FFFDF7",
+      "material": "SmoothPlastic",
+      "shape": "Cylinder",
+      "tags": [
+        "SkyIslandSlot"
+      ],
+      "notes": "Stage 3 Sky Island L2 (top y=24.8st)"
+    },
+    {
+      "instance_id": "YARD_ARM0_BRIDGE_1_L",
+      "asset_id": "NATIVE_YARD_RAINBOW_BRIDGE",
+      "build_type": "native_part",
+      "zone": "yard_sky_islands",
+      "position_studs": [
+        -67,
+        16.3,
+        -146
+      ],
+      "rotation_deg": [
+        0,
+        90,
+        -38
+      ],
+      "size_studs": [
+        8,
+        1,
+        6
+      ],
+      "pivot": "bottom_center",
+      "front_axis": "-Z",
+      "can_collide": true,
+      "collision_fidelity": "Box",
+      "streaming_mode": "Default",
+      "color_hex": "#38BDF8",
+      "material": "SmoothPlastic",
+      "shape": "Block",
+      "tags": [],
+      "notes": "Short rainbow bridge connecting Tier 3 to Island_L1"
+    },
+    {
+      "instance_id": "YARD_ARM0_BRIDGE_2_L",
+      "asset_id": "NATIVE_YARD_RAINBOW_BRIDGE",
+      "build_type": "native_part",
+      "zone": "yard_sky_islands",
+      "position_studs": [
+        -84,
+        21.5,
+        -163
+      ],
+      "rotation_deg": [
+        42,
+        0,
+        0
+      ],
+      "size_studs": [
+        8,
+        1,
+        6
+      ],
+      "pivot": "bottom_center",
+      "front_axis": "-Z",
+      "can_collide": true,
+      "collision_fidelity": "Box",
+      "streaming_mode": "Default",
+      "color_hex": "#FB7185",
+      "material": "SmoothPlastic",
+      "shape": "Block",
+      "tags": [],
+      "notes": "Short rainbow bridge connecting Island_L1 to Island_L2"
+    },
+    {
+      "instance_id": "YARD_ARM0_PED_ISLAND_L1_A",
+      "asset_id": "PROP_YARD_01_pet_pedestal",
+      "build_type": "mesh_tripo_meshy",
+      "zone": "yard_sky_islands",
+      "position_studs": [
+        -89,
+        19.2,
+        -141
+      ],
+      "rotation_deg": [
+        0,
+        0,
+        0
+      ],
+      "size_studs": [
+        5.6,
+        0.8,
+        5.6
+      ],
+      "pivot": "bottom_center",
+      "front_axis": "-Z",
+      "can_collide": true,
+      "collision_fidelity": "Box",
+      "streaming_mode": "Default",
+      "color_hex": "#FACC15",
+      "material": "SmoothPlastic",
+      "shape": "Block",
+      "tags": [
+        "ShowcaseSlot"
+      ],
+      "notes": "Sky Island L1 normal pet slot A"
+    },
+    {
+      "instance_id": "YARD_ARM0_PED_ISLAND_L1_B",
+      "asset_id": "PROP_YARD_01_pet_pedestal",
+      "build_type": "mesh_tripo_meshy",
+      "zone": "yard_sky_islands",
+      "position_studs": [
+        -79,
+        19.2,
+        -141
+      ],
+      "rotation_deg": [
+        0,
+        0,
+        0
+      ],
+      "size_studs": [
+        5.6,
+        0.8,
+        5.6
+      ],
+      "pivot": "bottom_center",
+      "front_axis": "-Z",
+      "can_collide": true,
+      "collision_fidelity": "Box",
+      "streaming_mode": "Default",
+      "color_hex": "#FACC15",
+      "material": "SmoothPlastic",
+      "shape": "Block",
+      "tags": [
+        "ShowcaseSlot"
+      ],
+      "notes": "Sky Island L1 normal pet slot B"
+    },
+    {
+      "instance_id": "YARD_ARM0_PED_ISLAND_L2_A",
+      "asset_id": "PROP_YARD_01_pet_pedestal",
+      "build_type": "mesh_tripo_meshy",
+      "zone": "yard_sky_islands",
+      "position_studs": [
+        -89,
+        24.8,
+        -175
+      ],
+      "rotation_deg": [
+        0,
+        0,
+        0
+      ],
+      "size_studs": [
+        5.6,
+        0.8,
+        5.6
+      ],
+      "pivot": "bottom_center",
+      "front_axis": "-Z",
+      "can_collide": true,
+      "collision_fidelity": "Box",
+      "streaming_mode": "Default",
+      "color_hex": "#FACC15",
+      "material": "SmoothPlastic",
+      "shape": "Block",
+      "tags": [
+        "ShowcaseSlot"
+      ],
+      "notes": "Sky Island L2 normal pet slot A"
+    },
+    {
+      "instance_id": "YARD_ARM0_PED_ISLAND_L2_B",
+      "asset_id": "PROP_YARD_01_pet_pedestal",
+      "build_type": "mesh_tripo_meshy",
+      "zone": "yard_sky_islands",
+      "position_studs": [
+        -79,
+        24.8,
+        -175
+      ],
+      "rotation_deg": [
+        0,
+        0,
+        0
+      ],
+      "size_studs": [
+        5.6,
+        0.8,
+        5.6
+      ],
+      "pivot": "bottom_center",
+      "front_axis": "-Z",
+      "can_collide": true,
+      "collision_fidelity": "Box",
+      "streaming_mode": "Default",
+      "color_hex": "#FACC15",
+      "material": "SmoothPlastic",
+      "shape": "Block",
+      "tags": [
+        "ShowcaseSlot"
+      ],
+      "notes": "Sky Island L2 normal pet slot B"
+    },
+    {
+      "instance_id": "YARD_ARM0_TERRACE_T1_R",
+      "asset_id": "NATIVE_YARD_TERRACE_T1",
+      "build_type": "native_part",
+      "zone": "yard_zone_a",
+      "position_studs": [
+        29,
+        0,
+        -130
+      ],
+      "rotation_deg": [
+        0,
+        0,
+        0
+      ],
+      "size_studs": [
+        14,
+        1.6,
+        48
+      ],
+      "pivot": "bottom_center",
+      "front_axis": "-Z",
+      "can_collide": true,
+      "collision_fidelity": "Box",
+      "streaming_mode": "Default",
+      "color_hex": "#FFFDF7",
+      "material": "SmoothPlastic",
+      "shape": "Block",
+      "tags": [
+        "TerraceSlot"
+      ],
+      "notes": "Stage 2 Tier 1 open terrace (+1.6st)"
+    },
+    {
+      "instance_id": "YARD_ARM0_TERRACE_T2_R",
+      "asset_id": "NATIVE_YARD_TERRACE_T2",
+      "build_type": "native_part",
+      "zone": "yard_zone_a",
+      "position_studs": [
+        43,
+        0,
+        -130
+      ],
+      "rotation_deg": [
+        0,
+        0,
+        0
+      ],
+      "size_studs": [
+        14,
+        7.2,
+        48
+      ],
+      "pivot": "bottom_center",
+      "front_axis": "-Z",
+      "can_collide": true,
+      "collision_fidelity": "Box",
+      "streaming_mode": "Default",
+      "color_hex": "#FFFDF7",
+      "material": "SmoothPlastic",
+      "shape": "Block",
+      "tags": [
+        "TerraceSlot"
+      ],
+      "notes": "Stage 2 Tier 2 open terrace (+7.2st)"
+    },
+    {
+      "instance_id": "YARD_ARM0_TERRACE_T3_R",
+      "asset_id": "NATIVE_YARD_TERRACE_T3",
+      "build_type": "native_part",
+      "zone": "yard_zone_a",
+      "position_studs": [
+        57,
+        0,
+        -132
+      ],
+      "rotation_deg": [
+        0,
+        0,
+        0
+      ],
+      "size_studs": [
+        14,
+        14.4,
+        44
+      ],
+      "pivot": "bottom_center",
+      "front_axis": "-Z",
+      "can_collide": true,
+      "collision_fidelity": "Box",
+      "streaming_mode": "Default",
+      "color_hex": "#FFFDF7",
+      "material": "SmoothPlastic",
+      "shape": "Block",
+      "tags": [
+        "TerraceSlot"
+      ],
+      "notes": "Stage 2 Tier 3 open terrace (+14.4st, fwd=110..154)"
+    },
+    {
+      "instance_id": "YARD_ARM0_AURORA_PILLAR_R",
+      "asset_id": "PROP_YARD_04_aurora_pillar",
+      "build_type": "mesh_tripo_meshy",
+      "zone": "yard_zone_a",
+      "position_studs": [
+        66,
+        0,
+        -162
+      ],
+      "rotation_deg": [
+        0,
+        0,
+        0
+      ],
+      "size_studs": [
+        6,
+        48,
+        6
+      ],
+      "pivot": "bottom_center",
+      "front_axis": "-Z",
+      "can_collide": true,
+      "collision_fidelity": "Hull",
+      "streaming_mode": "Default",
+      "color_hex": "#FACC15",
+      "material": "SmoothPlastic",
+      "shape": "Block",
+      "tags": [],
+      "notes": "Lv.6 outer backdrop aurora crown pillar (outside Tier 3, never over pets)"
+    },
+    {
+      "instance_id": "YARD_ARM0_T3_RAIL_1_R",
+      "asset_id": "PROP_YARD_05_terrace_railing",
+      "build_type": "mesh_tripo_meshy",
+      "zone": "yard_zone_a",
+      "position_studs": [
+        63,
+        14.4,
+        -120
+      ],
+      "rotation_deg": [
+        0,
+        0,
+        0
+      ],
+      "size_studs": [
+        2,
+        4,
+        14
+      ],
+      "pivot": "bottom_center",
+      "front_axis": "-Z",
+      "can_collide": true,
+      "collision_fidelity": "Box",
+      "streaming_mode": "Default",
+      "color_hex": "#FFFDF7",
+      "material": "SmoothPlastic",
+      "shape": "Block",
+      "tags": [],
+      "notes": "Tier 3 outer balustrade rail"
+    },
+    {
+      "instance_id": "YARD_ARM0_T3_RAIL_2_R",
+      "asset_id": "PROP_YARD_05_terrace_railing",
+      "build_type": "mesh_tripo_meshy",
+      "zone": "yard_zone_a",
+      "position_studs": [
+        63,
+        14.4,
+        -135
+      ],
+      "rotation_deg": [
+        0,
+        0,
+        0
+      ],
+      "size_studs": [
+        2,
+        4,
+        14
+      ],
+      "pivot": "bottom_center",
+      "front_axis": "-Z",
+      "can_collide": true,
+      "collision_fidelity": "Box",
+      "streaming_mode": "Default",
+      "color_hex": "#FFFDF7",
+      "material": "SmoothPlastic",
+      "shape": "Block",
+      "tags": [],
+      "notes": "Tier 3 outer balustrade rail"
+    },
+    {
+      "instance_id": "YARD_ARM0_PED_T1_R_1",
+      "asset_id": "PROP_YARD_01_pet_pedestal",
+      "build_type": "mesh_tripo_meshy",
+      "zone": "yard_zone_a",
+      "position_studs": [
+        29,
+        1.6,
+        -112
+      ],
+      "rotation_deg": [
+        0,
+        0,
+        0
+      ],
+      "size_studs": [
+        5.6,
+        0.8,
+        5.6
+      ],
+      "pivot": "bottom_center",
+      "front_axis": "-Z",
+      "can_collide": true,
+      "collision_fidelity": "Box",
+      "streaming_mode": "Default",
+      "color_hex": "#FACC15",
+      "material": "SmoothPlastic",
+      "shape": "Block",
+      "tags": [
+        "ShowcaseSlot"
+      ],
+      "notes": "Tier 1 open-air pet pedestal"
+    },
+    {
+      "instance_id": "YARD_ARM0_PED_T2_R_1",
+      "asset_id": "PROP_YARD_01_pet_pedestal",
+      "build_type": "mesh_tripo_meshy",
+      "zone": "yard_zone_a",
+      "position_studs": [
+        43,
+        7.2,
+        -112
+      ],
+      "rotation_deg": [
+        0,
+        0,
+        0
+      ],
+      "size_studs": [
+        5.6,
+        0.8,
+        5.6
+      ],
+      "pivot": "bottom_center",
+      "front_axis": "-Z",
+      "can_collide": true,
+      "collision_fidelity": "Box",
+      "streaming_mode": "Default",
+      "color_hex": "#FACC15",
+      "material": "SmoothPlastic",
+      "shape": "Block",
+      "tags": [
+        "ShowcaseSlot"
+      ],
+      "notes": "Tier 2 open-air pet pedestal"
+    },
+    {
+      "instance_id": "YARD_ARM0_PED_T1_R_2",
+      "asset_id": "PROP_YARD_01_pet_pedestal",
+      "build_type": "mesh_tripo_meshy",
+      "zone": "yard_zone_a",
+      "position_studs": [
+        29,
+        1.6,
+        -124
+      ],
+      "rotation_deg": [
+        0,
+        0,
+        0
+      ],
+      "size_studs": [
+        5.6,
+        0.8,
+        5.6
+      ],
+      "pivot": "bottom_center",
+      "front_axis": "-Z",
+      "can_collide": true,
+      "collision_fidelity": "Box",
+      "streaming_mode": "Default",
+      "color_hex": "#FACC15",
+      "material": "SmoothPlastic",
+      "shape": "Block",
+      "tags": [
+        "ShowcaseSlot"
+      ],
+      "notes": "Tier 1 open-air pet pedestal"
+    },
+    {
+      "instance_id": "YARD_ARM0_PED_T2_R_2",
+      "asset_id": "PROP_YARD_01_pet_pedestal",
+      "build_type": "mesh_tripo_meshy",
+      "zone": "yard_zone_a",
+      "position_studs": [
+        43,
+        7.2,
+        -124
+      ],
+      "rotation_deg": [
+        0,
+        0,
+        0
+      ],
+      "size_studs": [
+        5.6,
+        0.8,
+        5.6
+      ],
+      "pivot": "bottom_center",
+      "front_axis": "-Z",
+      "can_collide": true,
+      "collision_fidelity": "Box",
+      "streaming_mode": "Default",
+      "color_hex": "#FACC15",
+      "material": "SmoothPlastic",
+      "shape": "Block",
+      "tags": [
+        "ShowcaseSlot"
+      ],
+      "notes": "Tier 2 open-air pet pedestal"
+    },
+    {
+      "instance_id": "YARD_ARM0_PED_T1_R_3",
+      "asset_id": "PROP_YARD_01_pet_pedestal",
+      "build_type": "mesh_tripo_meshy",
+      "zone": "yard_zone_a",
+      "position_studs": [
+        29,
+        1.6,
+        -136
+      ],
+      "rotation_deg": [
+        0,
+        0,
+        0
+      ],
+      "size_studs": [
+        5.6,
+        0.8,
+        5.6
+      ],
+      "pivot": "bottom_center",
+      "front_axis": "-Z",
+      "can_collide": true,
+      "collision_fidelity": "Box",
+      "streaming_mode": "Default",
+      "color_hex": "#FACC15",
+      "material": "SmoothPlastic",
+      "shape": "Block",
+      "tags": [
+        "ShowcaseSlot"
+      ],
+      "notes": "Tier 1 open-air pet pedestal"
+    },
+    {
+      "instance_id": "YARD_ARM0_PED_T2_R_3",
+      "asset_id": "PROP_YARD_01_pet_pedestal",
+      "build_type": "mesh_tripo_meshy",
+      "zone": "yard_zone_a",
+      "position_studs": [
+        43,
+        7.2,
+        -136
+      ],
+      "rotation_deg": [
+        0,
+        0,
+        0
+      ],
+      "size_studs": [
+        5.6,
+        0.8,
+        5.6
+      ],
+      "pivot": "bottom_center",
+      "front_axis": "-Z",
+      "can_collide": true,
+      "collision_fidelity": "Box",
+      "streaming_mode": "Default",
+      "color_hex": "#FACC15",
+      "material": "SmoothPlastic",
+      "shape": "Block",
+      "tags": [
+        "ShowcaseSlot"
+      ],
+      "notes": "Tier 2 open-air pet pedestal"
+    },
+    {
+      "instance_id": "YARD_ARM0_PED_T1_R_4",
+      "asset_id": "PROP_YARD_01_pet_pedestal",
+      "build_type": "mesh_tripo_meshy",
+      "zone": "yard_zone_a",
+      "position_studs": [
+        29,
+        1.6,
+        -148
+      ],
+      "rotation_deg": [
+        0,
+        0,
+        0
+      ],
+      "size_studs": [
+        5.6,
+        0.8,
+        5.6
+      ],
+      "pivot": "bottom_center",
+      "front_axis": "-Z",
+      "can_collide": true,
+      "collision_fidelity": "Box",
+      "streaming_mode": "Default",
+      "color_hex": "#FACC15",
+      "material": "SmoothPlastic",
+      "shape": "Block",
+      "tags": [
+        "ShowcaseSlot"
+      ],
+      "notes": "Tier 1 open-air pet pedestal"
+    },
+    {
+      "instance_id": "YARD_ARM0_PED_T2_R_4",
+      "asset_id": "PROP_YARD_01_pet_pedestal",
+      "build_type": "mesh_tripo_meshy",
+      "zone": "yard_zone_a",
+      "position_studs": [
+        43,
+        7.2,
+        -148
+      ],
+      "rotation_deg": [
+        0,
+        0,
+        0
+      ],
+      "size_studs": [
+        5.6,
+        0.8,
+        5.6
+      ],
+      "pivot": "bottom_center",
+      "front_axis": "-Z",
+      "can_collide": true,
+      "collision_fidelity": "Box",
+      "streaming_mode": "Default",
+      "color_hex": "#FACC15",
+      "material": "SmoothPlastic",
+      "shape": "Block",
+      "tags": [
+        "ShowcaseSlot"
+      ],
+      "notes": "Tier 2 open-air pet pedestal"
+    },
+    {
+      "instance_id": "YARD_ARM0_PED_T3_R_1",
+      "asset_id": "PROP_YARD_01_pet_pedestal",
+      "build_type": "mesh_tripo_meshy",
+      "zone": "yard_zone_a",
+      "position_studs": [
+        56,
+        14.4,
+        -116
+      ],
+      "rotation_deg": [
+        0,
+        0,
+        0
+      ],
+      "size_studs": [
+        5.6,
+        0.8,
+        5.6
+      ],
+      "pivot": "bottom_center",
+      "front_axis": "-Z",
+      "can_collide": true,
+      "collision_fidelity": "Box",
+      "streaming_mode": "Default",
+      "color_hex": "#FACC15",
+      "material": "SmoothPlastic",
+      "shape": "Block",
+      "tags": [
+        "ShowcaseSlot"
+      ],
+      "notes": "Tier 3 open-air pet pedestal"
+    },
+    {
+      "instance_id": "YARD_ARM0_PED_T3_R_2",
+      "asset_id": "PROP_YARD_01_pet_pedestal",
+      "build_type": "mesh_tripo_meshy",
+      "zone": "yard_zone_a",
+      "position_studs": [
+        56,
+        14.4,
+        -130
+      ],
+      "rotation_deg": [
+        0,
+        0,
+        0
+      ],
+      "size_studs": [
+        5.6,
+        0.8,
+        5.6
+      ],
+      "pivot": "bottom_center",
+      "front_axis": "-Z",
+      "can_collide": true,
+      "collision_fidelity": "Box",
+      "streaming_mode": "Default",
+      "color_hex": "#FACC15",
+      "material": "SmoothPlastic",
+      "shape": "Block",
+      "tags": [
+        "ShowcaseSlot"
+      ],
+      "notes": "Tier 3 open-air pet pedestal"
+    },
+    {
+      "instance_id": "YARD_ARM0_PED_T3_R_3",
+      "asset_id": "PROP_YARD_01_pet_pedestal",
+      "build_type": "mesh_tripo_meshy",
+      "zone": "yard_zone_a",
+      "position_studs": [
+        56,
+        14.4,
+        -146
+      ],
+      "rotation_deg": [
+        0,
+        0,
+        0
+      ],
+      "size_studs": [
+        5.6,
+        0.8,
+        5.6
+      ],
+      "pivot": "bottom_center",
+      "front_axis": "-Z",
+      "can_collide": true,
+      "collision_fidelity": "Box",
+      "streaming_mode": "Default",
+      "color_hex": "#FACC15",
+      "material": "SmoothPlastic",
+      "shape": "Block",
+      "tags": [
+        "ShowcaseSlot"
+      ],
+      "notes": "Tier 3 open-air pet pedestal"
+    },
+    {
+      "instance_id": "YARD_ARM0_ISLAND_R1",
+      "asset_id": "NATIVE_YARD_SKY_ISLAND",
+      "build_type": "native_part",
+      "zone": "yard_sky_islands",
+      "position_studs": [
+        84,
+        15.2,
+        -146
+      ],
+      "rotation_deg": [
+        0,
+        0,
+        0
+      ],
+      "size_studs": [
+        28,
+        4,
+        28
+      ],
+      "pivot": "bottom_center",
+      "front_axis": "-Z",
+      "can_collide": true,
+      "collision_fidelity": "Box",
+      "streaming_mode": "Default",
+      "color_hex": "#FFFDF7",
+      "material": "SmoothPlastic",
+      "shape": "Cylinder",
+      "tags": [
+        "SkyIslandSlot"
+      ],
+      "notes": "Stage 3 Sky Island R1 (top y=19.2st)"
+    },
+    {
+      "instance_id": "YARD_ARM0_ISLAND_R2",
+      "asset_id": "NATIVE_YARD_SKY_ISLAND",
+      "build_type": "native_part",
+      "zone": "yard_sky_islands",
+      "position_studs": [
+        84,
+        20.8,
+        -180
+      ],
+      "rotation_deg": [
+        0,
+        0,
+        0
+      ],
+      "size_studs": [
+        28,
+        4,
+        28
+      ],
+      "pivot": "bottom_center",
+      "front_axis": "-Z",
+      "can_collide": true,
+      "collision_fidelity": "Box",
+      "streaming_mode": "Default",
+      "color_hex": "#FFFDF7",
+      "material": "SmoothPlastic",
+      "shape": "Cylinder",
+      "tags": [
+        "SkyIslandSlot"
+      ],
+      "notes": "Stage 3 Sky Island R2 (top y=24.8st)"
+    },
+    {
+      "instance_id": "YARD_ARM0_BRIDGE_1_R",
+      "asset_id": "NATIVE_YARD_RAINBOW_BRIDGE",
+      "build_type": "native_part",
+      "zone": "yard_sky_islands",
+      "position_studs": [
+        67,
+        16.3,
+        -146
+      ],
+      "rotation_deg": [
+        0,
+        90,
+        38
+      ],
+      "size_studs": [
+        8,
+        1,
+        6
+      ],
+      "pivot": "bottom_center",
+      "front_axis": "-Z",
+      "can_collide": true,
+      "collision_fidelity": "Box",
+      "streaming_mode": "Default",
+      "color_hex": "#38BDF8",
+      "material": "SmoothPlastic",
+      "shape": "Block",
+      "tags": [],
+      "notes": "Short rainbow bridge connecting Tier 3 to Island_R1"
+    },
+    {
+      "instance_id": "YARD_ARM0_BRIDGE_2_R",
+      "asset_id": "NATIVE_YARD_RAINBOW_BRIDGE",
+      "build_type": "native_part",
+      "zone": "yard_sky_islands",
+      "position_studs": [
+        84,
+        21.5,
+        -163
+      ],
+      "rotation_deg": [
+        42,
+        0,
+        0
+      ],
+      "size_studs": [
+        8,
+        1,
+        6
+      ],
+      "pivot": "bottom_center",
+      "front_axis": "-Z",
+      "can_collide": true,
+      "collision_fidelity": "Box",
+      "streaming_mode": "Default",
+      "color_hex": "#FB7185",
+      "material": "SmoothPlastic",
+      "shape": "Block",
+      "tags": [],
+      "notes": "Short rainbow bridge connecting Island_R1 to Island_R2"
+    },
+    {
+      "instance_id": "YARD_ARM0_PED_ISLAND_R1_A",
+      "asset_id": "PROP_YARD_01_pet_pedestal",
+      "build_type": "mesh_tripo_meshy",
+      "zone": "yard_sky_islands",
+      "position_studs": [
+        79,
+        19.2,
+        -141
+      ],
+      "rotation_deg": [
+        0,
+        0,
+        0
+      ],
+      "size_studs": [
+        5.6,
+        0.8,
+        5.6
+      ],
+      "pivot": "bottom_center",
+      "front_axis": "-Z",
+      "can_collide": true,
+      "collision_fidelity": "Box",
+      "streaming_mode": "Default",
+      "color_hex": "#FACC15",
+      "material": "SmoothPlastic",
+      "shape": "Block",
+      "tags": [
+        "ShowcaseSlot"
+      ],
+      "notes": "Sky Island R1 normal pet slot A"
+    },
+    {
+      "instance_id": "YARD_ARM0_PED_ISLAND_R1_B",
+      "asset_id": "PROP_YARD_01_pet_pedestal",
+      "build_type": "mesh_tripo_meshy",
+      "zone": "yard_sky_islands",
+      "position_studs": [
+        89,
+        19.2,
+        -141
+      ],
+      "rotation_deg": [
+        0,
+        0,
+        0
+      ],
+      "size_studs": [
+        5.6,
+        0.8,
+        5.6
+      ],
+      "pivot": "bottom_center",
+      "front_axis": "-Z",
+      "can_collide": true,
+      "collision_fidelity": "Box",
+      "streaming_mode": "Default",
+      "color_hex": "#FACC15",
+      "material": "SmoothPlastic",
+      "shape": "Block",
+      "tags": [
+        "ShowcaseSlot"
+      ],
+      "notes": "Sky Island R1 normal pet slot B"
+    },
+    {
+      "instance_id": "YARD_ARM0_PED_ISLAND_R2_A",
+      "asset_id": "PROP_YARD_01_pet_pedestal",
+      "build_type": "mesh_tripo_meshy",
+      "zone": "yard_sky_islands",
+      "position_studs": [
+        79,
+        24.8,
+        -175
+      ],
+      "rotation_deg": [
+        0,
+        0,
+        0
+      ],
+      "size_studs": [
+        5.6,
+        0.8,
+        5.6
+      ],
+      "pivot": "bottom_center",
+      "front_axis": "-Z",
+      "can_collide": true,
+      "collision_fidelity": "Box",
+      "streaming_mode": "Default",
+      "color_hex": "#FACC15",
+      "material": "SmoothPlastic",
+      "shape": "Block",
+      "tags": [
+        "ShowcaseSlot"
+      ],
+      "notes": "Sky Island R2 normal pet slot A"
+    },
+    {
+      "instance_id": "YARD_ARM0_PED_ISLAND_R2_B",
+      "asset_id": "PROP_YARD_01_pet_pedestal",
+      "build_type": "mesh_tripo_meshy",
+      "zone": "yard_sky_islands",
+      "position_studs": [
+        89,
+        24.8,
+        -175
+      ],
+      "rotation_deg": [
+        0,
+        0,
+        0
+      ],
+      "size_studs": [
+        5.6,
+        0.8,
+        5.6
+      ],
+      "pivot": "bottom_center",
+      "front_axis": "-Z",
+      "can_collide": true,
+      "collision_fidelity": "Box",
+      "streaming_mode": "Default",
+      "color_hex": "#FACC15",
+      "material": "SmoothPlastic",
+      "shape": "Block",
+      "tags": [
+        "ShowcaseSlot"
+      ],
+      "notes": "Sky Island R2 normal pet slot B"
+    },
+    {
+      "instance_id": "YARD_ARM0_TITAN_ALTAR",
+      "asset_id": "PROP_YARD_02_titan_altar_pedestal",
+      "build_type": "mesh_tripo_meshy",
+      "zone": "yard_zone_a",
+      "position_studs": [
+        -46,
+        0,
+        -166
+      ],
+      "rotation_deg": [
+        0,
+        45,
+        0
+      ],
+      "size_studs": [
+        12,
+        4,
+        12
+      ],
+      "pivot": "bottom_center",
+      "front_axis": "-Z",
+      "can_collide": true,
+      "collision_fidelity": "Hull",
+      "streaming_mode": "Default",
+      "color_hex": "#FACC15",
+      "material": "SmoothPlastic",
+      "shape": "Block",
+      "tags": [
+        "ShowcaseSlot"
+      ],
+      "notes": "Left 45-deg Universal Titan Altar at 41.5m (zero roof)"
+    },
+    {
+      "instance_id": "YARD_ARM0_WISH_TREE",
+      "asset_id": "PROP_YARD_03_universal_wish_tree",
+      "build_type": "mesh_tripo_meshy",
+      "zone": "yard_zone_a",
+      "position_studs": [
+        46,
+        0,
+        -166
+      ],
+      "rotation_deg": [
+        0,
+        -45,
+        0
+      ],
+      "size_studs": [
+        14,
+        18,
+        14
+      ],
+      "pivot": "bottom_center",
+      "front_axis": "-Z",
+      "can_collide": true,
+      "collision_fidelity": "Hull",
+      "streaming_mode": "Default",
+      "color_hex": "#FACC15",
+      "material": "SmoothPlastic",
+      "shape": "Block",
+      "tags": [],
+      "notes": "Right 45-deg Universal Golden Toy-Box Wish Tree (non-Xmas)"
+    },
+    {
+      "instance_id": "YARD_ARM0_DIVIDER_LAMP_L",
+      "asset_id": "PROP_YARD_06_divider_lamp_post",
+      "build_type": "mesh_tripo_meshy",
+      "zone": "yard_divider",
+      "position_studs": [
+        -22.4,
+        0,
+        -180
+      ],
+      "rotation_deg": [
+        0,
+        0,
+        0
+      ],
+      "size_studs": [
+        3.2,
+        7.2,
+        3.2
+      ],
+      "pivot": "bottom_center",
+      "front_axis": "-Z",
+      "can_collide": true,
+      "collision_fidelity": "Box",
+      "streaming_mode": "Default",
+      "color_hex": "#FACC15",
+      "material": "SmoothPlastic",
+      "shape": "Block",
+      "tags": [],
+      "notes": "Left Divider stone-gold lantern pillar (no overhead beam)"
+    },
+    {
+      "instance_id": "YARD_ARM0_DIVIDER_LAMP_R",
+      "asset_id": "PROP_YARD_06_divider_lamp_post",
+      "build_type": "mesh_tripo_meshy",
+      "zone": "yard_divider",
+      "position_studs": [
+        22.4,
+        0,
+        -180
+      ],
+      "rotation_deg": [
+        0,
+        0,
+        0
+      ],
+      "size_studs": [
+        3.2,
+        7.2,
+        3.2
+      ],
+      "pivot": "bottom_center",
+      "front_axis": "-Z",
+      "can_collide": true,
+      "collision_fidelity": "Box",
+      "streaming_mode": "Default",
+      "color_hex": "#FACC15",
+      "material": "SmoothPlastic",
+      "shape": "Block",
+      "tags": [],
+      "notes": "Right Divider stone-gold lantern pillar (no overhead beam)"
+    },
+    {
+      "instance_id": "YARD_ARM0_DIVIDER_CURB_L",
+      "asset_id": "PROP_YARD_07_divider_low_curb",
+      "build_type": "mesh_tripo_meshy",
+      "zone": "yard_divider",
+      "position_studs": [
+        -44.5,
+        0,
+        -180
+      ],
+      "rotation_deg": [
+        0,
+        0,
+        0
+      ],
+      "size_studs": [
+        38,
+        3.2,
+        4
+      ],
+      "pivot": "bottom_center",
+      "front_axis": "-Z",
+      "can_collide": true,
+      "collision_fidelity": "Box",
+      "streaming_mode": "Default",
+      "color_hex": "#FFFDF7",
+      "material": "SmoothPlastic",
+      "shape": "Block",
+      "tags": [],
+      "notes": "Left Divider 3.2-stud low stone curb"
+    },
+    {
+      "instance_id": "YARD_ARM0_DIVIDER_CURB_R",
+      "asset_id": "PROP_YARD_07_divider_low_curb",
+      "build_type": "mesh_tripo_meshy",
+      "zone": "yard_divider",
+      "position_studs": [
+        44.5,
+        0,
+        -180
+      ],
+      "rotation_deg": [
+        0,
+        0,
+        0
+      ],
+      "size_studs": [
+        38,
+        3.2,
+        4
+      ],
+      "pivot": "bottom_center",
+      "front_axis": "-Z",
+      "can_collide": true,
+      "collision_fidelity": "Box",
+      "streaming_mode": "Default",
+      "color_hex": "#FFFDF7",
+      "material": "SmoothPlastic",
+      "shape": "Block",
+      "tags": [],
+      "notes": "Right Divider 3.2-stud low stone curb"
+    },
+    {
+      "instance_id": "YARD_ARM0_CART_L1",
+      "asset_id": "PROP_YARD_08_cart_snowball_upgrade",
+      "build_type": "mesh_tripo_meshy",
+      "zone": "yard_zone_b",
+      "position_studs": [
+        -40.2,
+        0,
+        -190.4
+      ],
+      "rotation_deg": [
+        0,
+        90,
+        0
+      ],
+      "size_studs": [
+        8.4,
+        6.2,
+        6.4
+      ],
+      "pivot": "bottom_center",
+      "front_axis": "-Z",
+      "can_collide": true,
+      "collision_fidelity": "Hull",
+      "streaming_mode": "Default",
+      "color_hex": "#D97706",
+      "material": "SmoothPlastic",
+      "shape": "Block",
+      "tags": [
+        "StreetStall"
+      ],
+      "notes": "L-1 Snowball Upgrade wooden open cart (<=6.4st)"
+    },
+    {
+      "instance_id": "YARD_ARM0_STEP_L1",
+      "asset_id": "NATIVE_STEP_PAD_MD",
+      "build_type": "native_part",
+      "zone": "yard_zone_b",
+      "position_studs": [
+        -30.8,
+        0,
+        -190.4
+      ],
+      "rotation_deg": [
+        0,
+        0,
+        0
+      ],
+      "size_studs": [
+        8.8,
+        0.25,
+        8.8
+      ],
+      "pivot": "bottom_center",
+      "front_axis": "-Z",
+      "can_collide": false,
+      "collision_fidelity": "Box",
+      "streaming_mode": "Default",
+      "color_hex": "#38BDF8",
+      "material": "Neon",
+      "shape": "Cylinder",
+      "tags": [
+        "StepOnPad"
+      ],
+      "notes": "L1 exterior neon STEP pad (|lat|>=26.4st)"
+    },
+    {
+      "instance_id": "YARD_ARM0_NPC_L1",
+      "asset_id": "PROP_YARD_15_neutral_vendor_npc",
+      "build_type": "roblox_native_rig",
+      "zone": "yard_zone_b",
+      "position_studs": [
+        -47.5,
+        0,
+        -190.4
+      ],
+      "rotation_deg": [
+        0,
+        90,
+        0
+      ],
+      "size_studs": [
+        2.4,
+        5.5,
+        1.4
+      ],
+      "pivot": "bottom_center",
+      "front_axis": "-Z",
+      "can_collide": false,
+      "collision_fidelity": "Box",
+      "streaming_mode": "Default",
+      "color_hex": "#38BDF8",
+      "material": "SmoothPlastic",
+      "shape": "Block",
+      "tags": [
+        "VendorNPC"
+      ],
+      "notes": "Neutral Toy-Box profession NPC beside L1"
+    },
+    {
+      "instance_id": "YARD_ARM0_CART_L2",
+      "asset_id": "PROP_YARD_09_cart_49r_potions",
+      "build_type": "mesh_tripo_meshy",
+      "zone": "yard_zone_b",
+      "position_studs": [
+        -47,
+        0,
+        -203.2
+      ],
+      "rotation_deg": [
+        0,
+        90,
+        0
+      ],
+      "size_studs": [
+        8.8,
+        6.4,
+        6.8
+      ],
+      "pivot": "bottom_center",
+      "front_axis": "-Z",
+      "can_collide": true,
+      "collision_fidelity": "Hull",
+      "streaming_mode": "Default",
+      "color_hex": "#EF4444",
+      "material": "SmoothPlastic",
+      "shape": "Block",
+      "tags": [
+        "StreetStall"
+      ],
+      "notes": "L-2 49 R$ Starter & 2x Potions red-gold cart"
+    },
+    {
+      "instance_id": "YARD_ARM0_STEP_L2",
+      "asset_id": "NATIVE_STEP_PAD_MD",
+      "build_type": "native_part",
+      "zone": "yard_zone_b",
+      "position_studs": [
+        -37.2,
+        0,
+        -203.2
+      ],
+      "rotation_deg": [
+        0,
+        0,
+        0
+      ],
+      "size_studs": [
+        8.8,
+        0.25,
+        8.8
+      ],
+      "pivot": "bottom_center",
+      "front_axis": "-Z",
+      "can_collide": false,
+      "collision_fidelity": "Box",
+      "streaming_mode": "Default",
+      "color_hex": "#EF4444",
+      "material": "Neon",
+      "shape": "Cylinder",
+      "tags": [
+        "StepOnPad"
+      ],
+      "notes": "L2 exterior neon STEP pad (|lat|>=26.4st)"
+    },
+    {
+      "instance_id": "YARD_ARM0_NPC_L2",
+      "asset_id": "PROP_YARD_15_neutral_vendor_npc",
+      "build_type": "roblox_native_rig",
+      "zone": "yard_zone_b",
+      "position_studs": [
+        -54.5,
+        0,
+        -203.2
+      ],
+      "rotation_deg": [
+        0,
+        90,
+        0
+      ],
+      "size_studs": [
+        2.4,
+        5.5,
+        1.4
+      ],
+      "pivot": "bottom_center",
+      "front_axis": "-Z",
+      "can_collide": false,
+      "collision_fidelity": "Box",
+      "streaming_mode": "Default",
+      "color_hex": "#38BDF8",
+      "material": "SmoothPlastic",
+      "shape": "Block",
+      "tags": [
+        "VendorNPC"
+      ],
+      "notes": "Neutral Toy-Box profession NPC beside L2"
+    },
+    {
+      "instance_id": "YARD_ARM0_CART_L3",
+      "asset_id": "PROP_YARD_10_cart_bluegreen_crates",
+      "build_type": "mesh_tripo_meshy",
+      "zone": "yard_zone_b",
+      "position_studs": [
+        -40.2,
+        0,
+        -215.2
+      ],
+      "rotation_deg": [
+        0,
+        90,
+        0
+      ],
+      "size_studs": [
+        8.4,
+        6.2,
+        6.4
+      ],
+      "pivot": "bottom_center",
+      "front_axis": "-Z",
+      "can_collide": true,
+      "collision_fidelity": "Hull",
+      "streaming_mode": "Default",
+      "color_hex": "#10B981",
+      "material": "SmoothPlastic",
+      "shape": "Block",
+      "tags": [
+        "StreetStall"
+      ],
+      "notes": "L-3 Daily Free/Coin Blue-Green Crates cart (zero purple/R$)"
+    },
+    {
+      "instance_id": "YARD_ARM0_STEP_L3",
+      "asset_id": "NATIVE_STEP_PAD_MD",
+      "build_type": "native_part",
+      "zone": "yard_zone_b",
+      "position_studs": [
+        -30.8,
+        0,
+        -215.2
+      ],
+      "rotation_deg": [
+        0,
+        0,
+        0
+      ],
+      "size_studs": [
+        8.8,
+        0.25,
+        8.8
+      ],
+      "pivot": "bottom_center",
+      "front_axis": "-Z",
+      "can_collide": false,
+      "collision_fidelity": "Box",
+      "streaming_mode": "Default",
+      "color_hex": "#10B981",
+      "material": "Neon",
+      "shape": "Cylinder",
+      "tags": [
+        "StepOnPad"
+      ],
+      "notes": "L3 exterior neon STEP pad (|lat|>=26.4st)"
+    },
+    {
+      "instance_id": "YARD_ARM0_NPC_L3",
+      "asset_id": "PROP_YARD_15_neutral_vendor_npc",
+      "build_type": "roblox_native_rig",
+      "zone": "yard_zone_b",
+      "position_studs": [
+        -47.5,
+        0,
+        -215.2
+      ],
+      "rotation_deg": [
+        0,
+        90,
+        0
+      ],
+      "size_studs": [
+        2.4,
+        5.5,
+        1.4
+      ],
+      "pivot": "bottom_center",
+      "front_axis": "-Z",
+      "can_collide": false,
+      "collision_fidelity": "Box",
+      "streaming_mode": "Default",
+      "color_hex": "#38BDF8",
+      "material": "SmoothPlastic",
+      "shape": "Block",
+      "tags": [
+        "VendorNPC"
+      ],
+      "notes": "Neutral Toy-Box profession NPC beside L3"
+    },
+    {
+      "instance_id": "YARD_ARM0_CART_L4",
+      "asset_id": "PROP_YARD_11_signpost_worlds",
+      "build_type": "mesh_tripo_meshy",
+      "zone": "yard_zone_b",
+      "position_studs": [
+        -46,
+        0,
+        -226.4
+      ],
+      "rotation_deg": [
+        0,
+        90,
+        0
+      ],
+      "size_studs": [
+        8,
+        6.4,
+        6
+      ],
+      "pivot": "bottom_center",
+      "front_axis": "-Z",
+      "can_collide": true,
+      "collision_fidelity": "Hull",
+      "streaming_mode": "Default",
+      "color_hex": "#38BDF8",
+      "material": "SmoothPlastic",
+      "shape": "Block",
+      "tags": [
+        "StreetStall"
+      ],
+      "notes": "L-4 W1-W4 World Switch & 40-Codex signpost"
+    },
+    {
+      "instance_id": "YARD_ARM0_STEP_L4",
+      "asset_id": "NATIVE_STEP_PAD_MD",
+      "build_type": "native_part",
+      "zone": "yard_zone_b",
+      "position_studs": [
+        -36.8,
+        0,
+        -226.4
+      ],
+      "rotation_deg": [
+        0,
+        0,
+        0
+      ],
+      "size_studs": [
+        8.8,
+        0.25,
+        8.8
+      ],
+      "pivot": "bottom_center",
+      "front_axis": "-Z",
+      "can_collide": false,
+      "collision_fidelity": "Box",
+      "streaming_mode": "Default",
+      "color_hex": "#FACC15",
+      "material": "Neon",
+      "shape": "Cylinder",
+      "tags": [
+        "StepOnPad"
+      ],
+      "notes": "L4 exterior neon STEP pad (|lat|>=26.4st)"
+    },
+    {
+      "instance_id": "YARD_ARM0_NPC_L4",
+      "asset_id": "PROP_YARD_15_neutral_vendor_npc",
+      "build_type": "roblox_native_rig",
+      "zone": "yard_zone_b",
+      "position_studs": [
+        -53,
+        0,
+        -226.4
+      ],
+      "rotation_deg": [
+        0,
+        90,
+        0
+      ],
+      "size_studs": [
+        2.4,
+        5.5,
+        1.4
+      ],
+      "pivot": "bottom_center",
+      "front_axis": "-Z",
+      "can_collide": false,
+      "collision_fidelity": "Box",
+      "streaming_mode": "Default",
+      "color_hex": "#38BDF8",
+      "material": "SmoothPlastic",
+      "shape": "Block",
+      "tags": [
+        "VendorNPC"
+      ],
+      "notes": "Neutral Toy-Box profession NPC beside L4"
+    },
+    {
+      "instance_id": "YARD_ARM0_CART_R1",
+      "asset_id": "PROP_YARD_12_cart_cashout_gold",
+      "build_type": "mesh_tripo_meshy",
+      "zone": "yard_zone_b",
+      "position_studs": [
+        42.8,
+        0,
+        -192.8
+      ],
+      "rotation_deg": [
+        0,
+        -90,
+        0
+      ],
+      "size_studs": [
+        9.6,
+        6.2,
+        7
+      ],
+      "pivot": "bottom_center",
+      "front_axis": "-Z",
+      "can_collide": true,
+      "collision_fidelity": "Hull",
+      "streaming_mode": "Default",
+      "color_hex": "#FACC15",
+      "material": "SmoothPlastic",
+      "shape": "Block",
+      "tags": [
+        "StreetStall"
+      ],
+      "notes": "R-1 Universal Gold Transport & Cashout Cart (non-Xmas)"
+    },
+    {
+      "instance_id": "YARD_ARM0_STEP_R1",
+      "asset_id": "NATIVE_STEP_PAD_LG",
+      "build_type": "native_part",
+      "zone": "yard_zone_b",
+      "position_studs": [
+        32,
+        0,
+        -192.8
+      ],
+      "rotation_deg": [
+        0,
+        0,
+        0
+      ],
+      "size_studs": [
+        10.8,
+        0.25,
+        10.8
+      ],
+      "pivot": "bottom_center",
+      "front_axis": "-Z",
+      "can_collide": false,
+      "collision_fidelity": "Box",
+      "streaming_mode": "Default",
+      "color_hex": "#FACC15",
+      "material": "Neon",
+      "shape": "Cylinder",
+      "tags": [
+        "StepOnPad"
+      ],
+      "notes": "R1 exterior neon STEP pad (|lat|>=26.4st)"
+    },
+    {
+      "instance_id": "YARD_ARM0_NPC_R1",
+      "asset_id": "PROP_YARD_15_neutral_vendor_npc",
+      "build_type": "roblox_native_rig",
+      "zone": "yard_zone_b",
+      "position_studs": [
+        50.5,
+        0,
+        -192.8
+      ],
+      "rotation_deg": [
+        0,
+        -90,
+        0
+      ],
+      "size_studs": [
+        2.4,
+        5.5,
+        1.4
+      ],
+      "pivot": "bottom_center",
+      "front_axis": "-Z",
+      "can_collide": false,
+      "collision_fidelity": "Box",
+      "streaming_mode": "Default",
+      "color_hex": "#38BDF8",
+      "material": "SmoothPlastic",
+      "shape": "Block",
+      "tags": [
+        "VendorNPC"
+      ],
+      "notes": "Neutral Toy-Box profession NPC beside R1"
+    },
+    {
+      "instance_id": "YARD_ARM0_CART_R2",
+      "asset_id": "PROP_YARD_13_cart_treadmill_train",
+      "build_type": "mesh_tripo_meshy",
+      "zone": "yard_zone_b",
+      "position_studs": [
+        41.6,
+        0,
+        -206.4
+      ],
+      "rotation_deg": [
+        0,
+        -90,
+        0
+      ],
+      "size_studs": [
+        8.4,
+        6,
+        6.4
+      ],
+      "pivot": "bottom_center",
+      "front_axis": "-Z",
+      "can_collide": true,
+      "collision_fidelity": "Hull",
+      "streaming_mode": "Default",
+      "color_hex": "#38BDF8",
+      "material": "SmoothPlastic",
+      "shape": "Block",
+      "tags": [
+        "StreetStall"
+      ],
+      "notes": "R-2 Stamina Treadmill Training open cart"
+    },
+    {
+      "instance_id": "YARD_ARM0_STEP_R2",
+      "asset_id": "NATIVE_STEP_PAD_MD",
+      "build_type": "native_part",
+      "zone": "yard_zone_b",
+      "position_studs": [
+        32,
+        0,
+        -206.4
+      ],
+      "rotation_deg": [
+        0,
+        0,
+        0
+      ],
+      "size_studs": [
+        8.8,
+        0.25,
+        8.8
+      ],
+      "pivot": "bottom_center",
+      "front_axis": "-Z",
+      "can_collide": false,
+      "collision_fidelity": "Box",
+      "streaming_mode": "Default",
+      "color_hex": "#34D399",
+      "material": "Neon",
+      "shape": "Cylinder",
+      "tags": [
+        "StepOnPad"
+      ],
+      "notes": "R2 exterior neon STEP pad (|lat|>=26.4st)"
+    },
+    {
+      "instance_id": "YARD_ARM0_NPC_R2",
+      "asset_id": "PROP_YARD_15_neutral_vendor_npc",
+      "build_type": "roblox_native_rig",
+      "zone": "yard_zone_b",
+      "position_studs": [
+        48.8,
+        0,
+        -206.4
+      ],
+      "rotation_deg": [
+        0,
+        -90,
+        0
+      ],
+      "size_studs": [
+        2.4,
+        5.5,
+        1.4
+      ],
+      "pivot": "bottom_center",
+      "front_axis": "-Z",
+      "can_collide": false,
+      "collision_fidelity": "Box",
+      "streaming_mode": "Default",
+      "color_hex": "#38BDF8",
+      "material": "SmoothPlastic",
+      "shape": "Block",
+      "tags": [
+        "VendorNPC"
+      ],
+      "notes": "Neutral Toy-Box profession NPC beside R2"
+    },
+    {
+      "instance_id": "YARD_ARM0_CART_R3",
+      "asset_id": "PROP_YARD_14_easel_vip_passes",
+      "build_type": "mesh_tripo_meshy",
+      "zone": "yard_zone_b",
+      "position_studs": [
+        44.2,
+        0,
+        -220
+      ],
+      "rotation_deg": [
+        0,
+        -90,
+        0
+      ],
+      "size_studs": [
+        8.4,
+        6.3,
+        6.4
+      ],
+      "pivot": "bottom_center",
+      "front_axis": "-Z",
+      "can_collide": true,
+      "collision_fidelity": "Hull",
+      "streaming_mode": "Default",
+      "color_hex": "#FACC15",
+      "material": "SmoothPlastic",
+      "shape": "Block",
+      "tags": [
+        "StreetStall"
+      ],
+      "notes": "R-3 Open-top VIP / Passes shortcut easel"
+    },
+    {
+      "instance_id": "YARD_ARM0_STEP_R3",
+      "asset_id": "NATIVE_STEP_PAD_MD",
+      "build_type": "native_part",
+      "zone": "yard_zone_b",
+      "position_studs": [
+        34.4,
+        0,
+        -220
+      ],
+      "rotation_deg": [
+        0,
+        0,
+        0
+      ],
+      "size_studs": [
+        8.8,
+        0.25,
+        8.8
+      ],
+      "pivot": "bottom_center",
+      "front_axis": "-Z",
+      "can_collide": false,
+      "collision_fidelity": "Box",
+      "streaming_mode": "Default",
+      "color_hex": "#FACC15",
+      "material": "Neon",
+      "shape": "Cylinder",
+      "tags": [
+        "StepOnPad"
+      ],
+      "notes": "R3 exterior neon STEP pad (|lat|>=26.4st)"
+    },
+    {
+      "instance_id": "YARD_ARM0_NPC_R3",
+      "asset_id": "PROP_YARD_15_neutral_vendor_npc",
+      "build_type": "roblox_native_rig",
+      "zone": "yard_zone_b",
+      "position_studs": [
+        51.5,
+        0,
+        -220
+      ],
+      "rotation_deg": [
+        0,
+        -90,
+        0
+      ],
+      "size_studs": [
+        2.4,
+        5.5,
+        1.4
+      ],
+      "pivot": "bottom_center",
+      "front_axis": "-Z",
+      "can_collide": false,
+      "collision_fidelity": "Box",
+      "streaming_mode": "Default",
+      "color_hex": "#38BDF8",
+      "material": "SmoothPlastic",
+      "shape": "Block",
+      "tags": [
+        "VendorNPC"
+      ],
+      "notes": "Neutral Toy-Box profession NPC beside R3"
+    },
+    {
+      "instance_id": "YARD_ARM0_START_ARCH",
+      "asset_id": "PROP_YARD_16_universal_star_start_arch",
+      "build_type": "mesh_tripo_meshy",
+      "zone": "yard_apron",
+      "position_studs": [
+        0,
+        0,
+        -248
+      ],
+      "rotation_deg": [
+        0,
+        0,
+        0
+      ],
+      "size_studs": [
+        108,
+        72,
+        12
+      ],
+      "pivot": "bottom_center",
+      "front_axis": "-Z",
+      "can_collide": false,
+      "collision_fidelity": "Box",
+      "streaming_mode": "Persistent",
+      "color_hex": "#FFFDF7",
+      "material": "SmoothPlastic",
+      "shape": "Block",
+      "tags": [
+        "StartArchVisual"
+      ],
+      "notes": "Universal Cream-Gold Star Start Arch at fwd=248st (88st clear opening, CanCollide=false)"
+    }
+  ]
+}

@@ -1,0 +1,51 @@
+{
+  "name": "RollASnowball_SceneBuilder",
+  "tree": {
+    "$className": "DataModel",
+    "HttpService": {
+      "$className": "HttpService",
+      "$properties": {
+        "HttpEnabled": true
+      }
+    },
+    "Workspace": {
+      "$className": "Workspace",
+      "$ignoreUnknownInstances": true
+    },
+    "ServerScriptService": {
+      "$className": "ServerScriptService",
+      "$ignoreUnknownInstances": true,
+      "Tools": {
+        "$className": "Folder",
+        "$ignoreUnknownInstances": true,
+        "SceneReconstructor": {
+          "$path": "./SceneReconstructor.luau"
+        }
+      }
+    },
+    "ServerStorage": {
+      "$className": "ServerStorage",
+      "$ignoreUnknownInstances": true,
+      "AssetKit": {
+        "$className": "Folder",
+        "$ignoreUnknownInstances": true
+      },
+      "TrackThemes": {
+        "$className": "Folder",
+        "$ignoreUnknownInstances": true
+      },
+      "SceneManifests": {
+        "$className": "Folder",
+        "prop_catalog": {
+          "$path": "../02_prop_catalog/prop_catalog.json"
+        },
+        "lobby_placements": {
+          "$path": "./lobby_placements.json"
+        },
+        "w1_xmas_placements": {
+          "$path": "./w1_xmas_placements.json"
+        }
+      }
+    }
+  }
+}

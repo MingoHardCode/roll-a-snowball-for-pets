@@ -14,6 +14,29 @@ $RobloxRoot = Split-Path -Parent $PSScriptRoot
 $Failures = 0
 $Skipped = @()
 
+function Sync-SystemProxyEnv {
+    if ($env:HTTPS_PROXY -or $env:HTTP_PROXY) {
+        return
+    }
+    try {
+        $regPath = "HKCU:\Software\Microsoft\Windows\CurrentVersion\Internet Settings"
+        $props = Get-ItemProperty -Path $regPath -ErrorAction SilentlyContinue
+        if ($props -and $props.ProxyEnable -eq 1 -and -not [string]::IsNullOrWhiteSpace($props.ProxyServer)) {
+            $proxy = $props.ProxyServer.Trim()
+            if ($proxy -notmatch "://") {
+                $proxy = "http://$proxy"
+            }
+            $env:HTTP_PROXY = $proxy
+            $env:HTTPS_PROXY = $proxy
+            $env:ALL_PROXY = $proxy
+        }
+    } catch {
+        # Best-effort proxy lookup
+    }
+}
+
+Sync-SystemProxyEnv
+
 function Record-Failure {
     param([string]$Message)
     Write-Host "[FAIL] $Message" -ForegroundColor Red

@@ -8,6 +8,30 @@ param(
 $ErrorActionPreference = "Stop"
 $RobloxRoot = Split-Path -Parent $PSScriptRoot
 
+function Sync-SystemProxyEnv {
+    if ($env:HTTPS_PROXY -or $env:HTTP_PROXY) {
+        return
+    }
+    try {
+        $regPath = "HKCU:\Software\Microsoft\Windows\CurrentVersion\Internet Settings"
+        $props = Get-ItemProperty -Path $regPath -ErrorAction SilentlyContinue
+        if ($props -and $props.ProxyEnable -eq 1 -and -not [string]::IsNullOrWhiteSpace($props.ProxyServer)) {
+            $proxy = $props.ProxyServer.Trim()
+            if ($proxy -notmatch "://") {
+                $proxy = "http://$proxy"
+            }
+            $env:HTTP_PROXY = $proxy
+            $env:HTTPS_PROXY = $proxy
+            $env:ALL_PROXY = $proxy
+            Write-Host "[Proxy] Inherited Windows system proxy: $proxy" -ForegroundColor DarkGray
+        }
+    } catch {
+        # Best-effort proxy lookup; ignore registry read issues
+    }
+}
+
+Sync-SystemProxyEnv
+
 Write-Host "=== Roll A Snowball For Pets! V6.6 Toolchain Setup ===" -ForegroundColor Cyan
 Write-Host "Workspace: $RobloxRoot"
 
@@ -20,8 +44,8 @@ if (-not $rokitCmd) {
 
 Push-Location $RobloxRoot
 try {
-    Write-Host "[1/3] Running 'rokit install' from rokit.toml..." -ForegroundColor Green
-    & rokit install
+    Write-Host "[1/3] Running 'rokit install --no-trust-check' from rokit.toml..." -ForegroundColor Green
+    & rokit install --no-trust-check
     if ($LASTEXITCODE -ne 0) {
         Write-Warning "rokit install exited with code $LASTEXITCODE. Check GitHub auth / network access."
     }
