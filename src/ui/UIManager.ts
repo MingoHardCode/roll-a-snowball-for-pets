@@ -1,4 +1,5 @@
 import type {
+  CashoutRewardSummary,
   GameStateSnapshot,
   ModalId,
   ShopTabId,
@@ -6,6 +7,7 @@ import type {
   UpgradeTabId,
 } from '../shared/types';
 import { CalendarModal } from './CalendarModal';
+import { CashoutRewardModal } from './CashoutRewardModal';
 import { ChatFeed } from './ChatFeed';
 import { CodesModal } from './CodesModal';
 import { HUD } from './HUD';
@@ -43,6 +45,7 @@ export class UIManager {
   private readonly playtimeModal: PlaytimeModal;
   private readonly wheelModal: WheelModal;
   private readonly codesModal: CodesModal;
+  private readonly cashoutRewardModal: CashoutRewardModal;
 
   private readonly middleLayerEl: HTMLElement;
   private readonly leftColEl: HTMLElement;
@@ -58,6 +61,8 @@ export class UIManager {
   private autoShownOfflinePinata = false;
   private autoShownStarterOffer = false;
   private bossRewardInfo: { coins: number; contributionPct: number } | null = null;
+  private cashoutRewardSummary: CashoutRewardSummary | null = null;
+  private cashoutOpenedAtMs = 0;
   private inspectedNeighborId: string | null = null;
   private lastEasterEggKey = '';
   private easterEggTimer: number | null = null;
@@ -66,6 +71,15 @@ export class UIManager {
   private readonly handleKeyDown = (e: KeyboardEvent) => {
     if (this.chatFeed.isInputFocused()) return;
     if (this.latestSnapshot && !this.latestSnapshot.hasEnteredGame) return;
+    if (this.activeModal === 'cashout_reward') {
+      if (e.code === 'Space' || e.code === 'Enter' || e.key === 'Escape') {
+        e.preventDefault();
+        if (performance.now() - this.cashoutOpenedAtMs >= 350) {
+          this.closeModal();
+        }
+      }
+      return;
+    }
     if (e.key === 'Escape' && this.activeModal !== 'none') {
       if (this.activeModal === 'starter_pack') {
         this.callbacks.onDismissStarterOffer();
@@ -145,6 +159,9 @@ export class UIManager {
       this.openModal('shop', 'passes');
     });
     this.codesModal = new CodesModal(callbacks, showToast, closeModal);
+    this.cashoutRewardModal = new CashoutRewardModal(closeModal, () => {
+      this.openUpgradeModal('snowball');
+    });
 
     // 组装 HUD 层次结构
     this.middleLayerEl = document.createElement('div');
@@ -161,6 +178,7 @@ export class UIManager {
     this.rootEl.appendChild(this.hud.feverVignetteEl);
     this.rootEl.appendChild(this.hud.topEl);
     this.rootEl.appendChild(this.hud.discoveryBannerEl);
+    this.rootEl.appendChild(this.hud.eggRevealBannerEl);
     this.rootEl.appendChild(this.middleLayerEl);
     this.rootEl.appendChild(this.mobileControls.el);
     this.rootEl.appendChild(this.tutorialBanner.el);
@@ -272,6 +290,7 @@ export class UIManager {
       modalId === 'starter_pack' ||
       modalId === 'offline_pinata' ||
       modalId === 'boss_reward' ||
+      modalId === 'cashout_reward' ||
       modalId === 'codes';
     this.modalBoxEl.classList.toggle('rbx-modal--compact', isCompact);
     this.modalBackdropEl.classList.remove('is-hidden');
@@ -325,6 +344,12 @@ export class UIManager {
   public showBossReward(coinsEarned: number, contributionPct: number): void {
     this.bossRewardInfo = { coins: coinsEarned, contributionPct };
     this.openModal('boss_reward');
+  }
+
+  public openCashoutReward(summary: CashoutRewardSummary): void {
+    this.cashoutRewardSummary = summary;
+    this.cashoutOpenedAtMs = performance.now();
+    this.openModal('cashout_reward');
   }
 
   public showToast(message: string, tone: ToastTone = 'info'): void {
@@ -401,6 +426,11 @@ export class UIManager {
           this.renderBossRewardModal(this.bossRewardInfo.coins, this.bossRewardInfo.contributionPct);
         }
         break;
+      case 'cashout_reward':
+        if (force && this.cashoutRewardSummary) {
+          this.cashoutRewardModal.render(this.modalBoxEl, this.cashoutRewardSummary);
+        }
+        break;
       default:
         break;
     }
@@ -410,7 +440,7 @@ export class UIManager {
     this.modalBoxEl.innerHTML = `
       <div class="modal-header modal-header--purple">
         <div>
-          <h2 class="modal-title rbx-stroke-sm">${UI_ICONS.trophy} 50m 大嘴 Boss 已被全房合爆！</h2>
+          <h2 class="modal-title rbx-stroke-sm">${UI_ICONS.trophy} 广场大嘴 Boss 已被全房合爆！</h2>
           <div class="modal-subtitle">全服礼盒雨降临，按你的撞击贡献分红！</div>
         </div>
         <button type="button" class="modal-close-btn" data-close="1">${UI_ICONS.closeX}</button>

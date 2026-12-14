@@ -1,6 +1,12 @@
 import * as THREE from 'three';
 import { FREE_BASELINE_CONFIG } from '../config/shop';
-import type { BallSkinId, MutationType, PlayerLocomotionMode, PrestigeTier } from '../shared/types';
+import type {
+  BallSkinId,
+  MutationType,
+  PlayerLocomotionMode,
+  PrestigeTier,
+  TrackPowerUpId,
+} from '../shared/types';
 import { animatePet, createPetMeshById } from './PetFactory';
 
 export interface SnowballAttachmentSpec {
@@ -227,11 +233,40 @@ export class SnowballMesh {
 
   private readonly skinGroup = new THREE.Group();
   private readonly auraGroup = new THREE.Group();
+  private readonly persistentAuraGroup = new THREE.Group();
   private readonly prestigeRing: THREE.Mesh;
   private readonly feverGroup = new THREE.Group();
   private readonly feverRing1: THREE.Mesh;
   private readonly feverRing2: THREE.Mesh;
   private readonly shadowDisc: THREE.Mesh;
+
+  // V6.6 0-GC 体型阶环 / 冲刺蓄力圈 / 滚烫连击光环 / 10秒跑酷道具视觉
+  private readonly sizeRingGroup = new THREE.Group();
+  private readonly sizeRingMesh: THREE.Mesh;
+  private readonly sizeRingMat: THREE.MeshStandardMaterial;
+  private readonly sizeRingAccent: THREE.Mesh;
+  private readonly sizeRingAccentMat: THREE.MeshStandardMaterial;
+  private sizeRingTier: 1 | 2 | 3 | 4 = 1;
+
+  private readonly dashChargeGroup = new THREE.Group();
+  private readonly dashChargeRing: THREE.Mesh;
+  private readonly dashChargeMat: THREE.MeshBasicMaterial;
+  private readonly dashChargeArrow: THREE.Mesh;
+  private readonly dashChargeArrowMat: THREE.MeshBasicMaterial;
+  private dashChargePct = 0;
+
+  private readonly heatGroup = new THREE.Group();
+  private readonly heatRing1: THREE.Mesh;
+  private readonly heatRing2: THREE.Mesh;
+  private readonly maxChargeRing: THREE.Mesh;
+  private heatLevel: 1 | 2 | 3 = 1;
+  private isMaxCharged = false;
+
+  private readonly rocketBoostGroup = new THREE.Group();
+  private readonly goldenFeverGroup = new THREE.Group();
+  private activePowerUp: TrackPowerUpId | null = null;
+  private readonly colorCyan = new THREE.Color('#22d3ee');
+  private readonly colorGold = new THREE.Color('#facc15');
 
   // V4 步行/滚球双态 + P4 超级磁铁精灵无人机 + P1 彩虹光柱 0-GC 预分配组件
   private readonly superMagnetGroup = new THREE.Group();
@@ -275,6 +310,7 @@ export class SnowballMesh {
     this.spinGroup.add(this.attachmentsGroup);
     this.root.add(this.spinGroup);
     this.root.add(this.auraGroup);
+    this.root.add(this.persistentAuraGroup);
 
     // 地面柔和接触阴影环（假物理滚球强烈贴地感）
     const shadowMat = new THREE.MeshBasicMaterial({
@@ -301,7 +337,7 @@ export class SnowballMesh {
     );
     this.prestigeRing.rotation.x = Math.PI / 2;
     this.prestigeRing.visible = false;
-    this.auraGroup.add(this.prestigeRing);
+    this.persistentAuraGroup.add(this.prestigeRing);
 
     // V2 Sticky Fever 8秒暴走双层火焰光环（0-GC 显隐）
     this.feverRing1 = new THREE.Mesh(
@@ -328,7 +364,139 @@ export class SnowballMesh {
     this.feverRing2.rotation.set(Math.PI / 3, 0.6, 0);
     this.feverGroup.add(this.feverRing1, this.feverRing2);
     this.feverGroup.visible = false;
-    this.auraGroup.add(this.feverGroup);
+    this.persistentAuraGroup.add(this.feverGroup);
+
+    // V6.6 0-GC 体型阶环 (tier 1..4)
+    this.sizeRingMat = new THREE.MeshStandardMaterial({
+      color: '#bae6fd',
+      emissive: '#38bdf8',
+      emissiveIntensity: 0.9,
+      transparent: true,
+      opacity: 0.5,
+    });
+    this.sizeRingMesh = new THREE.Mesh(new THREE.TorusGeometry(1.14, 0.034, 8, 32), this.sizeRingMat);
+    this.sizeRingMesh.rotation.x = Math.PI / 2;
+    this.sizeRingAccentMat = new THREE.MeshStandardMaterial({
+      color: '#facc15',
+      emissive: '#f59e0b',
+      emissiveIntensity: 1.15,
+      transparent: true,
+      opacity: 0.85,
+    });
+    this.sizeRingAccent = new THREE.Mesh(
+      new THREE.TorusGeometry(1.26, 0.026, 6, 32),
+      this.sizeRingAccentMat
+    );
+    this.sizeRingAccent.rotation.x = Math.PI / 2.3;
+    this.sizeRingAccent.visible = false;
+    this.sizeRingGroup.add(this.sizeRingMesh, this.sizeRingAccent);
+    this.persistentAuraGroup.add(this.sizeRingGroup);
+
+    // V6.6 0-GC 冲刺蓄力光环 & 瞄准箭头
+    this.dashChargeMat = new THREE.MeshBasicMaterial({
+      color: '#22d3ee',
+      transparent: true,
+      opacity: 0.85,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+    });
+    this.dashChargeRing = new THREE.Mesh(new THREE.RingGeometry(1.12, 1.32, 32), this.dashChargeMat);
+    this.dashChargeRing.rotation.x = -Math.PI / 2;
+    this.dashChargeRing.position.y = 0.08;
+    this.dashChargeArrowMat = new THREE.MeshBasicMaterial({
+      color: '#fde047',
+      transparent: true,
+      opacity: 0.9,
+      depthWrite: false,
+    });
+    this.dashChargeArrow = new THREE.Mesh(new THREE.ConeGeometry(0.32, 0.72, 4), this.dashChargeArrowMat);
+    this.dashChargeArrow.rotation.x = -Math.PI / 2;
+    this.dashChargeArrow.position.set(0, 0.14, -1.55);
+    this.dashChargeGroup.add(this.dashChargeRing, this.dashChargeArrow);
+    this.dashChargeGroup.visible = false;
+    this.root.add(this.dashChargeGroup);
+
+    // V6.6 0-GC 滚烫连击光环 (Heat x1/x2/x3 + MAX! 金环)
+    this.heatRing1 = new THREE.Mesh(
+      new THREE.TorusGeometry(1.24, 0.042, 8, 32),
+      new THREE.MeshStandardMaterial({
+        color: '#fb923c',
+        emissive: '#f97316',
+        emissiveIntensity: 1.45,
+        transparent: true,
+        opacity: 0.85,
+      })
+    );
+    this.heatRing1.rotation.x = Math.PI / 2.15;
+    this.heatRing1.visible = false;
+    this.heatRing2 = new THREE.Mesh(
+      new THREE.TorusGeometry(1.38, 0.048, 8, 32),
+      new THREE.MeshStandardMaterial({
+        color: '#ef4444',
+        emissive: '#facc15',
+        emissiveIntensity: 1.75,
+        transparent: true,
+        opacity: 0.9,
+      })
+    );
+    this.heatRing2.rotation.set(Math.PI / 2.6, 0.4, 0);
+    this.heatRing2.visible = false;
+    this.maxChargeRing = new THREE.Mesh(
+      new THREE.TorusGeometry(1.48, 0.056, 8, 36),
+      new THREE.MeshStandardMaterial({
+        color: '#fde047',
+        emissive: '#facc15',
+        emissiveIntensity: 1.9,
+        transparent: true,
+        opacity: 0.95,
+      })
+    );
+    this.maxChargeRing.rotation.x = Math.PI / 2;
+    this.maxChargeRing.visible = false;
+    this.heatGroup.add(this.heatRing1, this.heatRing2, this.maxChargeRing);
+    this.persistentAuraGroup.add(this.heatGroup);
+
+    // V6.6 0-GC 10秒跑酷道具视觉（Turbo Rocket 双侧喷射器 + Golden Fever 黄金星环）
+    const rocketBodyMat = new THREE.MeshStandardMaterial({
+      color: '#f97316',
+      emissive: '#ef4444',
+      emissiveIntensity: 0.75,
+    });
+    const rocketFlameMat = new THREE.MeshStandardMaterial({
+      color: '#fde047',
+      emissive: '#38bdf8',
+      emissiveIntensity: 1.5,
+    });
+    for (const s of [-1, 1] as const) {
+      const pod = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.18, 0.72, 8), rocketBodyMat);
+      pod.rotation.x = Math.PI / 2;
+      pod.position.set(s * 1.15, 0, 0.1);
+      const flame = new THREE.Mesh(new THREE.ConeGeometry(0.14, 0.52, 6), rocketFlameMat);
+      flame.rotation.x = Math.PI / 2;
+      flame.position.set(s * 1.15, 0, 0.68);
+      this.rocketBoostGroup.add(pod, flame);
+    }
+    this.rocketBoostGroup.visible = false;
+    this.persistentAuraGroup.add(this.rocketBoostGroup);
+
+    const gfMat = new THREE.MeshStandardMaterial({
+      color: '#facc15',
+      emissive: '#fbbf24',
+      emissiveIntensity: 1.65,
+      transparent: true,
+      opacity: 0.9,
+    });
+    const gfRing = new THREE.Mesh(new THREE.TorusGeometry(1.32, 0.045, 8, 32), gfMat);
+    gfRing.rotation.x = Math.PI / 2.2;
+    this.goldenFeverGroup.add(gfRing);
+    for (let i = 0; i < 4; i++) {
+      const ang = (i / 4) * Math.PI * 2;
+      const star = new THREE.Mesh(new THREE.OctahedronGeometry(0.13, 0), gfMat);
+      star.position.set(Math.cos(ang) * 1.32, 0.15, Math.sin(ang) * 1.32);
+      this.goldenFeverGroup.add(star);
+    }
+    this.goldenFeverGroup.visible = false;
+    this.persistentAuraGroup.add(this.goldenFeverGroup);
 
     // V4 P4 超级磁铁：双圣诞小精灵浮动无人机 + 青金双螺旋磁力环（0-GC 预分配）
     this.superMagnetGroup.name = 'snowball_super_magnet_vfx';
@@ -428,11 +596,71 @@ export class SnowballMesh {
     this.beamPopRing.position.y = 0.22;
     this.beamPopGroup.add(outerBeam, innerBeam, this.beamPopRing);
     this.root.add(this.beamPopGroup);
-    this.feverGroup.visible = false;
-    this.auraGroup.add(this.feverGroup);
 
     this.rebuildSkinVisuals();
     this.setRadius(this.radius);
+  }
+
+  public setSizeRingTier(tier: 1 | 2 | 3 | 4): void {
+    if (this.sizeRingTier === tier) return;
+    this.sizeRingTier = tier;
+    if (tier === 1) {
+      this.sizeRingMat.color.set('#bae6fd');
+      this.sizeRingMat.emissive.set('#38bdf8');
+      this.sizeRingMat.opacity = 0.45;
+      this.sizeRingAccent.visible = false;
+    } else if (tier === 2) {
+      this.sizeRingMat.color.set('#38bdf8');
+      this.sizeRingMat.emissive.set('#0ea5e9');
+      this.sizeRingMat.opacity = 0.78;
+      this.sizeRingAccent.visible = false;
+    } else if (tier === 3) {
+      this.sizeRingMat.color.set('#facc15');
+      this.sizeRingMat.emissive.set('#f59e0b');
+      this.sizeRingMat.opacity = 0.9;
+      this.sizeRingAccentMat.color.set('#fde047');
+      this.sizeRingAccentMat.emissive.set('#f59e0b');
+      this.sizeRingAccent.visible = true;
+    } else {
+      this.sizeRingMat.color.set('#f43f5e');
+      this.sizeRingMat.emissive.set('#facc15');
+      this.sizeRingMat.opacity = 0.95;
+      this.sizeRingAccentMat.color.set('#22d3ee');
+      this.sizeRingAccentMat.emissive.set('#f43f5e');
+      this.sizeRingAccent.visible = true;
+    }
+  }
+
+  public setDashCharge(pct: number): void {
+    const clamped = THREE.MathUtils.clamp(pct, 0, 1);
+    this.dashChargePct = clamped;
+    const active = clamped > 0.02;
+    this.dashChargeGroup.visible = active;
+    if (active) {
+      this.dashChargeMat.color.lerpColors(this.colorCyan, this.colorGold, clamped);
+      this.dashChargeMat.opacity = 0.55 + clamped * 0.4;
+      this.dashChargeArrowMat.color.lerpColors(this.colorCyan, this.colorGold, clamped);
+      const ringScale = 1.0 + clamped * 0.35;
+      this.dashChargeRing.scale.setScalar(ringScale);
+      this.dashChargeArrow.scale.set(1 + clamped * 0.35, 1 + clamped * 0.65, 1);
+    }
+  }
+
+  public setHeatLevel(level: 1 | 2 | 3, isMaxCharged: boolean): void {
+    if (this.heatLevel === level && this.isMaxCharged === isMaxCharged) return;
+    this.heatLevel = level;
+    this.isMaxCharged = isMaxCharged;
+    this.heatRing1.visible = level >= 2;
+    this.heatRing2.visible = level >= 3;
+    this.maxChargeRing.visible = isMaxCharged;
+  }
+
+  public setPowerUpVisual(id: TrackPowerUpId | null): void {
+    if (this.activePowerUp === id) return;
+    this.activePowerUp = id;
+    this.rocketBoostGroup.visible = id === 'turbo_rocket';
+    this.goldenFeverGroup.visible = id === 'golden_fever';
+    this.superMagnetGroup.visible = this.superMagnetActive || id === 'super_magnet';
   }
 
   public setPrestigeVisual(tier: PrestigeTier): void {
@@ -503,7 +731,7 @@ export class SnowballMesh {
   public setSuperMagnetVisual(active: boolean): void {
     if (this.superMagnetActive === active) return;
     this.superMagnetActive = active;
-    this.superMagnetGroup.visible = active;
+    this.superMagnetGroup.visible = active || this.activePowerUp === 'super_magnet';
   }
 
   /**
@@ -529,8 +757,12 @@ export class SnowballMesh {
 
     this.spinGroup.position.set(hoverX, effectiveRadius + hoverY, hoverZ);
     this.auraGroup.position.set(hoverX, effectiveRadius + hoverY, hoverZ);
+    this.persistentAuraGroup.position.set(hoverX, effectiveRadius + hoverY, hoverZ);
     this.skinGroup.scale.setScalar(effectiveRadius);
     this.auraGroup.scale.setScalar(effectiveRadius);
+    this.persistentAuraGroup.scale.setScalar(effectiveRadius);
+    this.dashChargeGroup.position.set(hoverX, 0, hoverZ);
+    this.dashChargeGroup.scale.setScalar(effectiveRadius);
 
     // 步行迷你态按比例收拢粘附动物，避免重新挂载导致 GC
     const attachScale = this.radius > 0.001 ? effectiveRadius / this.radius : 1;
@@ -568,11 +800,7 @@ export class SnowballMesh {
   public updateVisualAttachments(items: SnowballAttachmentInput[], overrideRadius?: number): void {
     if (overrideRadius !== undefined) {
       this.radius = Math.max(0.25, overrideRadius);
-      this.spinGroup.position.y = this.radius;
-      this.auraGroup.position.y = this.radius;
-      this.skinGroup.scale.setScalar(this.radius);
-      this.auraGroup.scale.setScalar(this.radius);
-      this.shadowDisc.scale.setScalar(this.radius * 1.05);
+      this.applyLocomotionTransform();
     }
 
     this.clearAttachments();
@@ -689,8 +917,37 @@ export class SnowballMesh {
       this.feverGroup.scale.setScalar(pulse);
     }
 
+    if (this.sizeRingAccent.visible) {
+      this.sizeRingAccent.rotation.z += dt * 1.8;
+      if (this.sizeRingTier >= 4) {
+        this.sizeRingMat.emissive.setHSL((this.elapsed * 0.5) % 1, 0.95, 0.58);
+      }
+    }
+    if (this.dashChargeGroup.visible && this.dashChargePct > 0.02) {
+      this.dashChargeRing.rotation.z += dt * (2.5 + this.dashChargePct * 4.5);
+    }
+    if (this.heatRing1.visible) {
+      this.heatRing1.rotation.z += dt * 3.8;
+    }
+    if (this.heatRing2.visible) {
+      this.heatRing2.rotation.z -= dt * 4.6;
+      this.heatRing2.rotation.y += dt * 2.1;
+    }
+    if (this.maxChargeRing.visible) {
+      this.maxChargeRing.rotation.z += dt * 5.2;
+      const maxPulse = 1 + Math.sin(this.elapsed * 10) * 0.06;
+      this.maxChargeRing.scale.setScalar(maxPulse);
+    }
+    if (this.rocketBoostGroup.visible) {
+      const fPulse = 0.85 + Math.sin(this.elapsed * 22) * 0.25;
+      this.rocketBoostGroup.scale.set(1, 1, fPulse);
+    }
+    if (this.goldenFeverGroup.visible) {
+      this.goldenFeverGroup.rotation.y += dt * 4.0;
+    }
+
     // V4 P4 超级磁铁：双圣诞小精灵环绕 + 双螺旋磁环反转
-    if (this.superMagnetActive && this.superMagnetGroup.visible) {
+    if ((this.superMagnetActive || this.activePowerUp === 'super_magnet') && this.superMagnetGroup.visible) {
       const effectiveR = THREE.MathUtils.lerp(this.radius, 0.225, this.walkBlend);
       const basePos = this.spinGroup.position;
       this.superMagnetGroup.position.set(basePos.x, basePos.y, basePos.z);
@@ -782,74 +1039,25 @@ export class SnowballMesh {
     this.outerShellMesh = null;
     this.opacityMaterials = [];
 
-    if (this.skinId === 'snow_white') {
-      const snowGeo = createFluffySnowGeometry();
-      const snowMat = new THREE.MeshStandardMaterial({
-        map: getSnowCrystalTexture(),
-        color: '#ffffff',
-        roughness: 0.62,
-        metalness: 0.05,
-        emissive: '#e0f2fe',
-        emissiveIntensity: 0.16,
-      });
-      snowMat.userData.baseOpacity = 1;
-      this.opacityMaterials.push(snowMat);
+    // V6.6 锁死纯白冰霜雪球本体 (#f8fafc)，保证全 4 臂与日光沙盘下的最高辨识度
+    const snowGeo = createFluffySnowGeometry();
+    const snowMat = new THREE.MeshStandardMaterial({
+      map: getSnowCrystalTexture(),
+      color: '#f8fafc',
+      roughness: 0.56,
+      metalness: 0.04,
+      emissive: '#e0f2fe',
+      emissiveIntensity: 0.16,
+    });
+    snowMat.userData.baseOpacity = 1;
+    this.opacityMaterials.push(snowMat);
 
-      const sphere = new THREE.Mesh(snowGeo, snowMat);
-      sphere.castShadow = true;
-      sphere.receiveShadow = true;
-      this.skinGroup.add(sphere);
+    const sphere = new THREE.Mesh(snowGeo, snowMat);
+    sphere.castShadow = true;
+    sphere.receiveShadow = true;
+    this.skinGroup.add(sphere);
 
-      // 缠绕雪球的圣诞深绿细线与亮眼 RGB 彩灯球（半径 >= 1.15m 亮起）
-      const wrap = new THREE.Group();
-      const wireMat = new THREE.MeshStandardMaterial({
-        color: '#15803d',
-        roughness: 0.45,
-        metalness: 0.1,
-      });
-      wireMat.userData.baseOpacity = 1;
-      this.opacityMaterials.push(wireMat);
-
-      const wire1 = new THREE.Mesh(new THREE.TorusGeometry(1.008, 0.013, 6, 32), wireMat);
-      wire1.rotation.set(0.55, 0.25, 0);
-      const wire2 = new THREE.Mesh(new THREE.TorusGeometry(1.008, 0.013, 6, 32), wireMat);
-      wire2.rotation.set(-0.65, 0.85, 0.2);
-      wrap.add(wire1, wire2);
-
-      const bulbGeo = new THREE.SphereGeometry(0.11, 10, 8);
-      for (let i = 0; i < 16; i++) {
-        const dir = goldenSpiralDirection(i, 16);
-        const color = FAIRY_COLORS[i % FAIRY_COLORS.length]!;
-        const bMat = new THREE.MeshStandardMaterial({
-          color,
-          emissive: color,
-          emissiveIntensity: 1.65,
-          roughness: 0.18,
-        });
-        bMat.userData.baseOpacity = 1;
-        this.opacityMaterials.push(bMat);
-        const bulb = new THREE.Mesh(bulbGeo, bMat);
-        bulb.position.copy(dir).multiplyScalar(1.035);
-        wrap.add(bulb);
-        this.fairyBulbs.push(bulb);
-      }
-      this.lightsWrapGroup = wrap;
-      this.skinGroup.add(wrap);
-    } else if (this.skinId === 'beach_coconut') {
-      const geo = new THREE.SphereGeometry(1, 24, 18);
-      const beachMat = new THREE.MeshStandardMaterial({
-        map: getBeachBallTexture(),
-        roughness: 0.28,
-        metalness: 0.08,
-      });
-      beachMat.userData.baseOpacity = 1;
-      this.opacityMaterials.push(beachMat);
-      const ball = new THREE.Mesh(geo, beachMat);
-      ball.castShadow = true;
-      ball.receiveShadow = true;
-      this.skinGroup.add(ball);
-
-      // 黄金椰子星环 + 热带棕榈叶点缀
+    if (this.skinId === 'beach_coconut') {
       const goldBandMat = new THREE.MeshStandardMaterial({
         color: '#fbbf24',
         emissive: '#f59e0b',
@@ -857,197 +1065,63 @@ export class SnowballMesh {
         metalness: 0.7,
         roughness: 0.22,
       });
-      const palmMat = new THREE.MeshStandardMaterial({
-        color: '#22c55e',
-        emissive: '#16a34a',
-        emissiveIntensity: 0.25,
-        roughness: 0.4,
-      });
       goldBandMat.userData.baseOpacity = 1;
-      palmMat.userData.baseOpacity = 1;
-      this.opacityMaterials.push(goldBandMat, palmMat);
-      const ring = new THREE.Mesh(new THREE.TorusGeometry(1.06, 0.048, 8, 28), goldBandMat);
+      this.opacityMaterials.push(goldBandMat);
+      const ring = new THREE.Mesh(new THREE.TorusGeometry(1.06, 0.045, 8, 28), goldBandMat);
       ring.rotation.x = Math.PI / 2;
-      this.skinGroup.add(ring);
-
-      for (let i = 0; i < 4; i++) {
-        const ang = (i / 4) * Math.PI * 2;
-        const leaf = new THREE.Mesh(new THREE.ConeGeometry(0.14, 0.36, 5), palmMat);
-        leaf.position.set(Math.cos(ang) * 1.05, 0.06, Math.sin(ang) * 1.05);
-        leaf.rotation.z = -Math.cos(ang) * 1.2;
-        leaf.rotation.x = Math.sin(ang) * 1.2;
-        this.skinGroup.add(leaf);
-      }
+      this.auraGroup.add(ring);
+      this.orbitRings.push(ring);
     } else if (this.skinId === 'cyber_blackhole') {
-      // W3 半透明星云黑洞引力球
-      const coreMat = new THREE.MeshStandardMaterial({
-        color: '#09021a',
-        emissive: '#4c1d95',
-        emissiveIntensity: 0.75,
-        roughness: 0.15,
-        metalness: 0.8,
-      });
-      coreMat.userData.baseOpacity = 1;
-      this.opacityMaterials.push(coreMat);
-      this.coreMesh = new THREE.Mesh(new THREE.IcosahedronGeometry(0.62, 1), coreMat);
-      this.skinGroup.add(this.coreMesh);
-
-      const shellMat = new THREE.MeshStandardMaterial({
-        map: getCyberHexTexture(),
-        emissive: '#7c3aed',
-        emissiveIntensity: 0.55,
-        transparent: true,
-        opacity: 0.76,
-        roughness: 0.12,
-        metalness: 0.35,
-      });
-      shellMat.userData.baseOpacity = 0.72;
-      this.opacityMaterials.push(shellMat);
-      this.outerShellMesh = new THREE.Mesh(new THREE.SphereGeometry(1, 24, 18), shellMat);
-      this.skinGroup.add(this.outerShellMesh);
-
-      // 广域引力吸星光环
       const ring1Mat = new THREE.MeshStandardMaterial({
         color: '#22d3ee',
         emissive: '#22d3ee',
-        emissiveIntensity: 1.1,
+        emissiveIntensity: 1.0,
         transparent: true,
-        opacity: 0.82,
+        opacity: 0.8,
       });
       const ring2Mat = new THREE.MeshStandardMaterial({
-        color: '#e879f9',
-        emissive: '#c084fc',
-        emissiveIntensity: 1.0,
+        color: '#f472b6',
+        emissive: '#e879f9',
+        emissiveIntensity: 0.95,
         transparent: true,
         opacity: 0.75,
       });
-      ring1Mat.userData.baseOpacity = 0.82;
+      ring1Mat.userData.baseOpacity = 0.8;
       ring2Mat.userData.baseOpacity = 0.75;
       this.opacityMaterials.push(ring1Mat, ring2Mat);
-
-      const ring1 = new THREE.Mesh(new THREE.TorusGeometry(1.38, 0.048, 8, 36), ring1Mat);
+      const ring1 = new THREE.Mesh(new THREE.TorusGeometry(1.28, 0.042, 8, 32), ring1Mat);
       ring1.rotation.x = Math.PI / 2.2;
-      const ring2 = new THREE.Mesh(new THREE.TorusGeometry(1.22, 0.038, 8, 32), ring2Mat);
+      const ring2 = new THREE.Mesh(new THREE.TorusGeometry(1.18, 0.036, 8, 28), ring2Mat);
       ring2.rotation.set(Math.PI / 3, 0.5, 0);
-
-      // 轨道环绕霓虹能量星尘块
-      const shardGeo = new THREE.OctahedronGeometry(0.11, 0);
-      for (let s = 0; s < 6; s++) {
-        const ang = (s / 6) * Math.PI * 2;
-        const shard = new THREE.Mesh(shardGeo, s % 2 === 0 ? ring1Mat : ring2Mat);
-        shard.position.set(Math.cos(ang) * 1.38, Math.sin(ang) * 1.38, 0);
-        ring1.add(shard);
-      }
       this.auraGroup.add(ring1, ring2);
       this.orbitRings.push(ring1, ring2);
     } else if (this.skinId === 'newyear_gold_firework') {
-      // W4 跨年烟花金元宝 / 烟花迪斯科球
-      const goldCoreMat = new THREE.MeshStandardMaterial({
-        map: getNewYearGoldTexture(),
-        color: '#fde047',
-        emissive: '#f59e0b',
-        emissiveIntensity: 0.55,
-        metalness: 0.72,
-        roughness: 0.18,
-        flatShading: true,
-      });
-      goldCoreMat.userData.baseOpacity = 1;
-      this.opacityMaterials.push(goldCoreMat);
-      const discoBall = new THREE.Mesh(new THREE.IcosahedronGeometry(1, 1), goldCoreMat);
-      discoBall.castShadow = true;
-      discoBall.receiveShadow = true;
-      this.skinGroup.add(discoBall);
-
-      // 喜庆红金丝带环 + 闪烁烟花彩灯球
-      const redBandMat = new THREE.MeshStandardMaterial({
-        color: '#ef4444',
-        emissive: '#dc2626',
-        emissiveIntensity: 0.55,
-        roughness: 0.28,
-      });
-      redBandMat.userData.baseOpacity = 1;
-      this.opacityMaterials.push(redBandMat);
-      const band1 = new THREE.Mesh(new THREE.TorusGeometry(1.03, 0.055, 8, 28), redBandMat);
-      band1.rotation.x = Math.PI / 2;
-      const band2 = new THREE.Mesh(new THREE.TorusGeometry(1.03, 0.045, 8, 28), redBandMat);
-      band2.rotation.y = Math.PI / 2;
-      this.skinGroup.add(band1, band2);
-
-      // 外围旋转金元宝 / 烟花星光环
-      const wrap = new THREE.Group();
-      const fwColors = ['#facc15', '#ef4444', '#22d3ee', '#f43f5e', '#fde047'];
-      const bulbGeo = new THREE.OctahedronGeometry(0.13, 0);
-      for (let i = 0; i < 16; i++) {
-        const dir = goldenSpiralDirection(i, 16);
-        const col = fwColors[i % fwColors.length]!;
-        const bMat = new THREE.MeshStandardMaterial({
-          color: col,
-          emissive: col,
-          emissiveIntensity: 1.8,
-          roughness: 0.15,
-        });
-        bMat.userData.baseOpacity = 1;
-        this.opacityMaterials.push(bMat);
-        const starBulb = new THREE.Mesh(bulbGeo, bMat);
-        starBulb.position.copy(dir).multiplyScalar(1.09);
-        wrap.add(starBulb);
-        this.fairyBulbs.push(starBulb);
-      }
-      this.lightsWrapGroup = wrap;
-      this.skinGroup.add(wrap);
-
       const orbitRingMat = new THREE.MeshStandardMaterial({
         color: '#fde047',
         emissive: '#f43f5e',
-        emissiveIntensity: 1.15,
+        emissiveIntensity: 1.05,
         transparent: true,
-        opacity: 0.85,
+        opacity: 0.82,
       });
-      orbitRingMat.userData.baseOpacity = 0.85;
+      orbitRingMat.userData.baseOpacity = 0.82;
       this.opacityMaterials.push(orbitRingMat);
-      const orbitRing = new THREE.Mesh(new THREE.TorusGeometry(1.36, 0.045, 8, 32), orbitRingMat);
+      const orbitRing = new THREE.Mesh(new THREE.TorusGeometry(1.26, 0.042, 8, 32), orbitRingMat);
       orbitRing.rotation.x = Math.PI / 2.4;
       this.auraGroup.add(orbitRing);
       this.orbitRings.push(orbitRing);
-    } else {
-      // 'aurora_nebula': Pass D 专属彩虹黑洞球皮
-      const coreMat = new THREE.MeshStandardMaterial({
-        color: '#1e1b4b',
-        emissive: '#2dd4bf',
-        emissiveIntensity: 0.9,
-        roughness: 0.1,
-      });
-      coreMat.userData.baseOpacity = 1;
-      this.opacityMaterials.push(coreMat);
-      this.coreMesh = new THREE.Mesh(new THREE.OctahedronGeometry(0.65, 1), coreMat);
-      this.skinGroup.add(this.coreMesh);
-
-      const shellMat = new THREE.MeshStandardMaterial({
-        map: getNebulaTexture(),
-        color: '#f5d0fe',
-        emissive: '#e879f9',
-        emissiveIntensity: 0.75,
-        transparent: true,
-        opacity: 0.78,
-        roughness: 0.1,
-      });
-      shellMat.userData.baseOpacity = 0.78;
-      this.opacityMaterials.push(shellMat);
-      this.outerShellMesh = new THREE.Mesh(new THREE.SphereGeometry(1, 24, 18), shellMat);
-      this.skinGroup.add(this.outerShellMesh);
-
+    } else if (this.skinId === 'aurora_nebula') {
       const ringColors = ['#2dd4bf', '#facc15', '#f43f5e'];
       ringColors.forEach((rc, idx) => {
         const rMat = new THREE.MeshStandardMaterial({
           color: rc,
           emissive: rc,
-          emissiveIntensity: 1.25,
+          emissiveIntensity: 1.15,
           transparent: true,
-          opacity: 0.86,
+          opacity: 0.84,
         });
-        rMat.userData.baseOpacity = 0.86;
+        rMat.userData.baseOpacity = 0.84;
         this.opacityMaterials.push(rMat);
-        const ring = new THREE.Mesh(new THREE.TorusGeometry(1.22 + idx * 0.16, 0.045, 8, 36), rMat);
+        const ring = new THREE.Mesh(new THREE.TorusGeometry(1.18 + idx * 0.14, 0.04, 8, 32), rMat);
         ring.rotation.set(0.8 + idx * 0.65, idx * 0.7, 0);
         this.auraGroup.add(ring);
         this.orbitRings.push(ring);

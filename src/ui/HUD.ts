@@ -1,12 +1,16 @@
 import { MUTATION_CONFIGS } from '../config/pets';
 import { PRESTIGE_TIERS_CONFIG } from '../config/shop';
+import { getSnowballMaxCap } from '../config/upgrades';
 import { getWorldConfig } from '../config/worlds';
 import type {
+  ActiveTrackPowerUp,
   DiscoveryHighlightEvent,
   GameStateSnapshot,
   ModalId,
+  MysteryEggRevealEvent,
   NextGoalInfo,
   ShopTabId,
+  TrackPowerUpId,
   UIActionCallbacks,
   UpgradeTabId,
 } from '../shared/types';
@@ -37,6 +41,7 @@ export class HUD {
   public readonly dockEl: HTMLElement;
   public readonly feverVignetteEl: HTMLElement;
   public readonly discoveryBannerEl: HTMLElement;
+  public readonly eggRevealBannerEl: HTMLElement;
   public readonly leaderboard: Leaderboard;
 
   public get rightEl(): HTMLElement {
@@ -61,6 +66,8 @@ export class HUD {
   private snowballBarEl: HTMLElement;
   private ballFillEl: HTMLElement;
   private ballLabelEl: HTMLElement;
+  private heatPillEl: HTMLElement;
+  private powerupsWrapEl: HTMLElement;
   private modeBadgeEl: HTMLElement;
   private priorityWrapEl: HTMLElement;
 
@@ -79,8 +86,12 @@ export class HUD {
   private lastPotionsSig = '';
   private lastRadarSig = '';
   private lastPrioritySig = '';
+  private lastHeatSig = '';
+  private lastPowerUpsSig = '';
   private lastDiscoveryId = '';
   private discoveryTimer: number | null = null;
+  private lastEggRevealId = '';
+  private eggRevealTimer: number | null = null;
   private currentNextGoal: NextGoalInfo | null = null;
 
   constructor(private readonly options: HUDOptions) {
@@ -125,10 +136,12 @@ export class HUD {
       </div>
 
       <div class="hud-row-secondary">
-        <div class="hud-snowball-bar" data-el="ball-bar" title="雪球越大可粘越高级宠物；连粘5次触发 Sticky Fever 暴走">
+        <div class="hud-snowball-bar" data-el="ball-bar" title="雪球到达上限 (MAX!) 后冲回 59m 黄金靶盘砸开爆金币">
           <div class="hud-snowball-fill" data-el="ball-fill"></div>
-          <div class="hud-snowball-label" data-el="ball-label">雪球 1.0m · 粘了 0/12 只</div>
+          <div class="hud-snowball-label" data-el="ball-label">1.2m / 2.6m · 0/6 只</div>
         </div>
+        <span class="hud-heat-pill" data-el="heat-pill" style="display:none;"></span>
+        <span class="hud-powerups-wrap" data-el="powerups-wrap"></span>
         <span class="hud-mode-badge is-walking" data-el="mode-badge">步行广场</span>
         <div class="hud-priority-wrap" data-el="priority-wrap"></div>
       </div>
@@ -151,6 +164,8 @@ export class HUD {
     this.snowballBarEl = this.topEl.querySelector('[data-el="ball-bar"]')!;
     this.ballFillEl = this.topEl.querySelector('[data-el="ball-fill"]')!;
     this.ballLabelEl = this.topEl.querySelector('[data-el="ball-label"]')!;
+    this.heatPillEl = this.topEl.querySelector('[data-el="heat-pill"]')!;
+    this.powerupsWrapEl = this.topEl.querySelector('[data-el="powerups-wrap"]')!;
     this.modeBadgeEl = this.topEl.querySelector('[data-el="mode-badge"]')!;
     this.priorityWrapEl = this.topEl.querySelector('[data-el="priority-wrap"]')!;
 
@@ -178,6 +193,9 @@ export class HUD {
 
     this.discoveryBannerEl = document.createElement('div');
     this.discoveryBannerEl.className = 'hud-discovery-banner is-hidden';
+
+    this.eggRevealBannerEl = document.createElement('div');
+    this.eggRevealBannerEl.className = 'hud-egg-reveal-banner is-hidden';
 
     // 左侧功能图标栏（桌面 2 列常驻，移动端由右上角“菜单”按钮折叠展开）
     this.dockEl = document.createElement('div');
@@ -327,37 +345,71 @@ export class HUD {
       this.drawerBadgeEl.style.display = 'none';
     }
 
-    // 第 2 行左侧：雪球进度条 + Sticky Fever 双态
-    const { diameter, stuckPetCount, maxStickCapacity, hasStuckThiefBear, boostRemainingSec } =
-      snapshot.snowball;
+    // 第 2 行左侧：雪球进度条 (Size / MaxCap + MAX! 冲回家砸奖! + Sticky Fever)
+    const {
+      diameter,
+      stuckPetCount,
+      maxStickCapacity,
+      hasStuckThiefBear,
+      boostRemainingSec,
+      maxSizeCap,
+      isMaxCharged,
+      stuckMysteryEggCount,
+      heatMultiplier,
+      heatRemainingSec,
+      activePowerUps,
+    } = snapshot.snowball;
+    const effectiveMaxCap =
+      maxSizeCap && maxSizeCap > 0
+        ? maxSizeCap
+        : getSnowballMaxCap(snapshot.save.upgrades.initialRadiusLevel);
+    const maxReached = Boolean(
+      isMaxCharged || (effectiveMaxCap > 0 && diameter >= effectiveMaxCap - 0.02)
+    );
+    const eggCount = stuckMysteryEggCount ?? 0;
+    const eggTag = eggCount > 0 ? ` · ${eggCount}金蛋` : '';
     const fever = snapshot.fever ?? snapshot.snowball.fever;
     this.feverVignetteEl.classList.toggle('is-active', Boolean(fever?.active));
 
     if (fever?.active) {
       this.snowballBarEl.classList.add('is-fever');
+      this.snowballBarEl.classList.remove('is-max-charged');
       this.ballFillEl.classList.add('is-fever');
-      this.ballFillEl.classList.remove('is-full');
+      this.ballFillEl.classList.remove('is-full', 'is-max-charged');
       const fPct = (fever.remainingSec / Math.max(0.1, fever.durationSec)) * 100;
       setWidthPctIfChanged(this.ballFillEl, fPct);
       setTextIfChanged(
         this.ballLabelEl,
-        `STICKY FEVER! +35%速 · ${fever.remainingSec.toFixed(1)}s (${stuckPetCount}/${maxStickCapacity})`
+        `FEVER! ${diameter.toFixed(1)}m/${effectiveMaxCap.toFixed(1)}m · ${fever.remainingSec.toFixed(1)}s (${stuckPetCount}/${maxStickCapacity})${eggTag}`
+      );
+    } else if (maxReached) {
+      this.snowballBarEl.classList.remove('is-fever');
+      this.snowballBarEl.classList.add('is-max-charged');
+      this.ballFillEl.classList.remove('is-fever', 'is-full');
+      this.ballFillEl.classList.add('is-max-charged');
+      setWidthPctIfChanged(this.ballFillEl, 100);
+      setTextIfChanged(
+        this.ballLabelEl,
+        `MAX! 冲回家砸奖! (${diameter.toFixed(1)}m / ${effectiveMaxCap.toFixed(1)}m${eggTag})`
       );
     } else {
-      this.snowballBarEl.classList.remove('is-fever');
-      this.ballFillEl.classList.remove('is-fever');
-      const pct = (stuckPetCount / Math.max(1, maxStickCapacity)) * 100;
+      this.snowballBarEl.classList.remove('is-fever', 'is-max-charged');
+      this.ballFillEl.classList.remove('is-fever', 'is-max-charged');
+      const pct = (diameter / Math.max(0.5, effectiveMaxCap)) * 100;
       setWidthPctIfChanged(this.ballFillEl, pct);
       this.ballFillEl.classList.toggle('is-full', stuckPetCount >= maxStickCapacity);
 
-      const comboTag = fever && fever.comboCount > 0 ? ` · 连粘${fever.comboCount}/5` : '';
       const bearTag = hasStuckThiefBear ? ' · 雪熊5x' : '';
       const boostTag = boostRemainingSec > 0.1 ? ` · 极速${boostRemainingSec.toFixed(1)}s` : '';
       setTextIfChanged(
         this.ballLabelEl,
-        `雪球 ${diameter.toFixed(1)}m · ${stuckPetCount}/${maxStickCapacity} 只${comboTag}${bearTag}${boostTag}`
+        `${diameter.toFixed(1)}m / ${effectiveMaxCap.toFixed(1)}m · ${stuckPetCount}/${maxStickCapacity}只${eggTag}${bearTag}${boostTag}`
       );
     }
+
+    // 第 2 行中部：Heat Combo 倍率胶囊 (x2 / x3) + 10s 神庙跑酷道具倒计时胶囊
+    this.updateHeatPill(heatMultiplier ?? 1, heatRemainingSec ?? 0);
+    this.updatePowerUpPills(activePowerUps ?? []);
 
     // 第 2 行右侧：运动模式轻标签 + 优先级合并单胶囊
     const isRollingMode =
@@ -372,10 +424,74 @@ export class HUD {
     // 左侧角标
     this.updateDockBadges(snapshot);
 
-    // 发现贴纸横幅
+    // 发现贴纸横幅 & 非阻塞神秘金蛋破壳横幅
     this.updateDiscoveryBanner(snapshot.liveops?.lastDiscovery, snapshot.hasEnteredGame);
+    this.updateEggRevealBanner(snapshot.latestEggReveal, snapshot.hasEnteredGame);
 
     this.leaderboard.updateCompact(snapshot);
+  }
+
+  private updateHeatPill(heatMult: 1 | 2 | 3, remainingSec: number): void {
+    if (heatMult < 2) {
+      if (this.lastHeatSig !== 'off') {
+        this.lastHeatSig = 'off';
+        this.heatPillEl.style.display = 'none';
+        this.heatPillEl.classList.remove('is-heat-2', 'is-heat-3');
+      }
+      return;
+    }
+
+    const secLabel = remainingSec > 0.05 ? `${remainingSec.toFixed(1)}s` : '';
+    const sig = `${heatMult}:${secLabel}`;
+    if (sig === this.lastHeatSig) return;
+    this.lastHeatSig = sig;
+
+    this.heatPillEl.style.display = 'inline-flex';
+    this.heatPillEl.classList.toggle('is-heat-2', heatMult === 2);
+    this.heatPillEl.classList.toggle('is-heat-3', heatMult === 3);
+    this.heatPillEl.innerHTML = `
+      ${UI_ICONS.flame}
+      <span class="rbx-num">HEAT x${heatMult}</span>
+      ${secLabel ? `<span class="hud-heat-timer rbx-num">${escapeHtml(secLabel)}</span>` : ''}
+    `;
+  }
+
+  private getPowerUpIcon(id: TrackPowerUpId): string {
+    if (id === 'super_magnet') return UI_ICONS.magnet;
+    if (id === 'turbo_rocket') return UI_ICONS.rocket;
+    return UI_ICONS.star;
+  }
+
+  private updatePowerUpPills(powerUps: ActiveTrackPowerUp[]): void {
+    const activeList = powerUps.filter((p) => p.remainingSec > 0.05);
+    if (activeList.length === 0) {
+      if (this.lastPowerUpsSig !== '') {
+        this.lastPowerUpsSig = '';
+        this.powerupsWrapEl.innerHTML = '';
+      }
+      return;
+    }
+
+    const sig = activeList
+      .map((p) => `${p.id}:${p.remainingSec.toFixed(1)}`)
+      .join('|');
+    if (sig === this.lastPowerUpsSig) return;
+    this.lastPowerUpsSig = sig;
+
+    this.powerupsWrapEl.innerHTML = activeList
+      .map((p) => {
+        const pct = Math.max(0, Math.min(100, (p.remainingSec / Math.max(0.1, p.durationSec)) * 100));
+        return `
+          <span class="hud-powerup-pill" style="border-color:${escapeHtml(p.color)};">
+            ${this.getPowerUpIcon(p.id)}
+            <span class="hud-powerup-text rbx-num">${safeText(p.label)} ${p.remainingSec.toFixed(1)}s</span>
+            <span class="hud-powerup-bar">
+              <span class="hud-powerup-bar-fill" style="width:${pct.toFixed(1)}%;background:${escapeHtml(p.color)};"></span>
+            </span>
+          </span>
+        `;
+      })
+      .join('');
   }
 
   private updatePotionChips(snapshot: GameStateSnapshot): void {
@@ -500,7 +616,7 @@ export class HUD {
         <button type="button" class="hud-boss-btn" data-boss-action="1">
           <span class="hud-boss-fill" style="width:${hpPct.toFixed(1)}%;"></span>
           <span class="hud-boss-text rbx-stroke-sm">
-            50m Boss ${formatCompactNumber(boss.hp)}/${formatCompactNumber(boss.maxHp)} (${boss.participantsCount}人 · ${formatCountdown(boss.remainingSec)})
+            大嘴 Boss ${formatCompactNumber(boss.hp)}/${formatCompactNumber(boss.maxHp)} (${boss.participantsCount}人 · ${formatCountdown(boss.remainingSec)})
           </span>
         </button>
       `;
@@ -622,5 +738,51 @@ export class HUD {
       this.discoveryBannerEl.classList.add('is-hidden');
       this.options.callbacks.onDismissDiscovery();
     }, 3200);
+  }
+
+  private updateEggRevealBanner(
+    reveal: MysteryEggRevealEvent | null | undefined,
+    hasEnteredGame: boolean
+  ): void {
+    if (!hasEnteredGame || !reveal) {
+      return;
+    }
+
+    if (reveal.id === this.lastEggRevealId) return;
+    this.lastEggRevealId = reveal.id;
+
+    const rarity = RARITY_COLORS[reveal.rarity];
+    const mut = MUTATION_CONFIGS[reveal.mutation];
+
+    this.eggRevealBannerEl.style.borderColor = rarity.ink;
+    this.eggRevealBannerEl.innerHTML = `
+      <div class="egg-reveal-avatar" style="border-color:${escapeHtml(rarity.ink)};background:${escapeHtml(rarity.color)};">
+        ${getPetPortraitHtml(reveal.speciesId)}
+      </div>
+      <div style="min-width:0;flex:1;">
+        <div style="display:flex;align-items:center;gap:4px;flex-wrap:wrap;">
+          <span class="rbx-tag" style="background:#fef08a;color:#92400e;">金蛋破壳!</span>
+          ${reveal.isNewDiscovery ? '<span class="rbx-tag" style="background:#bbf7d0;color:#166534;">NEW 图鉴</span>' : ''}
+          <span class="rbx-tag" style="background:${escapeHtml(rarity.color)};color:${escapeHtml(rarity.ink)};">${escapeHtml(rarity.label)}</span>
+          <span class="rbx-tag" style="background:#e9d5ff;color:#581c87;">${escapeHtml(mut.label)}</span>
+        </div>
+        <div style="font-size:14px;font-weight:900;color:#075985;margin-top:2px;">
+          开出：${safeText(reveal.displayName)} · +${formatCompactNumber(reveal.coinsBonus)} 金币!
+        </div>
+      </div>
+      <button type="button" class="discovery-close-btn" data-dismiss-egg-reveal="1">${UI_ICONS.closeX}</button>
+    `;
+
+    this.eggRevealBannerEl.classList.remove('is-hidden');
+    this.eggRevealBannerEl
+      .querySelector('[data-dismiss-egg-reveal]')
+      ?.addEventListener('click', () => {
+        this.eggRevealBannerEl.classList.add('is-hidden');
+      });
+
+    if (this.eggRevealTimer !== null) window.clearTimeout(this.eggRevealTimer);
+    this.eggRevealTimer = window.setTimeout(() => {
+      this.eggRevealBannerEl.classList.add('is-hidden');
+    }, 2900);
   }
 }

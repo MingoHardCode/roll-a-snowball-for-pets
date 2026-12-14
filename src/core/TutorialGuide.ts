@@ -1,11 +1,11 @@
 import * as THREE from 'three';
-import { HOME_BASE_PLOTS, PLAZA_CONFIG, WORLDS_CONFIG } from '../config/worlds';
+import { armLocalToWorld, HYSTERESIS } from '../shared/ArmCoordinateUtil';
 import type { PlayableWorldId, PlayerLocomotionMode, WorldId } from '../shared/types';
 import type { FieldFoodEntity, FieldPetEntity } from './SnowballController';
 
 /**
- * 新手前 30 秒地面发光引导箭头：
- * 出生 -> 糖果膨胀 -> 粘首宠 -> 回盘炸开，首次炸开（firstPopCompleted）后自动隐藏。
+ * 新手前 30 秒地面发光引导箭头（V6.6 十字交叉 Arm 0 北向赛道）：
+ * 出生 (0, -46.5) -> 穿过 62m 起跑门 -> 吃糖果膨胀 -> 粘首宠/追金蛋 -> 冲回 59m 黄金靶盘砸奖，首次砸奖后隐藏（满球/MAX 仍亮绿箭头引回 59m 靶盘）。
  */
 export class TutorialGuide {
   public readonly root = new THREE.Group();
@@ -66,6 +66,8 @@ export class TutorialGuide {
       fieldFoods: readonly FieldFoodEntity[];
       fieldPets: readonly FieldPetEntity[];
       isFullSnowball?: boolean;
+      isMaxCharged?: boolean;
+      activeTrackWorldId?: PlayableWorldId;
       locomotionMode?: PlayerLocomotionMode;
       hasPortableBeamAccess?: boolean;
       highestUnlockedWorld?: PlayableWorldId;
@@ -74,100 +76,44 @@ export class TutorialGuide {
     }
   ): void {
     const highestWorld = params.highestUnlockedWorld ?? 'w1';
-    const isFloatingIsland =
-      params.activeWorldId === 'w2' ||
-      params.activeWorldId === 'w3' ||
-      params.activeWorldId === 'w4';
-    const showFullGuide = Boolean(params.isFullSnowball);
-    const showFrontlineCannonGuide =
-      highestWorld !== 'w1' &&
-      !isFloatingIsland &&
-      params.locomotionMode === 'walking' &&
-      !showFullGuide &&
-      (params.frontlineGuideRemainingSec ?? 0) > 0 &&
-      Boolean(params.frontlineCannonWorldPos);
+    const trackWorld: PlayableWorldId =
+      params.activeTrackWorldId ?? (params.activeWorldId === 'plaza' ? 'w1' : params.activeWorldId);
+    const showFullGuide = Boolean(params.isFullSnowball || params.isMaxCharged);
     const showBeginnerGuide = !params.firstPopCompleted && highestWorld === 'w1';
 
-    if (!showFullGuide && !showFrontlineCannonGuide && !showBeginnerGuide) {
+    if (!showFullGuide && !showBeginnerGuide) {
       this.root.visible = false;
       return;
     }
 
     this.elapsed += dt;
 
-    // 浮岛满球：若持有 P1 随身光束则在球旁绕圈高亮绿环；否则指引滚向南端免费回收炸宠圈
-    if (isFloatingIsland && showFullGuide) {
-      if (params.hasPortableBeamAccess) {
-        this.root.visible = true;
-        this.arrowMat.color.set('#4ade80');
-        this.arrowMat.emissive.set('#22c55e');
-        this.ringMat.color.set('#4ade80');
-
-        const orbitRadius = Math.max(2.4, params.ballDiameter * 0.5 + 1.8);
-        for (let i = 0; i < this.arrows.length; i++) {
-          const arrow = this.arrows[i]!;
-          const angle = this.elapsed * 2.2 + (i / this.arrows.length) * Math.PI * 2;
-          arrow.position.set(
-            params.ballPos.x + Math.cos(angle) * orbitRadius,
-            0.48,
-            params.ballPos.z + Math.sin(angle) * orbitRadius
-          );
-          arrow.rotation.y = Math.atan2(-Math.sin(angle), Math.cos(angle));
-          const pulse = 0.88 + Math.sin(this.elapsed * 6 + i * 1.1) * 0.18;
-          arrow.scale.setScalar(pulse);
-        }
-
-        this.targetRing.position.set(params.ballPos.x, 0.48, params.ballPos.z);
-        const ringBase = Math.max(1.2, (params.ballDiameter * 0.5 + 1.2) / 1.8);
-        this.targetRing.scale.setScalar(ringBase * (1 + Math.sin(this.elapsed * 5.5) * 0.12));
-        return;
-      }
-    }
-
     let targetX: number | null = null;
     let targetZ: number | null = null;
     let targetIsHomePad = false;
 
-    // 已解锁 W2+ 的大佬在居民区步行时：前数秒鎏金光箭直指自家右侧空降炮（绝不再指 W1 新手村）
-    if (showFrontlineCannonGuide && params.frontlineCannonWorldPos) {
-      targetX = params.frontlineCannonWorldPos.x;
-      targetZ = params.frontlineCannonWorldPos.z;
-    }
-
-    if (targetX === null && isFloatingIsland && showFullGuide) {
-      const cfg = WORLDS_CONFIG[params.activeWorldId];
-      if (cfg.islandPads) {
-        targetX = cfg.center.x + cfg.islandPads.recyclePadOffset.x;
-        targetZ = cfg.center.z + cfg.islandPads.recyclePadOffset.z;
+    // 满球 / MAX! / 新手已粘 >= 3 只 -> 绿色流光箭头直指 Arm 0 59m 黄金奖杯靶盘自动砸奖！
+    if (showFullGuide || (!params.firstPopCompleted && params.stuckPetCount >= 3)) {
+      if (params.locomotionMode === 'rolling') {
+        const padPos = armLocalToWorld(0, HYSTERESIS.ROLL_TO_WALK_CASHOUT_FORWARD, 0);
+        targetX = padPos.x;
+        targetZ = padPos.z;
         targetIsHomePad = true;
       }
     }
 
-    // 满球常驻指引 OR 新手阶段 3（已粘 >=3 只宠）-> 绿色流光箭头直指起跑线南侧/Slot 0 回家自动炸宠！
-    if (targetX === null && (showFullGuide || params.stuckPetCount >= 3)) {
-      const home = HOME_BASE_PLOTS[0];
-      if (home) {
-        targetX = home.origin.x + home.pinataPadOffset.x;
-        targetZ = home.origin.z + home.pinataPadOffset.z;
-        targetIsHomePad = true;
-      }
-    }
-
-    // 新手阶段 0：尚在广场步行态 -> 引导直奔 Slot 0 门前红色加速通道北上穿过起跑线
-    if (
-      targetX === null &&
-      params.locomotionMode === 'walking' &&
-      params.ballPos.z > PLAZA_CONFIG.startLineZ
-    ) {
-      targetX = HOME_BASE_PLOTS[0]?.origin.x ?? -17;
-      targetZ = -8;
+    // 新手阶段 0：尚在广场/前院步行态 -> 引导直奔 Arm 0 62m 星光起跑门向北开滚
+    if (targetX === null && params.locomotionMode === 'walking') {
+      const startPos = armLocalToWorld(0, HYSTERESIS.WALK_TO_ROLL_FORWARD + 3, 0);
+      targetX = startPos.x;
+      targetZ = startPos.z;
     }
 
     // 阶段 2：已有食物/初始球径足够 -> 引导最近的可粘宠物
     if (targetX === null && (params.stuckFoodCount >= 1 || params.ballDiameter >= 1.35)) {
       let bestDistSq = Infinity;
       for (const pet of params.fieldPets) {
-        if (pet.worldId !== 'w1') continue;
+        if (pet.worldId !== trackWorld) continue;
         if (params.ballDiameter < pet.species.minBallDiameter) continue;
         const dx = pet.position.x - params.ballPos.x;
         const dz = pet.position.z - params.ballPos.z;
@@ -184,7 +130,7 @@ export class TutorialGuide {
     if (targetX === null) {
       let bestDistSq = Infinity;
       for (const food of params.fieldFoods) {
-        if (food.worldId !== 'w1') continue;
+        if (food.worldId !== trackWorld) continue;
         const dx = food.position.x - params.ballPos.x;
         const dz = food.position.z - params.ballPos.z;
         const dSq = dx * dx + dz * dz;
@@ -214,16 +160,8 @@ export class TutorialGuide {
     const nx = dx / dist;
     const nz = dz / dist;
 
-    const arrowColor = showFrontlineCannonGuide
-      ? '#facc15'
-      : targetIsHomePad
-        ? '#4ade80'
-        : '#fde047';
-    const emissiveColor = showFrontlineCannonGuide
-      ? '#f59e0b'
-      : targetIsHomePad
-        ? '#22c55e'
-        : '#f59e0b';
+    const arrowColor = targetIsHomePad ? '#4ade80' : '#fde047';
+    const emissiveColor = targetIsHomePad ? '#22c55e' : '#f59e0b';
     this.arrowMat.color.set(arrowColor);
     this.arrowMat.emissive.set(emissiveColor);
     this.ringMat.color.set(arrowColor);
@@ -249,8 +187,7 @@ export class TutorialGuide {
 
     this.targetRing.position.set(targetX, 0.46, targetZ);
     const ringScale =
-      (targetIsHomePad || showFrontlineCannonGuide ? 2.2 : 1.0) *
-      (1 + Math.sin(this.elapsed * 5.5) * 0.14);
+      (targetIsHomePad ? 2.2 : 1.0) * (1 + Math.sin(this.elapsed * 5.5) * 0.14);
     this.targetRing.scale.setScalar(ringScale);
   }
 }

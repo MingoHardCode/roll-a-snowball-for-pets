@@ -23,6 +23,10 @@ export class MobileControls {
   private promptContainerEl: HTMLElement;
   private sprintBtnEl: HTMLButtonElement;
   private sprintSubEl: HTMLElement;
+  private dashChargeCircleEl: SVGCircleElement;
+  private dashPressed = false;
+  private dashPointerId: number | null = null;
+  private dashHandledByPointer = false;
   private autoBtnEl: HTMLButtonElement;
   private autoSubEl: HTMLElement;
   private autoVoucherBadgeEl: HTMLElement;
@@ -99,15 +103,19 @@ export class MobileControls {
       </div>
 
       <div class="action-buttons-cluster">
-        <button type="button" class="round-action-btn round-action-btn--sprint" data-el="btn-sprint">
+        <button type="button" class="round-action-btn round-action-btn--sprint" data-el="btn-sprint" title="点按猛冲 / 长按蓄力保龄球撞击">
+          <svg class="dash-charge-ring" viewBox="0 0 80 80" aria-hidden="true">
+            <circle class="dash-charge-track" cx="40" cy="40" r="35" />
+            <circle class="dash-charge-progress" data-el="dash-charge-circle" cx="40" cy="40" r="35" />
+          </svg>
           <span class="action-hotkey">Space</span>
           <span class="action-icon">
             <svg class="action-icon-svg" viewBox="0 0 24 24" aria-hidden="true">
               <polygon points="13,2 4,14 11,14 9,22 20,10 13,10" fill="#fde047" stroke="#92400e" stroke-width="2" stroke-linejoin="round"/>
             </svg>
           </span>
-          <span class="action-label">冲刺</span>
-          <span class="action-sub" data-el="sprint-sub">就绪</span>
+          <span class="action-label">猛冲蓄撞</span>
+          <span class="action-sub" data-el="sprint-sub">点按/长按</span>
         </button>
 
         <button type="button" class="round-action-btn round-action-btn--auto" data-el="btn-auto">
@@ -149,6 +157,7 @@ export class MobileControls {
     this.promptContainerEl = this.el.querySelector('[data-el="prompts"]')!;
     this.sprintBtnEl = this.el.querySelector('[data-el="btn-sprint"]')!;
     this.sprintSubEl = this.el.querySelector('[data-el="sprint-sub"]')!;
+    this.dashChargeCircleEl = this.el.querySelector('[data-el="dash-charge-circle"]')!;
     this.autoBtnEl = this.el.querySelector('[data-el="btn-auto"]')!;
     this.autoSubEl = this.el.querySelector('[data-el="auto-sub"]')!;
     this.autoVoucherBadgeEl = this.el.querySelector('[data-el="auto-voucher-badge"]')!;
@@ -173,7 +182,7 @@ export class MobileControls {
     this.nearbyHitchhikeBtn = this.promptContainerEl.querySelector('[data-el="btn-nearby-hitchhike"]')!;
     this.nearbyHitchhikeTextEl = this.promptContainerEl.querySelector('[data-el="nearby-hitchhike-text"]')!;
 
-    this.sprintBtnEl.addEventListener('click', () => this.callbacks.onSprint());
+    this.bindDashChargeEvents();
     this.autoBtnEl.addEventListener('click', () => this.callbacks.onToggleAutoRoll());
     this.popBtnEl.addEventListener('click', () => this.callbacks.onRecallAndPop());
     this.fullPopPromptBtn.addEventListener('click', () => this.callbacks.onRecallAndPop());
@@ -258,6 +267,60 @@ export class MobileControls {
     );
   }
 
+  private bindDashChargeEvents(): void {
+    const releaseDash = () => {
+      if (!this.dashPressed) return;
+      this.dashPressed = false;
+      this.dashPointerId = null;
+      this.sprintBtnEl.classList.remove('is-pressed');
+      if (this.callbacks.onDashRelease) {
+        this.callbacks.onDashRelease();
+      } else {
+        this.callbacks.onSprint();
+      }
+    };
+
+    this.sprintBtnEl.addEventListener('pointerdown', (e: PointerEvent) => {
+      e.preventDefault();
+      e.stopPropagation();
+      this.dashPressed = true;
+      this.dashPointerId = e.pointerId;
+      this.dashHandledByPointer = true;
+      this.sprintBtnEl.classList.add('is-pressed');
+      try {
+        this.sprintBtnEl.setPointerCapture(e.pointerId);
+      } catch {
+        // Ignore capture errors on synthetic events
+      }
+      this.callbacks.onDashPress?.();
+    });
+
+    this.sprintBtnEl.addEventListener('pointerup', (e: PointerEvent) => {
+      if (this.dashPointerId !== null && e.pointerId !== this.dashPointerId) return;
+      e.preventDefault();
+      releaseDash();
+    });
+
+    this.sprintBtnEl.addEventListener('pointercancel', (e: PointerEvent) => {
+      if (this.dashPointerId !== null && e.pointerId !== this.dashPointerId) return;
+      releaseDash();
+    });
+
+    // Keyboard / synthetic click fallback
+    this.sprintBtnEl.addEventListener('click', () => {
+      if (this.dashHandledByPointer) {
+        this.dashHandledByPointer = false;
+        return;
+      }
+      if (this.callbacks.onDashPress && this.callbacks.onDashRelease) {
+        this.callbacks.onDashPress();
+        this.callbacks.onDashRelease();
+      } else {
+        this.callbacks.onSprint();
+      }
+    });
+  }
+
   private bindJoystickEvents(): void {
     const updateFromClientPos = (clientX: number, clientY: number) => {
       const rect = this.joystickZoneEl.getBoundingClientRect();
@@ -325,11 +388,25 @@ export class MobileControls {
     this.latestFrontlineWorldId = snapshot.frontlineWorldId;
 
     const cd = snapshot.snowball.sprintCooldownSec;
-    if (cd > 0.05) {
+    const chargePct = Math.max(0, Math.min(1, snapshot.snowball.dashChargePct ?? 0));
+    const ringCircumference = 2 * Math.PI * 35; // r=35
+    const offset = ringCircumference * (1 - chargePct);
+    this.dashChargeCircleEl.style.strokeDasharray = `${ringCircumference.toFixed(2)}`;
+    this.dashChargeCircleEl.style.strokeDashoffset = `${offset.toFixed(2)}`;
+    this.sprintBtnEl.classList.toggle('is-charging', chargePct > 0.02);
+    this.sprintBtnEl.classList.toggle('is-slam-ready', chargePct >= 0.95);
+
+    if (chargePct >= 0.95) {
+      setTextIfChanged(this.sprintSubEl, '蓄满松手!');
+      this.sprintBtnEl.style.opacity = '1';
+    } else if (chargePct > 0.04) {
+      setTextIfChanged(this.sprintSubEl, `蓄力 ${Math.round(chargePct * 100)}%`);
+      this.sprintBtnEl.style.opacity = '1';
+    } else if (cd > 0.05) {
       setTextIfChanged(this.sprintSubEl, `${cd.toFixed(1)}s`);
       this.sprintBtnEl.style.opacity = '0.78';
     } else {
-      setTextIfChanged(this.sprintSubEl, '就绪!');
+      setTextIfChanged(this.sprintSubEl, '点冲/长按');
       this.sprintBtnEl.style.opacity = '1';
     }
 
@@ -438,7 +515,7 @@ export class MobileControls {
           ? isFull
             ? `雪球装满 ${stuck} 只！滚入南端免费回收圈结算`
             : '滚入南端免费回收圈 / 传送门返回'
-          : `雪球装满 ${stuck} 只！滚回南端红白起跑线自动炸宠回家`
+          : `雪球装满 ${stuck} 只！滚回 59m 黄金靶盘砸开收金币`
       );
     } else {
       this.freeIslandGuideEl.style.display = 'none';

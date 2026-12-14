@@ -96,20 +96,26 @@ const CLOUD_PUFF_OFFSETS: ReadonlyArray<{ x: number; y: number; z: number; sx: n
   { x: 10.5, y: -1.5, z: -1.2, sx: 9.5, sy: 5.8, sz: 8.0 },
 ];
 
+const UNIFIED_SKY_TOP = '#3b82f6';
+const UNIFIED_SKY_MID = '#93c5fd';
+const UNIFIED_SKY_BOTTOM = '#e0f2fe';
+const UNIFIED_SKY_GLOW = '#bae6fd';
+const UNIFIED_CLOUD_COLOR = '#ffffff';
+
 const BIOME_CLOUD_COLORS: Record<WorldId, string> = {
-  w1: '#ffffff',
-  plaza: '#fffaf0',
-  w2: '#fffdf5',
-  w3: '#e9d5ff',
-  w4: '#fde68a',
+  w1: UNIFIED_CLOUD_COLOR,
+  plaza: UNIFIED_CLOUD_COLOR,
+  w2: UNIFIED_CLOUD_COLOR,
+  w3: UNIFIED_CLOUD_COLOR,
+  w4: UNIFIED_CLOUD_COLOR,
 };
 
 const BIOME_GLOW_COLORS: Record<WorldId, string> = {
-  w1: '#bae6fd',
-  plaza: '#fde68a',
-  w2: '#fef08a',
-  w3: '#f0abfc',
-  w4: '#fb923c',
+  w1: UNIFIED_SKY_GLOW,
+  plaza: UNIFIED_SKY_GLOW,
+  w2: UNIFIED_SKY_GLOW,
+  w3: UNIFIED_SKY_GLOW,
+  w4: UNIFIED_SKY_GLOW,
 };
 
 /**
@@ -122,15 +128,15 @@ export function createSkyDome(): SkyDomeHandle {
   // --------------------------------------------------------------------------
   // 1. 3-Stop 渐变天空穹顶球 (r = 820m, BackSide, depthWrite = false)
   // --------------------------------------------------------------------------
-  const currentTop = new THREE.Color('#1d4ed8');
-  const currentMid = new THREE.Color('#60a5fa');
-  const currentBottom = new THREE.Color('#e0f2fe');
-  const currentGlow = new THREE.Color('#bae6fd');
+  const currentTop = new THREE.Color(UNIFIED_SKY_TOP);
+  const currentMid = new THREE.Color(UNIFIED_SKY_MID);
+  const currentBottom = new THREE.Color(UNIFIED_SKY_BOTTOM);
+  const currentGlow = new THREE.Color(UNIFIED_SKY_GLOW);
 
-  const targetTop = new THREE.Color('#1d4ed8');
-  const targetMid = new THREE.Color('#60a5fa');
-  const targetBottom = new THREE.Color('#e0f2fe');
-  const targetGlow = new THREE.Color('#bae6fd');
+  const targetTop = new THREE.Color(UNIFIED_SKY_TOP);
+  const targetMid = new THREE.Color(UNIFIED_SKY_MID);
+  const targetBottom = new THREE.Color(UNIFIED_SKY_BOTTOM);
+  const targetGlow = new THREE.Color(UNIFIED_SKY_GLOW);
 
   const skyMat = new THREE.ShaderMaterial({
     vertexShader: SKY_VERTEX_SHADER,
@@ -414,15 +420,15 @@ export function createSkyDome(): SkyDomeHandle {
 
       if (topColor !== lastTopHex) {
         lastTopHex = topColor;
-        targetTop.set(topColor);
+        targetTop.set(UNIFIED_SKY_TOP);
       }
       if (midColor !== lastMidHex) {
         lastMidHex = midColor;
-        targetMid.set(midColor);
+        targetMid.set(UNIFIED_SKY_MID);
       }
       if (bottomColor !== lastBottomHex) {
         lastBottomHex = bottomColor;
-        targetBottom.set(bottomColor);
+        targetBottom.set(UNIFIED_SKY_BOTTOM);
       }
       if (activeWorldId !== lastWorldKey) {
         lastWorldKey = activeWorldId;
@@ -465,66 +471,24 @@ export function createSkyDome(): SkyDomeHandle {
       }
       cloudInstances.instanceMatrix.needsUpdate = true;
 
-      // 生态天象平滑权重插值
-      const wLerp = Math.min(1, dt * 3.0);
-      w1Weight = THREE.MathUtils.lerp(
-        w1Weight,
-        activeWorldId === 'w1' || activeWorldId === 'plaza' ? 1 : 0,
-        wLerp
-      );
-      w2Weight = THREE.MathUtils.lerp(w2Weight, activeWorldId === 'w2' ? 1 : 0, wLerp);
-      w3Weight = THREE.MathUtils.lerp(w3Weight, activeWorldId === 'w3' ? 1 : 0, wLerp);
-      w4Weight = THREE.MathUtils.lerp(w4Weight, activeWorldId === 'w4' ? 1 : 0, wLerp);
+      // V6.6 统一明亮日光天穹：锁定白昼暖阳 + 柔光，禁用暗夜星空
+      w1Weight = 1;
+      w2Weight = 0;
+      w3Weight = 0;
+      w4Weight = 0;
 
-      w1Group.visible = w1Weight > 0.02;
-      if (w1Group.visible) {
-        w1Group.scale.setScalar(0.5 + 0.5 * w1Weight);
-        auroraMatA.uniforms.uTime!.value = elapsed;
-        auroraMatB.uniforms.uTime!.value = elapsed;
-        auroraMatA.uniforms.uOpacity!.value = 0.52 * w1Weight;
-        auroraMatB.uniforms.uOpacity!.value = 0.44 * w1Weight;
-        winterHaloMat.opacity = 0.35 * w1Weight;
-        winterHalo.rotation.z = elapsed * 0.12;
-      }
+      w1Group.visible = true;
+      w1Group.scale.setScalar(1);
+      auroraMatA.uniforms.uTime!.value = elapsed;
+      auroraMatB.uniforms.uTime!.value = elapsed;
+      auroraMatA.uniforms.uOpacity!.value = 0.22;
+      auroraMatB.uniforms.uOpacity!.value = 0.16;
+      winterHaloMat.opacity = 0.35;
+      winterHalo.rotation.z = elapsed * 0.12;
 
-      w2Group.visible = w2Weight > 0.02;
-      if (w2Group.visible) {
-        w2Group.scale.setScalar(0.5 + 0.5 * w2Weight);
-        w2CoronaInner.rotation.z = elapsed * 0.25;
-        const pulse = 1 + Math.sin(elapsed * 2.0) * 0.06;
-        w2CoronaOuter.scale.setScalar(pulse);
-      }
-
-      w3Group.visible = w3Weight > 0.02;
-      if (w3Group.visible) {
-        w3Group.scale.setScalar(0.5 + 0.5 * w3Weight);
-        planetCore.rotation.y += dt * 0.18;
-        ringA.rotation.z += dt * 0.28;
-        ringB.rotation.z -= dt * 0.22;
-        stars.rotation.y += dt * 0.015;
-        starMat.opacity = (0.72 + Math.sin(elapsed * 2.6) * 0.2) * w3Weight;
-      }
-
-      w4Group.visible = w4Weight > 0.02;
-      if (w4Group.visible) {
-        w4Group.scale.setScalar(0.5 + 0.5 * w4Weight);
-        moonHalo.scale.setScalar(1 + Math.sin(elapsed * 1.6) * 0.05);
-        for (let i = 0; i < LANTERN_COUNT; i++) {
-          const lm = lanternMetas[i]!;
-          const curY = 55 + ((lm.yOffset + elapsed * lm.speedY) % 180);
-          const sway = Math.sin(elapsed * 1.3 + lm.swayPhase) * 8;
-          dummy.position.set(
-            Math.cos(lm.angle) * lm.radius + sway,
-            curY,
-            Math.sin(lm.angle) * lm.radius
-          );
-          dummy.rotation.set(0, elapsed * 0.4 + i, Math.sin(elapsed + i) * 0.08);
-          dummy.scale.setScalar(lm.scale);
-          dummy.updateMatrix();
-          skyLanterns.setMatrixAt(i, dummy.matrix);
-        }
-        skyLanterns.instanceMatrix.needsUpdate = true;
-      }
+      w2Group.visible = false;
+      w3Group.visible = false;
+      w4Group.visible = false;
     },
   };
 }

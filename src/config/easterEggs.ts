@@ -1,15 +1,16 @@
 import type { EasterEggConfig, EasterEggId } from '../shared/types';
 
 /**
- * 《滚雪球粘万兽！》8 大病毒式整活彩蛋配置（v3.0 锁定规格）
- * 严格避开 HOME_BASE_PLOTS / 广场设施 / 坡道 / 弹跳垫 / 世界解锁大门，零负惩罚正向奖励。
+ * 《滚雪球粘万兽！》8 大病毒式整活彩蛋配置（V6.6 十字交叉大厅壁龛 + 4 臂赛道精确坐标）
+ * - 3 座位于中央广场外环壁龛: (-21.5,-21.5), (+21.5,+21.5), (-21.5,+21.5)
+ * - 5 座位于 Arm 0 North (-Z) 动态赛道对应主题点位，零阻挡零负惩罚正向奖励。
  */
 export const EASTER_EGG_CONFIGS: EasterEggConfig[] = [
   {
     id: 'egg_do_not_press',
     order: 1,
     worldId: 'w1',
-    position: { x: 76, y: 0, z: 16 },
+    position: { x: -21.5, y: 0, z: -21.5 },
     triggerRadius: 4.8,
     title: '“千万别按”核弹红钮',
     hint: '撞击或点击按钮触发整活',
@@ -26,7 +27,7 @@ export const EASTER_EGG_CONFIGS: EasterEggConfig[] = [
     id: 'egg_dj_yeti',
     order: 2,
     worldId: 'w1',
-    position: { x: -76, y: 0, z: 16 },
+    position: { x: 21.5, y: 0, z: 21.5 },
     triggerRadius: 5.2,
     title: '墨镜雪怪 DJ 蹦迪台',
     hint: '站上霓虹舞池开启电音派对',
@@ -42,7 +43,7 @@ export const EASTER_EGG_CONFIGS: EasterEggConfig[] = [
     id: 'egg_giant_duck',
     order: 3,
     worldId: 'w1',
-    position: { x: 52, y: 0, z: -46 },
+    position: { x: -24, y: 0, z: -96 },
     triggerRadius: 5.5,
     title: '墨镜巨鸭皇本尊',
     hint: '碰撞或点击巨鸭皇互动',
@@ -59,7 +60,7 @@ export const EASTER_EGG_CONFIGS: EasterEggConfig[] = [
     id: 'egg_chimney_cannon',
     order: 4,
     worldId: 'w1',
-    position: { x: -52, y: 0, z: -130 },
+    position: { x: 0, y: 0, z: -124 },
     triggerRadius: 5.2,
     title: '圣诞烟囱冲天大炮',
     hint: '滚入红砖烟囱发射高空雪球炮弹',
@@ -75,7 +76,7 @@ export const EASTER_EGG_CONFIGS: EasterEggConfig[] = [
     id: 'egg_banana_slip',
     order: 5,
     worldId: 'w2',
-    position: { x: 2454, y: 0, z: -15 },
+    position: { x: 0, y: 0, z: -145 },
     triggerRadius: 5.2,
     title: '巨型香蕉皮滑倒牌',
     hint: '滚过热带巨型香蕉皮体验 720 度陀螺',
@@ -91,15 +92,15 @@ export const EASTER_EGG_CONFIGS: EasterEggConfig[] = [
     id: 'egg_ufo_abduct',
     order: 6,
     worldId: 'w3',
-    position: { x: -54, y: 0, z: -2415 },
+    position: { x: -46, y: 0, z: -152 },
     triggerRadius: 5.5,
     title: '外星飞碟吸雪球光束',
     hint: '走入青色牵引光束接受外星质检',
     punchline: '外星人急电: 这颗雪球太重超载了, 紧急原路退货!!',
-    rewardSummary: '+25 体验 R$ + 180,000 金币',
+    rewardSummary: '+180,000 金币 + 2 张转盘券',
     rewardCoins: 180000,
     repeatCoins: 30000,
-    rewardRobuxTickets: 25,
+    rewardTickets: 2,
     cooldownSec: 22,
     accentColor: '#22d3ee',
   },
@@ -107,7 +108,7 @@ export const EASTER_EGG_CONFIGS: EasterEggConfig[] = [
     id: 'egg_fortune_gong',
     order: 7,
     worldId: 'w4',
-    position: { x: -2346, y: 0, z: -15 },
+    position: { x: 0, y: 0, z: -186 },
     triggerRadius: 5.5,
     title: '暴富黄金大锣',
     hint: '一球撞响巨型金锣放十连烟花',
@@ -123,7 +124,7 @@ export const EASTER_EGG_CONFIGS: EasterEggConfig[] = [
     id: 'egg_developer_bench',
     order: 8,
     worldId: 'w1',
-    position: { x: 0, y: 0, z: 74 },
+    position: { x: -21.5, y: 0, z: 21.5 },
     triggerRadius: 4.8,
     title: '摸鱼策划长椅',
     hint: '抓包偷喝咖啡改参数的策划',

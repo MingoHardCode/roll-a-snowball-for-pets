@@ -8,6 +8,7 @@ import {
   WORLDS_CONFIG,
 } from '../config/worlds';
 import type {
+  ArmIndex,
   BossState,
   BouncePadConfig,
   EasterEggConfig,
@@ -33,6 +34,7 @@ import {
   TopGifterStatueHandle,
   type Top3PodiumEntry,
 } from './BaseBuilder';
+import { buildCrossroadUnifiedWorld } from './CrossroadWorldBuilder';
 
 // ============================================================================
 // 通用安全销毁工具（严格跳过 userData.sharedResource === true 的共享资源）
@@ -901,181 +903,139 @@ export class PlazaBossHandle {
   public readonly root = new THREE.Group();
   private readonly bodyGroup = new THREE.Group();
   private readonly jawPivot = new THREE.Group();
+  private readonly wingL = new THREE.Group();
+  private readonly wingR = new THREE.Group();
   private readonly bellyMesh: THREE.Mesh;
   private readonly bellyMat: THREE.MeshStandardMaterial;
   private readonly auraRing: THREE.Mesh;
-  private readonly eyeMats: THREE.MeshStandardMaterial[] = [];
-  private readonly baseScale = 3.2;
+  private readonly baseScale = 2.0;
 
   private elapsed = 0;
   private explodeAnim = 0;
-  private readonly colorWhite = new THREE.Color('#ffffff');
-  private readonly colorPink = new THREE.Color('#ff2d55');
-  private readonly colorEmissiveBase = new THREE.Color('#fb7185');
-  private readonly colorEmissiveRage = new THREE.Color('#ef4444');
+  private readonly colorIce = new THREE.Color('#bae6fd');
+  private readonly colorGold = new THREE.Color('#facc15');
+  private readonly colorEmissiveBase = new THREE.Color('#38bdf8');
+  private readonly colorEmissiveRage = new THREE.Color('#f59e0b');
 
-  constructor(position: { x: number; y: number; z: number }, heightMeters = 50) {
-    this.root.name = 'plaza_50m_boss';
+  constructor(position: { x: number; y: number; z: number }, heightMeters = 22) {
+    this.root.name = 'ne_ice_dragon_boss';
     this.root.position.set(position.x, position.y, position.z);
 
-    // 将胖墩 Boss 置于北偏中心石台（相对中心 z=-2，整体严格收敛在 r=18m 东侧Boss圆台内）
-    const scaleFactor = Math.max(2.9, Math.min(3.4, heightMeters / 15));
+    const scaleFactor = Math.max(1.75, Math.min(2.25, heightMeters / 11));
     this.bodyGroup.scale.setScalar(scaleFactor);
-    this.bodyGroup.position.set(0, 1.4, -2);
+    this.bodyGroup.position.set(0, 0.8, 0);
     this.root.add(this.bodyGroup);
 
-    const furMat = new THREE.MeshStandardMaterial({ color: '#f0f9ff', roughness: 0.72 });
-    const blueFurMat = new THREE.MeshStandardMaterial({ color: '#38bdf8', roughness: 0.58 });
-    const redMat = new THREE.MeshStandardMaterial({ color: '#ef4444', roughness: 0.42 });
-    const lipMat = new THREE.MeshStandardMaterial({
-      color: '#f43f5e',
-      emissive: '#be123c',
-      emissiveIntensity: 0.35,
-      roughness: 0.35,
+    const frostMat = new THREE.MeshStandardMaterial({ color: '#f8fafc', roughness: 0.45 });
+    const cyanScaleMat = new THREE.MeshStandardMaterial({
+      color: '#38bdf8',
+      emissive: '#0ea5e9',
+      emissiveIntensity: 0.28,
+      roughness: 0.3,
     });
-    const whiteMat = new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.65 });
-    const scarfGreenMat = new THREE.MeshStandardMaterial({ color: '#16a34a', roughness: 0.55 });
+    const goldMat = new THREE.MeshStandardMaterial({
+      color: '#facc15',
+      emissive: '#f59e0b',
+      emissiveIntensity: 0.55,
+      metalness: 0.72,
+      roughness: 0.22,
+    });
 
-    // 亮白大理石底座（位于 Boss 身下，严守 r<=16m 不越界）
+    // Bright cyan-gold pedestal
     const stage = new THREE.Mesh(
-      new THREE.CylinderGeometry(14.5, 16.0, 1.5, 20),
-      new THREE.MeshStandardMaterial({ color: '#f1f5f9', roughness: 0.45 })
+      new THREE.CylinderGeometry(7.2, 8.0, 0.9, 20),
+      new THREE.MeshStandardMaterial({ color: '#fffdf7', roughness: 0.35 })
     );
-    stage.position.set(0, 0.75, -2);
-    const stageRim = new THREE.Mesh(
-      new THREE.TorusGeometry(14.8, 0.52, 8, 32),
-      new THREE.MeshStandardMaterial({ color: '#facc15', emissive: '#f59e0b', emissiveIntensity: 0.55 })
-    );
+    stage.position.y = 0.45;
+    const stageRim = new THREE.Mesh(new THREE.TorusGeometry(7.4, 0.32, 8, 28), goldMat);
     stageRim.rotation.x = Math.PI / 2;
-    stageRim.position.set(0, 1.48, -2);
+    stageRim.position.y = 0.92;
     this.root.add(stage, stageRim);
 
-    // 矮胖坐姿大粗腿与雪地大脚掌（向左右外八坐开，不遮挡身体）
+    // Legs & Tail
     for (const s of [-1, 1] as const) {
-      const thigh = new THREE.Mesh(new THREE.BoxGeometry(2.1, 1.5, 2.8), blueFurMat);
-      thigh.position.set(s * 2.5, 0.75, 1.4);
-      thigh.rotation.y = s * -0.35;
-      const foot = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.9, 1.6), whiteMat);
-      foot.position.set(s * 3.1, 0.45, 2.7);
-      foot.rotation.y = s * -0.35;
-      this.bodyGroup.add(thigh, foot);
-
-      // 粗壮双臂张开拍地/欢呼
-      const arm = new THREE.Mesh(new THREE.BoxGeometry(1.65, 3.4, 1.65), furMat);
-      arm.position.set(s * 4.1, 2.6, 0.5);
-      arm.rotation.z = s * 0.48;
-      arm.rotation.x = -0.25;
-      const fist = new THREE.Mesh(new THREE.SphereGeometry(1.05, 10, 8), blueFurMat);
-      fist.position.set(s * 5.0, 1.1, 1.0);
-      this.bodyGroup.add(arm, fist);
+      const leg = new THREE.Mesh(new THREE.BoxGeometry(1.5, 2.2, 1.8), cyanScaleMat);
+      leg.position.set(s * 1.9, 1.2, 0.8);
+      const claw = new THREE.Mesh(new THREE.ConeGeometry(0.45, 0.9, 5), goldMat);
+      claw.rotation.x = Math.PI / 2;
+      claw.position.set(s * 1.9, 0.45, 2.0);
+      this.bodyGroup.add(leg, claw);
     }
+    const tail = new THREE.Mesh(new THREE.ConeGeometry(1.6, 5.2, 7), cyanScaleMat);
+    tail.rotation.x = -Math.PI / 2.2;
+    tail.position.set(0, 1.8, -3.2);
+    const tailTip = new THREE.Mesh(new THREE.OctahedronGeometry(0.95, 0), goldMat);
+    tailTip.position.set(0, 2.2, -5.8);
+    this.bodyGroup.add(tail, tailTip);
 
-    // 宽厚微俯身躯干
-    const torso = new THREE.Mesh(new THREE.IcosahedronGeometry(3.4, 1), furMat);
-    torso.scale.set(1.25, 0.95, 0.95);
-    torso.position.set(0, 2.8, 0);
+    // Dragon Torso + Glowing Chest Core
+    const torso = new THREE.Mesh(new THREE.IcosahedronGeometry(2.6, 1), cyanScaleMat);
+    torso.scale.set(1.05, 1.18, 1.0);
+    torso.position.set(0, 3.2, 0);
     this.bodyGroup.add(torso);
 
-    // 会随受伤胀红膨胀的大肚子！
     this.bellyMat = new THREE.MeshStandardMaterial({
-      color: '#ffffff',
-      emissive: '#fb7185',
-      emissiveIntensity: 0.2,
-      roughness: 0.42,
+      color: '#bae6fd',
+      emissive: '#38bdf8',
+      emissiveIntensity: 0.55,
+      roughness: 0.22,
     });
-    this.bellyMesh = new THREE.Mesh(new THREE.SphereGeometry(2.35, 16, 12), this.bellyMat);
-    this.bellyMesh.position.set(0, 2.35, 1.6);
+    this.bellyMesh = new THREE.Mesh(new THREE.OctahedronGeometry(1.65, 1), this.bellyMat);
+    this.bellyMesh.position.set(0, 3.1, 1.55);
     this.bodyGroup.add(this.bellyMesh);
 
-    // 红白条纹圣诞大围巾（围在脖颈）
-    const scarfRing = new THREE.Mesh(new THREE.TorusGeometry(2.7, 0.55, 8, 22), redMat);
-    scarfRing.rotation.x = Math.PI / 2;
-    scarfRing.position.set(0, 4.75, 0.35);
-    const scarfStripe = new THREE.Mesh(new THREE.TorusGeometry(2.74, 0.26, 6, 22), whiteMat);
-    scarfStripe.rotation.x = Math.PI / 2;
-    scarfStripe.position.set(0, 4.75, 0.35);
-    const scarfTail1 = new THREE.Mesh(new THREE.BoxGeometry(0.85, 2.1, 0.35), redMat);
-    scarfTail1.position.set(1.9, 3.7, 2.3);
-    scarfTail1.rotation.z = 0.25;
-    const scarfTail2 = new THREE.Mesh(new THREE.BoxGeometry(0.85, 0.55, 0.38), scarfGreenMat);
-    scarfTail2.position.set(2.15, 2.9, 2.32);
-    scarfTail2.rotation.z = 0.25;
-    this.bodyGroup.add(scarfRing, scarfStripe, scarfTail1, scarfTail2);
+    // Neck & Dragon Head
+    const neck = new THREE.Mesh(new THREE.CylinderGeometry(1.15, 1.55, 2.4, 8), frostMat);
+    neck.position.set(0, 5.4, 0.4);
+    neck.rotation.x = 0.2;
+    const upperHead = new THREE.Mesh(new THREE.BoxGeometry(2.8, 1.6, 3.2), cyanScaleMat);
+    upperHead.position.set(0, 6.9, 1.1);
+    const snout = new THREE.Mesh(new THREE.BoxGeometry(1.9, 0.9, 1.6), frostMat);
+    snout.position.set(0, 6.75, 2.9);
+    this.bodyGroup.add(neck, upperHead, snout);
 
-    // 巨大雪怪头颅 + 巨型红唇上颚 + 发光黄金眼
-    const upperHead = new THREE.Mesh(new THREE.BoxGeometry(5.2, 2.5, 4.0), furMat);
-    upperHead.position.set(0, 6.65, 0.45);
-    this.bodyGroup.add(upperHead);
-
-    // 巨型红上唇与上排白牙
-    const upperLip = new THREE.Mesh(new THREE.BoxGeometry(4.4, 0.55, 1.2), lipMat);
-    upperLip.position.set(0, 5.55, 2.25);
-    this.bodyGroup.add(upperLip);
-    for (let t = -2; t <= 2; t++) {
-      const upperTooth = new THREE.Mesh(new THREE.ConeGeometry(0.3, 0.65, 6), whiteMat);
-      upperTooth.rotation.x = Math.PI;
-      upperTooth.position.set(t * 0.82, 5.15, 2.55);
-      this.bodyGroup.add(upperTooth);
-    }
-
-    // 发光金黄双眼 + 粗浓眉毛
+    // Royal Gold Horns & Glowing Eyes
     for (const s of [-1, 1] as const) {
-      const eyeMat = new THREE.MeshStandardMaterial({
-        color: '#fde047',
-        emissive: '#f59e0b',
-        emissiveIntensity: 1.6,
-      });
-      this.eyeMats.push(eyeMat);
-      const eye = new THREE.Mesh(new THREE.SphereGeometry(0.46, 10, 8), eyeMat);
-      eye.position.set(s * 1.25, 6.95, 2.42);
-      const brow = new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.32, 0.45), blueFurMat);
-      brow.position.set(s * 1.25, 7.55, 2.45);
-      brow.rotation.z = s * -0.22;
-      this.bodyGroup.add(eye, brow);
+      const horn = new THREE.Mesh(new THREE.ConeGeometry(0.42, 2.4, 6), goldMat);
+      horn.position.set(s * 1.15, 8.3, 0.1);
+      horn.rotation.x = -0.55;
+      horn.rotation.z = -s * 0.28;
+      const eye = new THREE.Mesh(
+        new THREE.SphereGeometry(0.32, 8, 6),
+        new THREE.MeshStandardMaterial({ color: '#fde047', emissive: '#facc15', emissiveIntensity: 1.5 })
+      );
+      eye.position.set(s * 0.95, 7.15, 2.68);
+      this.bodyGroup.add(horn, eye);
     }
 
-    // 标志性巨型圣诞红帽
-    const hatBrim = new THREE.Mesh(new THREE.TorusGeometry(2.6, 0.52, 8, 22), whiteMat);
-    hatBrim.rotation.x = Math.PI / 2;
-    hatBrim.position.set(0, 7.9, 0.45);
-    const hatCone = new THREE.Mesh(new THREE.ConeGeometry(2.35, 3.0, 10), redMat);
-    hatCone.position.set(0, 9.2, 0.25);
-    hatCone.rotation.z = 0.16;
-    const hatPom = new THREE.Mesh(new THREE.SphereGeometry(0.65, 10, 8), whiteMat);
-    hatPom.position.set(-0.48, 10.65, 0.2);
-    this.bodyGroup.add(hatBrim, hatCone, hatPom);
-
-    // 可张嘴大嚼的铰链巨型下巴（带大红唇与尖牙）
-    this.jawPivot.position.set(0, 5.35, 0.1);
-    const jawMesh = new THREE.Mesh(new THREE.BoxGeometry(4.5, 1.05, 3.8), blueFurMat);
-    jawMesh.position.set(0, -0.5, 1.35);
-    const lowerLip = new THREE.Mesh(new THREE.BoxGeometry(4.4, 0.48, 1.0), lipMat);
-    lowerLip.position.set(0, -0.1, 2.95);
-    const mouthVoid = new THREE.Mesh(
-      new THREE.BoxGeometry(3.6, 0.75, 2.8),
-      new THREE.MeshStandardMaterial({ color: '#450a0a', emissive: '#991b1b', emissiveIntensity: 0.75 })
-    );
-    mouthVoid.position.set(0, 0.1, 1.35);
-    this.jawPivot.add(jawMesh, lowerLip, mouthVoid);
-
-    for (let t = -2; t <= 2; t++) {
-      const tooth = new THREE.Mesh(new THREE.ConeGeometry(0.3, 0.68, 6), whiteMat);
-      tooth.position.set(t * 0.82, 0.42, 2.95);
-      this.jawPivot.add(tooth);
-    }
+    // Hinged Roaring Jaw
+    this.jawPivot.position.set(0, 6.05, 1.0);
+    const jaw = new THREE.Mesh(new THREE.BoxGeometry(2.1, 0.65, 2.4), frostMat);
+    jaw.position.set(0, -0.3, 1.4);
+    this.jawPivot.add(jaw);
     this.bodyGroup.add(this.jawPivot);
 
-    // 18m Boss 警戒靶心光圈（中心 (+96,0,-34)，与 W1 东边界 x=64 保留 14m 安全间距）
+    // Articulated Ice-Gold Dragon Wings
+    for (const s of [-1, 1] as const) {
+      const wingPivot = s < 0 ? this.wingL : this.wingR;
+      wingPivot.position.set(s * 1.6, 4.4, -0.5);
+      const wingArm = new THREE.Mesh(new THREE.BoxGeometry(4.2, 0.45, 0.5), goldMat);
+      wingArm.position.set(s * 2.1, 0.8, 0);
+      wingArm.rotation.z = s * 0.35;
+      const wingMembrane = new THREE.Mesh(new THREE.BoxGeometry(4.0, 2.4, 0.18), frostMat);
+      wingMembrane.position.set(s * 2.2, 0.1, -0.2);
+      wingMembrane.rotation.z = s * 0.28;
+      wingPivot.add(wingArm, wingMembrane);
+      this.bodyGroup.add(wingPivot);
+    }
+
+    // 22m Arena Target Ring
     this.auraRing = new THREE.Mesh(
-      new THREE.TorusGeometry(17.6, 0.5, 8, 40),
-      new THREE.MeshStandardMaterial({
-        color: '#fb7185',
-        emissive: '#f43f5e',
-        emissiveIntensity: 1.1,
-      })
+      new THREE.TorusGeometry(19.5, 0.45, 8, 40),
+      new THREE.MeshStandardMaterial({ color: '#38bdf8', emissive: '#facc15', emissiveIntensity: 0.95 })
     );
     this.auraRing.rotation.x = Math.PI / 2;
-    this.auraRing.position.y = 0.35;
+    this.auraRing.position.y = 0.25;
     this.root.add(this.auraRing);
   }
 
@@ -1089,27 +1049,26 @@ export class PlazaBossHandle {
 
   public update(dt: number, bossState?: BossState): void {
     this.elapsed += dt;
-
     const hpRatio = bossState ? THREE.MathUtils.clamp(bossState.hp / Math.max(1, bossState.maxHp), 0, 1) : 1;
     const damageRatio = 1 - hpRatio;
 
-    // 肚子越被打越胀红（0-GC 复用 Color）！
-    const swell = 1 + damageRatio * 0.65 + Math.sin(this.elapsed * (3 + damageRatio * 8)) * 0.06;
-    this.bellyMesh.scale.set(swell, swell * 0.96, swell * 1.15);
-    this.bellyMat.color.lerpColors(this.colorWhite, this.colorPink, damageRatio);
+    const swell = 1 + damageRatio * 0.45 + Math.sin(this.elapsed * (3 + damageRatio * 7)) * 0.06;
+    this.bellyMesh.scale.setScalar(swell);
+    this.bellyMat.color.lerpColors(this.colorIce, this.colorGold, damageRatio);
     this.bellyMat.emissive.lerpColors(this.colorEmissiveBase, this.colorEmissiveRage, damageRatio);
     this.bellyMat.emissiveIntensity = THREE.MathUtils.lerp(
       this.bellyMat.emissiveIntensity,
-      0.25 + damageRatio * 1.6,
+      0.5 + damageRatio * 1.4,
       Math.min(1, dt * 6)
     );
 
-    // 张嘴疯狂咀嚼动作（平时也微张大嘴展示尖牙，开战后张得更大更快）
-    const chompSpeed = bossState?.active ? 4.8 : 2.4;
-    const chompAmp = bossState?.active ? 0.65 : 0.36;
-    this.jawPivot.rotation.x = Math.max(0.14, (Math.sin(this.elapsed * chompSpeed) * 0.5 + 0.5) * chompAmp);
+    const roarSpeed = bossState?.active ? 4.4 : 2.0;
+    this.jawPivot.rotation.x = Math.max(0.12, (Math.sin(this.elapsed * roarSpeed) * 0.5 + 0.5) * 0.52);
 
-    // 爆炸弹飞动画
+    const flap = Math.sin(this.elapsed * (bossState?.active ? 5.2 : 2.4)) * 0.22;
+    this.wingL.rotation.z = flap;
+    this.wingR.rotation.z = -flap;
+
     if (this.explodeAnim > 0) {
       this.explodeAnim = Math.max(0, this.explodeAnim - dt);
       const s = 1 + Math.sin((this.explodeAnim / 1.6) * Math.PI) * 0.35;
@@ -1117,7 +1076,6 @@ export class PlazaBossHandle {
     } else {
       this.bodyGroup.scale.setScalar(this.baseScale);
     }
-
     this.auraRing.rotation.z += dt * (bossState?.active ? 1.5 : 0.45);
   }
 }
@@ -1789,7 +1747,12 @@ export class FragileWallHandle {
   public readonly wall: FragileWallConfig;
   private readonly intactGroup = new THREE.Group();
   private readonly brokenGroup = new THREE.Group();
+  private readonly panelMat: THREE.MeshStandardMaterial;
+  private readonly pillarMat: THREE.MeshStandardMaterial;
+  private readonly lockedBadge: THREE.Sprite;
+  private readonly readyBadge: THREE.Sprite;
   private isBroken = false;
+  private isReady = false;
 
   constructor(wall: FragileWallConfig) {
     this.wall = wall;
@@ -1797,16 +1760,16 @@ export class FragileWallHandle {
     this.root.position.set(wall.position.x, wall.position.y, wall.position.z);
 
     const halfW = wall.size.x * 0.5;
-    const panelMat = new THREE.MeshStandardMaterial({
+    this.panelMat = new THREE.MeshStandardMaterial({
       color: wall.color,
       emissive: wall.color,
       emissiveIntensity: 0.48,
       transparent: true,
-      opacity: 0.46,
+      opacity: 0.52,
       roughness: 0.16,
       depthWrite: false,
     });
-    const pillarMat = new THREE.MeshStandardMaterial({
+    this.pillarMat = new THREE.MeshStandardMaterial({
       color: '#ffffff',
       emissive: wall.color,
       emissiveIntensity: 0.75,
@@ -1815,32 +1778,42 @@ export class FragileWallHandle {
 
     const slab = new THREE.Mesh(
       new THREE.BoxGeometry(wall.size.x, wall.size.y, Math.min(2.2, wall.size.z)),
-      panelMat
+      this.panelMat
     );
     slab.position.y = wall.size.y * 0.5;
     this.intactGroup.add(slab);
 
     const pillarGeo = new THREE.CylinderGeometry(0.95, 1.2, wall.size.y + 1.4, 8);
     for (const side of [-1, 1] as const) {
-      const pillar = new THREE.Mesh(pillarGeo, pillarMat);
+      const pillar = new THREE.Mesh(pillarGeo, this.pillarMat);
       pillar.position.set(side * halfW, (wall.size.y + 1.4) * 0.5, 0);
       this.intactGroup.add(pillar);
     }
 
-    const badge = createMutableBadgeSprite(
-      `💥 ${wall.label}`,
-      `球径≥${wall.requiredDiameter.toFixed(1)}m 撞碎喷金加速 · 两侧可绕行`,
-      wall.color,
+    this.lockedBadge = createMutableBadgeSprite(
+      wall.label,
+      `REQ ${wall.requiredDiameter.toFixed(1)}m`,
+      '#f43f5e',
       20,
       4.8
-    );
-    badge.sprite.position.set(0, wall.size.y + 3.2, 0);
-    this.intactGroup.add(badge.sprite);
+    ).sprite;
+    this.lockedBadge.position.set(0, wall.size.y + 3.2, 0);
 
-    // 破碎后仅留左右边缘残桩（不挡路）
+    this.readyBadge = createMutableBadgeSprite(
+      'SMASH! GO!',
+      `${wall.requiredDiameter.toFixed(1)}m+ READY!`,
+      '#22c55e',
+      20,
+      4.8
+    ).sprite;
+    this.readyBadge.position.set(0, wall.size.y + 3.2, 0);
+    this.readyBadge.visible = false;
+
+    this.intactGroup.add(this.lockedBadge, this.readyBadge);
+
     const shardGeo = new THREE.OctahedronGeometry(1.1, 0);
     for (const side of [-1, 1] as const) {
-      const stump = new THREE.Mesh(shardGeo, pillarMat);
+      const stump = new THREE.Mesh(shardGeo, this.pillarMat);
       stump.position.set(side * halfW, 0.75, 0);
       stump.scale.set(1.2, 0.8, 1.2);
       this.brokenGroup.add(stump);
@@ -1854,6 +1827,24 @@ export class FragileWallHandle {
         fragileWallId: wall.id,
       });
     });
+  }
+
+  public setReady(canBreak: boolean): void {
+    if (this.isReady === canBreak) return;
+    this.isReady = canBreak;
+    this.lockedBadge.visible = !canBreak;
+    this.readyBadge.visible = canBreak;
+    if (canBreak) {
+      this.panelMat.color.set('#4ade80');
+      this.panelMat.emissive.set('#22c55e');
+      this.panelMat.emissiveIntensity = 0.75;
+      this.pillarMat.emissive.set('#22c55e');
+    } else {
+      this.panelMat.color.set(this.wall.color);
+      this.panelMat.emissive.set(this.wall.color);
+      this.panelMat.emissiveIntensity = 0.48;
+      this.pillarMat.emissive.set(this.wall.color);
+    }
   }
 
   public setBroken(broken: boolean): void {
@@ -1882,6 +1873,9 @@ export interface UnifiedWorldHandle {
   readonly topGifterStatue: TopGifterStatueHandle;
   readonly top3Podium: Top3PodiumHandle;
   readonly skyColossus: SkyColossusHandle;
+  setArmWorldTheme: (armIndex: ArmIndex, worldId: PlayableWorldId) => void;
+  setFragileWallReady: (wallId: string, canBreak: boolean) => void;
+  setPolicyRestricted?: (restricted: boolean) => void;
   triggerEasterEggVisual: (id: EasterEggId) => void;
   setWorldGateState: (
     worldId: PlayableWorldId,
@@ -2101,7 +2095,40 @@ export class WorldBuilder {
    *   - 东侧 (26,-2) 篝火与 50m Boss / 西侧 (-26,-4) Top-3 领奖台 / (46,16) Top Gifter 雕像
    * - W2 (2400,0,0) / W3 (0,0,-2400) / W4 (-2400,0,0)：按需构建与安全销毁，显存与 DrawCall 始终 O(1)
    */
+  /**
+   * V6.6 Crossroad Hub + 4-Arm Dynamic Racetrack
+   */
+  public static buildUnifiedWorld(): UnifiedWorldHandle {
+    return buildCrossroadUnifiedWorld({
+      createFragileWall: (wall) => new FragileWallHandle(wall),
+      createBoss: (pos, heightMeters) => new PlazaBossHandle(pos, heightMeters),
+      createSkyColossus: () => new SkyColossusHandle(),
+      createEasterEgg: (cfg) => this.buildEasterEggSetpiece(cfg),
+      createBouncePad: (pad) => this.buildBouncePad(pad),
+      createFireworkLauncher: (ln) => this.buildFireworkLauncher(ln),
+      createBoostZone: (bz) => this.buildBoostZone(bz),
+      createWorldUnlockGate: (wid) => {
+        const cfg = WORLDS_CONFIG[wid].unlockGate ?? {
+          worldId: wid,
+          z: -204,
+          width: 28,
+          label: WORLDS_CONFIG[wid].name,
+          accentColor: WORLDS_CONFIG[wid].themeAccentColor,
+        };
+        return new WorldUnlockGateHandle(wid, cfg);
+      },
+      getCandyTex: () => this.getCandyTex(),
+      getW1SnowTex: () => this.getW1SnowTex(),
+      getW2SandTex: () => this.getW2SandTex(),
+      getClockFaceTex: () => this.getClockFaceTex(),
+    });
+  }
+
   public static buildUnifiedContinent(): UnifiedWorldHandle {
+    return this.buildUnifiedWorld();
+  }
+
+  private static buildLegacyUnifiedContinent(): UnifiedWorldHandle {
     const root = new THREE.Group();
     root.name = 'unified_continent_root';
 
@@ -2495,6 +2522,11 @@ export class WorldBuilder {
       topGifterStatue,
       top3Podium,
       skyColossus,
+
+      setArmWorldTheme() {},
+      setFragileWallReady(wallId: string, canBreak: boolean) {
+        fragileWallHandles.get(wallId)?.setReady(canBreak);
+      },
 
       triggerEasterEggVisual(id: EasterEggId) {
         const runtime = easterEggRuntimes.get(id);

@@ -8,25 +8,114 @@ import type {
 } from '../shared/types';
 import { getPetSpecies, SIZE_TIER_CONFIGS, SIZE_TIER_ORDER } from './pets';
 
+export interface SnowballSizeTierConfig {
+  level: number;
+  startDiameter: number;
+  maxSizeCap: number;
+  baseCarryCap: number;
+  visualRingTier: 1 | 2 | 3 | 4;
+  nextCost: number;
+}
+
+export interface SpeedTierStats {
+  level: number;
+  topSpeed: number;
+  dashImpulse: number;
+  dashCooldownSec: number;
+  magnetRadiusBonus: number;
+  nextCost: number;
+}
+
 /**
- * 雪球 3 项核心属性升级曲线（初始球径 / 滚动膨胀力 / 滚球移速）
+ * V6.6 L-1 雪球变大 (SIZE) Lv.1–10 核心标尺（1.2m → 10.0m，严格低于 12m 起跑拱门）
+ */
+export const SNOWBALL_SIZE_TIERS: readonly SnowballSizeTierConfig[] = [
+  { level: 1, startDiameter: 1.2, maxSizeCap: 2.6, baseCarryCap: 6, visualRingTier: 1, nextCost: 60 },
+  { level: 2, startDiameter: 1.5, maxSizeCap: 3.6, baseCarryCap: 7, visualRingTier: 2, nextCost: 240 },
+  { level: 3, startDiameter: 1.9, maxSizeCap: 5.0, baseCarryCap: 8, visualRingTier: 2, nextCost: 1200 },
+  { level: 4, startDiameter: 2.3, maxSizeCap: 5.8, baseCarryCap: 9, visualRingTier: 2, nextCost: 6500 },
+  { level: 5, startDiameter: 2.7, maxSizeCap: 6.6, baseCarryCap: 10, visualRingTier: 3, nextCost: 28000 },
+  { level: 6, startDiameter: 3.1, maxSizeCap: 7.4, baseCarryCap: 11, visualRingTier: 3, nextCost: 140000 },
+  { level: 7, startDiameter: 3.5, maxSizeCap: 8.0, baseCarryCap: 12, visualRingTier: 3, nextCost: 900000 },
+  { level: 8, startDiameter: 3.9, maxSizeCap: 8.8, baseCarryCap: 13, visualRingTier: 4, nextCost: 5500000 },
+  { level: 9, startDiameter: 4.3, maxSizeCap: 9.4, baseCarryCap: 14, visualRingTier: 4, nextCost: 28000000 },
+  { level: 10, startDiameter: 4.8, maxSizeCap: 10.0, baseCarryCap: 16, visualRingTier: 4, nextCost: Infinity },
+] as const;
+
+const SPEED_TIER_COSTS: readonly number[] = [
+  60,
+  220,
+  1000,
+  5200,
+  22000,
+  110000,
+  720000,
+  4200000,
+  22000000,
+  Infinity,
+] as const;
+
+function clampTierLevel(level: number, maxLevel = 10): number {
+  if (!Number.isFinite(level)) return 1;
+  return Math.max(1, Math.min(maxLevel, Math.floor(level)));
+}
+
+export function getSnowballSizeTier(level: number): SnowballSizeTierConfig {
+  const lv = clampTierLevel(level, SNOWBALL_SIZE_TIERS.length);
+  return SNOWBALL_SIZE_TIERS[lv - 1]!;
+}
+
+export function getSnowballMaxCap(level: number): number {
+  return getSnowballSizeTier(level).maxSizeCap;
+}
+
+export function getSnowballStartDiameter(level: number): number {
+  return getSnowballSizeTier(level).startDiameter;
+}
+
+export function getSnowballBaseCarryCap(level: number): number {
+  return getSnowballSizeTier(level).baseCarryCap;
+}
+
+export function getSnowballVisualRingTier(level: number): 1 | 2 | 3 | 4 {
+  return getSnowballSizeTier(level).visualRingTier;
+}
+
+/**
+ * V6.6 R-2 提速猛冲 (SPEED) Lv.1–10 数值曲线
+ */
+export function getSpeedTierStats(level: number): SpeedTierStats {
+  const lv = clampTierLevel(level, 10);
+  const t = (lv - 1) / 9;
+  return {
+    level: lv,
+    topSpeed: Number((12.5 + 9.0 * t).toFixed(2)),
+    dashImpulse: Number((1.45 + 0.55 * t).toFixed(2)),
+    dashCooldownSec: Number((2.8 - 1.45 * t).toFixed(2)),
+    magnetRadiusBonus: Number((3.6 * t).toFixed(2)),
+    nextCost: SPEED_TIER_COSTS[lv - 1] ?? Infinity,
+  };
+}
+
+/**
+ * 雪球核心属性升级曲线（V6.6 极简双摊：L-1 雪球变大 SIZE + R-2 提速猛冲 SPEED；保留旧 ID 向后兼容）
  */
 export const SNOWBALL_UPGRADES: Record<UpgradeId, UpgradeCurveConfig> = {
   initial_radius: {
     id: 'initial_radius',
-    name: '初始雪球直径',
-    description: '出生与炸球后自带更大的初始雪球，开局直接粘大宠！',
-    maxLevel: 20,
-    baseCost: 50,
-    costGrowthFactor: 1.55,
-    baseValue: 1.0, // 米（直径）
-    perLevelIncrement: 0.25,
+    name: '雪球变大 (SIZE)',
+    description: '提升开局直径与单趟最大上限 (1.2m → 10.0m)，正面撞破深区冰墙与高阶神兽！',
+    maxLevel: 10,
+    baseCost: 60,
+    costGrowthFactor: 4.3,
+    baseValue: 1.2, // 米（起始直径）
+    perLevelIncrement: 0.4,
     unitLabel: 'm',
   },
   roll_growth: {
     id: 'roll_growth',
     name: '雪球滚胀倍率',
-    description: '吃糖果与粘宠物时球体膨胀更快，轻松冲上 20m+ 巨球！',
+    description: '吃糖果与粘宠物时球体膨胀更快（向后兼容保留项）。',
     maxLevel: 20,
     baseCost: 75,
     costGrowthFactor: 1.6,
@@ -36,23 +125,23 @@ export const SNOWBALL_UPGRADES: Record<UpgradeId, UpgradeCurveConfig> = {
   },
   move_speed: {
     id: 'move_speed',
-    name: '雪橇推球极速',
-    description: '提升手推雪球的常规移动速度，抢深区神龙快人一步！',
-    maxLevel: 15,
+    name: '提速猛冲 (SPEED)',
+    description: '提升推球极速 (12.5→21.5m/s)、猛冲推力并缩减冷却 (2.8s→1.35s)，追捕逃跑金蛋更快！',
+    maxLevel: 10,
     baseCost: 60,
-    costGrowthFactor: 1.55,
-    baseValue: 18,
-    perLevelIncrement: 1.2,
+    costGrowthFactor: 4.2,
+    baseValue: 12.5,
+    perLevelIncrement: 1.0,
     unitLabel: ' m/s',
   },
   stamina_boots: {
     id: 'stamina_boots',
     name: '疾风冲刺靴',
-    description: '缩减冲刺冷却(3.2s→1.8s)并提升广场步行与冲刺爆发耐力！',
+    description: '缩减冲刺冷却并提升耐力（向后兼容保留项）。',
     maxLevel: 15,
     baseCost: 55,
     costGrowthFactor: 1.52,
-    baseValue: 3.2,
+    baseValue: 2.8,
     perLevelIncrement: -0.1,
     unitLabel: 's CD',
   },
@@ -60,13 +149,11 @@ export const SNOWBALL_UPGRADES: Record<UpgradeId, UpgradeCurveConfig> = {
 
 export const SNOWBALL_UPGRADE_LIST: UpgradeCurveConfig[] = [
   SNOWBALL_UPGRADES.initial_radius,
-  SNOWBALL_UPGRADES.roll_growth,
   SNOWBALL_UPGRADES.move_speed,
-  SNOWBALL_UPGRADES.stamina_boots,
 ];
 
-export const SNOWBALL_ONLY_UPGRADE_IDS: UpgradeId[] = ['initial_radius', 'roll_growth'];
-export const STAMINA_UPGRADE_IDS: UpgradeId[] = ['move_speed', 'stamina_boots'];
+export const SNOWBALL_ONLY_UPGRADE_IDS: UpgradeId[] = ['initial_radius'];
+export const STAMINA_UPGRADE_IDS: UpgradeId[] = ['move_speed'];
 
 /**
  * 基地圣诞树 Lv.1–Lv.50 升级与无损转生公式
@@ -103,19 +190,31 @@ export const FEED_PET_CONFIG: FeedPetConfig = {
 export function getUpgradeCost(upgradeId: UpgradeId, currentLevel: number): number {
   const cfg = SNOWBALL_UPGRADES[upgradeId];
   if (currentLevel >= cfg.maxLevel) return Infinity;
+  if (upgradeId === 'initial_radius') {
+    return getSnowballSizeTier(currentLevel).nextCost;
+  }
+  if (upgradeId === 'move_speed') {
+    return getSpeedTierStats(currentLevel).nextCost;
+  }
   return Math.round(cfg.baseCost * Math.pow(cfg.costGrowthFactor, Math.max(0, currentLevel - 1)));
 }
 
 export function getUpgradeValue(upgradeId: UpgradeId, level: number): number {
+  if (upgradeId === 'initial_radius') {
+    return getSnowballStartDiameter(level);
+  }
+  if (upgradeId === 'move_speed') {
+    return getSpeedTierStats(level).topSpeed;
+  }
   const cfg = SNOWBALL_UPGRADES[upgradeId];
   return Number((cfg.baseValue + Math.max(0, level - 1) * cfg.perLevelIncrement).toFixed(2));
 }
 
 /**
- * 计算疾风冲刺靴等级对应的冲刺冷却秒数（Lv.1 = 3.2s -> Lv.15 = 1.8s）
+ * 计算 R-2 SPEED (move_speed) 等级对应的猛冲冷却秒数（Lv.1 = 2.8s -> Lv.10 = 1.35s）
  */
-export function getSprintCooldownSec(staminaBootsLevel: number): number {
-  return Math.max(1.8, Number((3.2 - Math.max(0, staminaBootsLevel - 1) * 0.1).toFixed(2)));
+export function getSprintCooldownSec(speedOrStaminaLevel: number): number {
+  return getSpeedTierStats(speedOrStaminaLevel).dashCooldownSec;
 }
 
 export function getTreeUpgradeCost(currentTreeLevel: number): number {

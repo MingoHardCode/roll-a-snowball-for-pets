@@ -1,4 +1,4 @@
-import type { EasterEggId, GameSettings, WorldId } from '../shared/types';
+import type { EasterEggId, GameSettings, TrackPowerUpId, WorldId } from '../shared/types';
 
 // 五声音阶半音偏移（用于粘宠连续递增“啵唧”声，悦耳不刺耳）
 const STICK_PENTATONIC_SEMITONES = [0, 2, 4, 7, 9, 12, 14, 16, 19, 21, 24];
@@ -148,6 +148,7 @@ export class SoundEngine {
   private lastCoinSoundAt = 0;
   private lastFoodSoundAt = 0;
   private lastWheelTickAt = 0;
+  private lastDashChargeSoundAt = 0;
 
   private readonly unlockHandler = (): void => {
     this.unlock();
@@ -1324,6 +1325,165 @@ export class SoundEngine {
       gain.connect(this.sfxGain);
       noise.start(t);
       noise.stop(t + 0.27);
+    }
+  }
+
+  /**
+   * V6.6 长按保龄球蓄力上升音（随 chargePct 0..1 节流升调）
+   */
+  public playDashChargeRise(chargePct = 0.5): void {
+    if (!this.canPlaySfx() || !this.ctx || !this.sfxGain) return;
+    const t = this.ctx.currentTime;
+    if (t - this.lastDashChargeSoundAt < 0.09) return;
+    this.lastDashChargeSoundAt = t;
+
+    const clamped = clamp01(chargePct);
+    const freq = 260 + clamped * 520;
+    const osc = this.ctx.createOscillator();
+    const gain = this.ctx.createGain();
+    osc.type = clamped >= 0.95 ? 'triangle' : 'sine';
+    osc.frequency.setValueAtTime(freq, t);
+    osc.frequency.exponentialRampToValueAtTime(freq * 1.18, t + 0.07);
+
+    gain.gain.setValueAtTime(0.001, t);
+    gain.gain.linearRampToValueAtTime(clamped >= 0.95 ? 0.16 : 0.1, t + 0.012);
+    gain.gain.exponentialRampToValueAtTime(0.001, t + 0.085);
+
+    osc.connect(gain);
+    gain.connect(this.sfxGain);
+    osc.start(t);
+    osc.stop(t + 0.095);
+  }
+
+  /**
+   * V6.6 保龄球猛冲 STRIKE! 清脆连击音
+   */
+  public playBowlingStrike(strikeCount = 1): void {
+    if (!this.canPlaySfx() || !this.ctx || !this.sfxGain) return;
+    const t = this.ctx.currentTime;
+
+    const thump = this.ctx.createOscillator();
+    const tGain = this.ctx.createGain();
+    thump.type = 'sine';
+    thump.frequency.setValueAtTime(190, t);
+    thump.frequency.exponentialRampToValueAtTime(52, t + 0.16);
+    tGain.gain.setValueAtTime(0.36, t);
+    tGain.gain.exponentialRampToValueAtTime(0.001, t + 0.18);
+    thump.connect(tGain);
+    tGain.connect(this.sfxGain);
+    thump.start(t);
+    thump.stop(t + 0.19);
+
+    const chord =
+      strikeCount >= 3
+        ? [659.25, 830.61, 987.77, 1318.51, 1661.22]
+        : [587.33, 739.99, 880.0, 1174.66];
+    for (let i = 0; i < chord.length; i++) {
+      const start = t + i * 0.032;
+      const osc = this.ctx.createOscillator();
+      const gain = this.ctx.createGain();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(chord[i], start);
+      gain.gain.setValueAtTime(0.001, start);
+      gain.gain.linearRampToValueAtTime(0.18, start + 0.008);
+      gain.gain.exponentialRampToValueAtTime(0.001, start + 0.24);
+      osc.connect(gain);
+      gain.connect(this.sfxGain);
+      osc.start(start);
+      osc.stop(start + 0.26);
+    }
+  }
+
+  /**
+   * V6.6 逃跑神秘金蛋滑稽摔倒音效
+   */
+  public playEggTripBoing(): void {
+    if (!this.canPlaySfx() || !this.ctx || !this.sfxGain) return;
+    const t = this.ctx.currentTime;
+
+    const osc = this.ctx.createOscillator();
+    const gain = this.ctx.createGain();
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(480, t);
+    osc.frequency.exponentialRampToValueAtTime(160, t + 0.11);
+    osc.frequency.exponentialRampToValueAtTime(340, t + 0.21);
+    osc.frequency.exponentialRampToValueAtTime(220, t + 0.3);
+
+    gain.gain.setValueAtTime(0.001, t);
+    gain.gain.linearRampToValueAtTime(0.24, t + 0.015);
+    gain.gain.exponentialRampToValueAtTime(0.001, t + 0.32);
+
+    osc.connect(gain);
+    gain.connect(this.sfxGain);
+    osc.start(t);
+    osc.stop(t + 0.34);
+  }
+
+  /**
+   * V6.6 59m 黄金靶盘砸奖 + 0.6s 神秘金蛋破壳欢呼音
+   */
+  public playTargetPadSmashAndEggCrack(hasEgg = true, isRare = false): void {
+    this.playPinataBoom(hasEgg ? 10 : 6);
+    if (!hasEgg) return;
+    if (!this.canPlaySfx() || !this.ctx || !this.sfxGain) return;
+
+    const t = this.ctx.currentTime + 0.58;
+    const crack = this.ctx.createOscillator();
+    const cGain = this.ctx.createGain();
+    crack.type = 'triangle';
+    crack.frequency.setValueAtTime(920, t);
+    crack.frequency.exponentialRampToValueAtTime(320, t + 0.06);
+    cGain.gain.setValueAtTime(0.28, t);
+    cGain.gain.exponentialRampToValueAtTime(0.001, t + 0.08);
+    crack.connect(cGain);
+    cGain.connect(this.sfxGain);
+    crack.start(t);
+    crack.stop(t + 0.09);
+
+    const fanfare = isRare
+      ? [523.25, 659.25, 783.99, 1046.5, 1318.51, 1567.98]
+      : [523.25, 659.25, 783.99, 1046.5];
+    for (let i = 0; i < fanfare.length; i++) {
+      const start = t + 0.05 + i * 0.048;
+      const osc = this.ctx.createOscillator();
+      const gain = this.ctx.createGain();
+      osc.type = i % 2 === 0 ? 'triangle' : 'sine';
+      osc.frequency.setValueAtTime(fanfare[i], start);
+      gain.gain.setValueAtTime(0.001, start);
+      gain.gain.linearRampToValueAtTime(0.18, start + 0.012);
+      gain.gain.exponentialRampToValueAtTime(0.001, start + 0.3);
+      osc.connect(gain);
+      gain.connect(this.sfxGain);
+      osc.start(start);
+      osc.stop(start + 0.32);
+    }
+  }
+
+  /**
+   * V6.6 10 秒神庙跑酷道具拾取清脆音效
+   */
+  public playPowerUpPickup(powerUpId?: TrackPowerUpId): void {
+    if (!this.canPlaySfx() || !this.ctx || !this.sfxGain) return;
+    const t = this.ctx.currentTime;
+    const notes =
+      powerUpId === 'turbo_rocket'
+        ? [523.25, 783.99, 1046.5, 1567.98]
+        : powerUpId === 'golden_fever'
+          ? [587.33, 739.99, 880.0, 1174.66]
+          : [440.0, 554.37, 659.25, 880.0];
+    for (let i = 0; i < notes.length; i++) {
+      const start = t + i * 0.04;
+      const osc = this.ctx.createOscillator();
+      const gain = this.ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(notes[i], start);
+      gain.gain.setValueAtTime(0.001, start);
+      gain.gain.linearRampToValueAtTime(0.2, start + 0.01);
+      gain.gain.exponentialRampToValueAtTime(0.001, start + 0.22);
+      osc.connect(gain);
+      gain.connect(this.sfxGain);
+      osc.start(start);
+      osc.stop(start + 0.24);
     }
   }
 

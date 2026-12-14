@@ -22,25 +22,33 @@ export interface InputShortcutCallbacks {
   onReturnToHub?: () => void;
 }
 
+export interface DashReleaseEvent {
+  type: 'tap' | 'slam';
+  chargePct: number;
+}
+
 /**
  * 统一输入管理器：
- * - PC：WASD / 方向键移动、Space 冲刺、Q/E 与鼠标右键/左键拖拽平滑旋转偏航角、滚轮平滑缩放距离
- * - 手机端：接收 MobileControls 注入的虚拟摇杆二维向量
+ * - PC：WASD / 方向键移动、Space/Shift 短按猛冲/长按蓄力保龄球猛砸、Q/E 与鼠标右键/左键拖拽平滑旋转偏航角、滚轮平滑缩放距离
+ * - 手机端：接收 MobileControls 注入的虚拟摇杆二维向量与 Dash 按住/松开回调
  */
 export class InputManager {
   private keysDown = new Set<string>();
   private virtualX = 0;
   private virtualY = 0;
   private sprintQueued = false;
+  private isDashHeld = false;
+  private dashPressStartMs = 0;
+  private pendingDashRelease: DashReleaseEvent | null = null;
   private enabled = true;
   private shortcutCallbacks: InputShortcutCallbacks = {};
 
   private cameraYaw = 0;
   private targetCameraYaw = 0;
-  private cameraPitch = 0.31;
-  private targetCameraPitch = 0.31;
-  private cameraDistance = 30;
-  private targetCameraDistance = 30;
+  private cameraPitch = 0.42;
+  private targetCameraPitch = 0.42;
+  private cameraDistance = 24;
+  private targetCameraDistance = 24;
 
   private isDragging = false;
   private lastPointerX = 0;
@@ -96,9 +104,11 @@ export class InputManager {
     const code = e.code;
     this.keysDown.add(code);
 
-    if (code === 'Space') {
-      e.preventDefault();
-      this.sprintQueued = true;
+    if (code === 'Space' || code === 'ShiftLeft' || code === 'ShiftRight') {
+      if (code === 'Space') e.preventDefault();
+      if (!e.repeat && this.enabled) {
+        this.triggerDashPress();
+      }
       return;
     }
 
@@ -112,11 +122,24 @@ export class InputManager {
   }
 
   private handleKeyUp(e: KeyboardEvent): void {
-    this.keysDown.delete(e.code);
+    const code = e.code;
+    this.keysDown.delete(code);
+    if (code === 'Space' || code === 'ShiftLeft' || code === 'ShiftRight') {
+      if (
+        !this.keysDown.has('Space') &&
+        !this.keysDown.has('ShiftLeft') &&
+        !this.keysDown.has('ShiftRight')
+      ) {
+        this.triggerDashRelease();
+      }
+    }
   }
 
   private handleBlur(): void {
     this.keysDown.clear();
+    this.isDashHeld = false;
+    this.dashPressStartMs = 0;
+    this.pendingDashRelease = null;
     this.isDragging = false;
     this.activePointerId = null;
   }
@@ -143,10 +166,10 @@ export class InputManager {
     this.lastPointerY = e.clientY;
     this.dragTotalPx += Math.hypot(dx, dy);
 
-    this.targetCameraYaw -= dx * 0.006;
+    this.targetCameraYaw -= dx * 0.0038;
     this.targetCameraPitch = Math.max(
-      0.22,
-      Math.min(1.18, this.targetCameraPitch + dy * 0.0045)
+      0.24,
+      Math.min(1.15, this.targetCameraPitch + dy * 0.0032)
     );
   }
 
@@ -180,6 +203,52 @@ export class InputManager {
   /** 外部按钮（如手机冲刺按钮）触发冲刺 */
   public triggerSprint(): void {
     this.sprintQueued = true;
+    this.pendingDashRelease = { type: 'tap', chargePct: 0 };
+  }
+
+  /** V6.6 按下猛冲键/按钮，开始 0.4s 保龄球蓄力 */
+  public triggerDashPress(): void {
+    if (!this.enabled) return;
+    if (!this.isDashHeld) {
+      this.isDashHeld = true;
+      this.dashPressStartMs = performance.now();
+    }
+  }
+
+  /** V6.6 松开猛冲键/按钮，按蓄力时长派发 tap 或 slam */
+  public triggerDashRelease(): void {
+    if (!this.isDashHeld) return;
+    const chargePct = this.getDashChargePct();
+    this.isDashHeld = false;
+    this.dashPressStartMs = 0;
+    this.pendingDashRelease = {
+      type: chargePct >= 0.55 ? 'slam' : 'tap',
+      chargePct,
+    };
+    this.sprintQueued = true;
+  }
+
+  /** 获取当前蓄力进度 [0..1]（0.36s 满蓄力） */
+  public getDashChargePct(): number {
+    if (!this.enabled || !this.isDashHeld || this.dashPressStartMs <= 0) {
+      return 0;
+    }
+    const elapsedSec = Math.max(0, (performance.now() - this.dashPressStartMs) / 1000);
+    return Math.min(1, elapsedSec / 0.36);
+  }
+
+  /** 消费一次猛冲释放事件 */
+  public consumeDashRelease(): DashReleaseEvent | null {
+    if (!this.enabled) {
+      this.pendingDashRelease = null;
+      return null;
+    }
+    const evt = this.pendingDashRelease;
+    this.pendingDashRelease = null;
+    if (evt) {
+      this.sprintQueued = false;
+    }
+    return evt;
   }
 
   public setShortcutCallbacks(callbacks: InputShortcutCallbacks): void {
@@ -191,6 +260,9 @@ export class InputManager {
     if (!enabled) {
       this.keysDown.clear();
       this.sprintQueued = false;
+      this.isDashHeld = false;
+      this.dashPressStartMs = 0;
+      this.pendingDashRelease = null;
     }
   }
 

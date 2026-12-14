@@ -17,6 +17,7 @@ import type {
 import { ACHIEVEMENT_MAP } from '../config/achievements';
 import { POTIONS_CONFIG } from '../config/liveops';
 import {
+  getDynamicDuckCoinsPerSec,
   getPetSpecies,
   getSpeciesByWorld,
   MAX_STAR_SPECIES_GLOBAL_BONUS,
@@ -32,12 +33,18 @@ import {
 import {
   getMaxEquipSlots,
   getRebirthMultiplier,
+  getSnowballBaseCarryCap,
+  getSnowballMaxCap,
+  getSnowballStartDiameter,
+  getSnowballVisualRingTier,
+  getSpeedTierStats,
   getSprintCooldownSec as getConfigSprintCooldownSec,
   getTreeCoinsMultiplier,
   getTreeUpgradeCost,
   getUpgradeCost,
   getUpgradeValue,
   SNOWBALL_UPGRADES,
+  type SpeedTierStats,
   TREE_UPGRADE_CONFIG,
 } from '../config/upgrades';
 import {
@@ -105,9 +112,7 @@ export interface UpgradeFlags {
 
 const SNOWBALL_UPGRADE_IDS: readonly UpgradeId[] = [
   'initial_radius',
-  'roll_growth',
   'move_speed',
-  'stamina_boots',
 ] as const;
 
 function formatCompactCoins(amount: number): string {
@@ -173,7 +178,27 @@ export class EconomyManager {
   }
 
   public getSprintCooldownSec(): number {
-    return getConfigSprintCooldownSec(this.getSnowballUpgradeLevel('stamina_boots'));
+    return getConfigSprintCooldownSec(this.getSnowballUpgradeLevel('move_speed'));
+  }
+
+  public getSnowballStartDiameter(): number {
+    return getSnowballStartDiameter(this.getSnowballUpgradeLevel('initial_radius'));
+  }
+
+  public getSnowballMaxCap(): number {
+    return getSnowballMaxCap(this.getSnowballUpgradeLevel('initial_radius'));
+  }
+
+  public getSnowballBaseCarryCap(): number {
+    return getSnowballBaseCarryCap(this.getSnowballUpgradeLevel('initial_radius'));
+  }
+
+  public getSnowballVisualRingTier(): 1 | 2 | 3 | 4 {
+    return getSnowballVisualRingTier(this.getSnowballUpgradeLevel('initial_radius'));
+  }
+
+  public getSpeedStats(): SpeedTierStats {
+    return getSpeedTierStats(this.getSnowballUpgradeLevel('move_speed'));
   }
 
   // ============================================================================
@@ -274,10 +299,14 @@ export class EconomyManager {
    */
   public getPetCoinsPerSec(pet: OwnedPet): number {
     const species = getPetSpecies(pet.speciesId);
+    const baseRate =
+      pet.speciesId === 'secret_sunglasses_duck'
+        ? getDynamicDuckCoinsPerSec(this.save.unlockedWorlds)
+        : species.baseCoinsPerSec;
     const mutationMult = MUTATION_CONFIGS[pet.mutation]?.multiplier ?? 1;
     const starMult = STAR_CONFIGS[pet.star]?.multiplier ?? 1;
     const sizeMult = SIZE_TIER_CONFIGS[pet.sizeTier]?.coinsMultiplier ?? 1;
-    return species.baseCoinsPerSec * mutationMult * starMult * sizeMult;
+    return baseRate * mutationMult * starMult * sizeMult;
   }
 
   /**
@@ -718,12 +747,17 @@ export class EconomyManager {
   }
 
   public computeNextGoal(
-    snowball: Pick<SnowballState, 'stuckPetCount' | 'maxStickCapacity'>
+    snowball: Pick<SnowballState, 'stuckPetCount' | 'maxStickCapacity'> & {
+      isMaxCharged?: boolean;
+    }
   ): NextGoalInfo {
-    // P1: 雪球粘满优先回盘炸开
-    if (snowball.maxStickCapacity > 0 && snowball.stuckPetCount >= snowball.maxStickCapacity) {
+    // P1: 雪球粘满或滚至当前上限 MAX! 时优先冲回 59m 黄金靶盘砸奖
+    if (
+      snowball.isMaxCharged ||
+      (snowball.maxStickCapacity > 0 && snowball.stuckPetCount >= snowball.maxStickCapacity)
+    ) {
       return {
-        text: '雪球已满！回发光圆盘（或点炸开）爆金币',
+        text: '雪球已满 (MAX!) 冲回 59m 黄金靶盘砸开爆金币！',
         actionType: 'pop',
       };
     }
@@ -733,7 +767,7 @@ export class EconomyManager {
     // P2: 圣诞树满 25 级优先提醒无损转生
     if (flags.canRebirthTree) {
       return {
-        text: '圣诞树满 25 级！立即无损转生 +100% 金币',
+        text: '许愿树满 25 级！立即无损转生 +100% 金币',
         actionType: 'rebirth',
         focusTab: 'tree',
       };
@@ -752,24 +786,24 @@ export class EconomyManager {
       if (check.canUnlock) {
         const worldName = WORLDS_CONFIG[nextLockedWorld].name;
         return {
-          text: `可解锁【${worldName}】！向前撞破大门或点此瞬移`,
+          text: `可解锁【${worldName}】！去 L-4 路牌或点此切换赛道`,
           actionType: 'unlock_world',
           targetWorldId: nextLockedWorld,
         };
       }
     }
 
-    // P4: 金币够强化雪球或升级圣诞树
+    // P4: 金币够强化雪球或升级许愿树
     if (flags.canUpgradeAnySnowball) {
       return {
-        text: '金币充足！去基地左台强化雪球（或点此升级）',
+        text: '金币充足！去前院 L-1 升级雪球（或点此升级）',
         actionType: 'upgrade_snowball',
         focusTab: 'snowball',
       };
     }
     if (flags.canUpgradeTree) {
       return {
-        text: '金币充足！去基地右台培育圣诞树（或点此升级）',
+        text: '金币充足！去前院培育许愿树（或点此升级）',
         actionType: 'upgrade_tree',
         focusTab: 'tree',
       };
@@ -782,14 +816,14 @@ export class EconomyManager {
       const discountTip = check.discountActive ? '已享8/10图鉴7折' : '8/10图鉴7折';
       const worldName = WORLDS_CONFIG[nextLockedWorld].name;
       return {
-        text: `向前滚穿【${worldName}大门】(差 ${formatCompactCoins(remaining)} 金币，${discountTip})`,
+        text: `冲过 62m 起跑门滚雪球抓金蛋！解锁【${worldName}】(差 ${formatCompactCoins(remaining)} 金币，${discountTip})`,
         actionType: 'roll',
         targetWorldId: nextLockedWorld,
       };
     }
 
     return {
-      text: '全 4 大主题区已贯通！向北滚雪球冲刺 Fever 暴走与圣诞树 Lv.50',
+      text: '全 4 大主题赛道已解锁！滚烫连击 x3 冲刺许愿树 Lv.50',
       actionType: 'roll',
     };
   }

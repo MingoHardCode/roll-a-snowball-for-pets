@@ -79,8 +79,63 @@ export type BallSkinId =
   | 'aurora_nebula'
   | 'newyear_gold_firework';
 
+/** V6.6 十字交叉 4 臂索引：0=North(-Z), 1=East(+X), 2=South(+Z), 3=West(-X) */
+export type ArmIndex = 0 | 1 | 2 | 3;
+
+/** V6.6 中央广场环形子区 */
+export type HubSubzone = 'center_fountain' | 'inner_market' | 'boost_avenue';
+
+/** V6.6 O(1) 三步空间分区 */
+export type ZoneType =
+  | 'hub'
+  | 'boss_bridge'
+  | 'boss_arena'
+  | 'yard_zone_a'
+  | 'yard_divider'
+  | 'yard_zone_b'
+  | 'apron'
+  | 'track'
+  | 'cloud_sea_oob';
+
+/** V6.6 worldToArmLocal 坐标投影结果 */
+export interface ArmLocalResult {
+  zone: ZoneType;
+  hubSubzone: HubSubzone | null;
+  armIndex: ArmIndex | null;
+  localForward: number;
+  localLateral: number;
+  radialDistance: number;
+  halfWidth: number;
+}
+
 /** 宠物动画状态（供 artist-3d animatePet 使用） */
-export type PetAnimMode = 'idle' | 'run' | 'stuck';
+export type PetAnimMode = 'idle' | 'run' | 'stuck' | 'panic' | 'sleep' | 'slap' | 'trip';
+
+/** V6.6 赛道宠物 3 种趣味行为性格 */
+export type PetBehaviorType = 'timid_huddle' | 'fleeing_egg' | 'sleepy_slap';
+
+/** V6.6 赛道 10 秒临时神庙跑酷道具 ID */
+export type TrackPowerUpId = 'super_magnet' | 'turbo_rocket' | 'golden_fever';
+
+/** V6.6 激活中的赛道限时道具状态 */
+export interface ActiveTrackPowerUp {
+  id: TrackPowerUpId;
+  label: string;
+  remainingSec: number;
+  durationSec: number;
+  color: string;
+}
+
+/** V6.6 回城 0.6s 神秘金蛋破壳高光事件 */
+export interface MysteryEggRevealEvent {
+  id: string;
+  speciesId: string;
+  displayName: string;
+  rarity: RarityTier;
+  mutation: MutationType;
+  coinsBonus: number;
+  isNewDiscovery: boolean;
+}
 
 /** 粒子画质等级 */
 export type ParticlesQuality = 'low' | 'medium' | 'high';
@@ -365,6 +420,16 @@ export interface BasePlotLayout {
   treeStationOffset: Vec3;
   /** 个人最高关生态拱门与空降发射炮局部偏移（位于基地前侧翼，不放屋后） */
   portalCannonOffset?: Vec3;
+  /** V6.6 所在十字臂索引 (0..3) */
+  armIndex?: ArmIndex;
+  /** V6.6 Zone B L-3 开箱/转盘摊车局部偏移 */
+  crateStationOffset?: Vec3;
+  /** V6.6 Zone B L-4 世界解锁路牌局部偏移 */
+  worldSignOffset?: Vec3;
+  /** V6.6 Zone B R-3 VIP/商城摊车局部偏移 */
+  vipEaselOffset?: Vec3;
+  /** V6.6 Zone B L-2 启航/药水摊车局部偏移 */
+  starterCartOffset?: Vec3;
 }
 
 /** 世界物理与规则微差参数 */
@@ -1005,6 +1070,26 @@ export interface SnowballState {
   locomotionMode: PlayerLocomotionMode;
   /** V5 健身区热身疾跑剩余秒数 */
   fitnessWarmupRemainingSec?: number;
+  /** V6.6 10 档 L-1 SIZE 当前单趟最大雪球直径上限 (m) */
+  maxSizeCap?: number;
+  /** V6.6 雪球是否已滚至当前上限 (MAX! 返程加速+余量爆金) */
+  isMaxCharged?: boolean;
+  /** V6.6 滚烫连击倍率 (1 / 2 / 3) */
+  heatMultiplier?: 1 | 2 | 3;
+  /** V6.6 滚烫连击计数 */
+  heatComboCount?: number;
+  /** V6.6 滚烫连击剩余保鲜秒数 */
+  heatRemainingSec?: number;
+  /** V6.6 长按保龄球蓄力猛冲进度 (0..1) */
+  dashChargePct?: number;
+  /** V6.6 当前激活中的赛道限时跑酷道具 */
+  activePowerUps?: ActiveTrackPowerUp[];
+  /** V6.6 球上粘附的未破壳神秘金蛋数量 */
+  stuckMysteryEggCount?: number;
+  /** V6.6 当前所在十字臂索引 */
+  armIndex?: ArmIndex | null;
+  /** V6.6 雪球外观进化环阶 (1..4) */
+  sizeRingTier?: 1 | 2 | 3 | 4;
 }
 
 /** 底座雪橇发车状态 */
@@ -1043,6 +1128,8 @@ export interface OfflinePinataState {
   cappedHours: number;
   accumulatedCoins: number;
   ballDiameter: number;
+  bonusSpeciesId?: string;
+  bonusMutation?: MutationType;
 }
 
 /** 正在进行中的全服事件 */
@@ -1136,6 +1223,33 @@ export interface FloatingPopupEvent {
   isCritical?: boolean;
 }
 
+/** 回家砸靶盘结算恭喜获得弹窗项 */
+export interface CashoutRewardItem {
+  speciesId: string;
+  displayName: string;
+  rarity: RarityTier;
+  mutation: MutationType;
+  coinsPerSec: number;
+  isFromMysteryEgg: boolean;
+  isNewDiscovery: boolean;
+  count: number;
+}
+
+/** 回家砸靶盘结算恭喜获得弹窗总览 */
+export interface CashoutRewardSummary {
+  id: string;
+  totalCoins: number;
+  heatMultiplier: 1 | 2 | 3;
+  feverActive: boolean;
+  foodCount: number;
+  items: CashoutRewardItem[];
+  mergedCount: number;
+  canAffordSizeUpgrade: boolean;
+  nextSizeLevel: number;
+  nextSizeCost: number;
+  nextSizeCap: number;
+}
+
 /** 弹窗标识 */
 export type ModalId =
   | 'none'
@@ -1146,6 +1260,7 @@ export type ModalId =
   | 'starter_pack'
   | 'offline_pinata'
   | 'boss_reward'
+  | 'cashout_reward'
   | 'quests'
   | 'calendar'
   | 'settings'
@@ -1223,6 +1338,8 @@ export interface GameStateSnapshot {
   hasPortableBeamAccess: boolean;
   hasSuperMagnetAccess: boolean;
   trialVouchersRemainingSec: Record<TrialVoucherId, number>;
+  /** V6.6 回城 0.6s 神秘金蛋破壳高光提示（非阻塞顶部横幅） */
+  latestEggReveal?: MysteryEggRevealEvent | null;
 }
 
 // ============================================================================
@@ -1233,6 +1350,8 @@ export interface GameStateSnapshot {
 export interface UIActionCallbacks {
   // --- 移动与核心操作 ---
   onSprint: () => void;
+  onDashPress?: () => void;
+  onDashRelease?: () => void;
   onToggleAutoRoll: () => void;
   onRecallAndPop: () => void;
   onManualDispatchSleigh: () => void;

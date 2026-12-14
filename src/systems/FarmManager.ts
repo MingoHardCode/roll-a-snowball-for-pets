@@ -1,5 +1,7 @@
 import type {
+  MutationType,
   OfflinePinataState,
+  OwnedPet,
   PlayableWorldId,
   PlayerSaveData,
   SleighState,
@@ -10,9 +12,10 @@ import {
   getTreeUpgradeCost,
   TREE_UPGRADE_CONFIG,
 } from '../config/upgrades';
-import { getPetSpecies } from '../config/pets';
+import { getPetSpecies, getSpeciesByWorld, MUTATION_CONFIGS } from '../config/pets';
 import { WORLDS_CONFIG } from '../config/worlds';
 import { EconomyManager } from './EconomyManager';
+import type { PetManager } from './PetManager';
 import { ensureRound1SaveFields } from './_saveCompat';
 
 export interface FarmGiftBox {
@@ -51,6 +54,8 @@ export interface OfflineKickResult {
   coinsAwarded: number;
   offlineSeconds: number;
   ballDiameter: number;
+  bonusPetSpeciesId?: string | null;
+  bonusPetMutation?: MutationType | null;
 }
 
 export interface FarmTickCallbacks {
@@ -60,16 +65,21 @@ export interface FarmTickCallbacks {
 
 export interface PinataPopInput {
   stuckPetCount: number;
+  stuckPets?: ReadonlyArray<{ speciesId: string; mutation?: MutationType }>;
+  stuckSpeciesIds?: string[];
   stuckFoodCount?: number;
   diameter?: number;
   worldTierMult?: number;
   hitchhikeCapMult?: number;
   feverActive?: boolean;
+  heatMultiplier?: 1 | 2 | 3;
 }
 
 export interface PinataPopResult {
   baseCoins: number;
   feverBonusCoins: number;
+  heatBonusCoins: number;
+  heatMultiplier: 1 | 2 | 3;
   totalCoins: number;
   sleighInjectedCoins: number;
   feverActive: boolean;
@@ -100,11 +110,18 @@ export class FarmManager {
   private sleigh: SleighState;
   private pendingOfflinePinata: OfflinePinataState | null = null;
   private callbacks: FarmTickCallbacks = {};
+  private pets?: PetManager;
 
-  constructor(save: PlayerSaveData, economy: EconomyManager, callbacks: FarmTickCallbacks = {}) {
+  constructor(
+    save: PlayerSaveData,
+    economy: EconomyManager,
+    callbacks: FarmTickCallbacks = {},
+    pets?: PetManager
+  ) {
     this.save = save;
     this.economy = economy;
     this.callbacks = callbacks;
+    this.pets = pets;
     ensureRound1SaveFields(this.save);
     this.sleigh = {
       pendingCoins: 0,
@@ -117,6 +134,10 @@ export class FarmManager {
         : FREE_BASELINE_CONFIG.freeAutoSleighCooldownSec,
       isSleighOut: false,
     };
+  }
+
+  public setPetManager(pets: PetManager): void {
+    this.pets = pets;
   }
 
   public setCallbacks(callbacks: FarmTickCallbacks): void {
@@ -307,39 +328,72 @@ export class FarmManager {
   }
 
   /**
-   * 基地皮纳塔炸球收益结算（V2 支持 Sticky Fever 期间额外 +25% 狂热赏金，并支持蹭车红包封顶）
+   * 基地皮纳塔炸球收益结算（V6.6 按粘附动物产值权重结算 + Heat 连击倍率 x1/x2/x3 + Sticky Fever +25% + 蹭车封顶）
    */
   public collectPinataPop(input: PinataPopInput): PinataPopResult {
     const activeWorld = this.save.currentWorld;
     const effectiveWorldMult =
       input.worldTierMult ?? WORLDS_CONFIG[activeWorld].economyTierMultiplier;
-    const worldMult =
+    const capMult =
       input.hitchhikeCapMult !== undefined &&
       Number.isFinite(input.hitchhikeCapMult) &&
       input.hitchhikeCapMult > 0
-        ? Math.min(effectiveWorldMult, input.hitchhikeCapMult)
-        : effectiveWorldMult;
-    const rawScore =
-      Math.max(0, input.stuckPetCount) * 16 +
-      Math.max(0, input.stuckFoodCount ?? 0) * 8 +
-      Math.max(0, input.diameter ?? 0) * 4;
+        ? input.hitchhikeCapMult
+        : undefined;
+    const worldMult =
+      capMult !== undefined ? Math.min(effectiveWorldMult, capMult) : effectiveWorldMult;
+
+    const petEntries: Array<{ speciesId: string; mutation?: MutationType }> =
+      input.stuckPets && input.stuckPets.length > 0
+        ? [...input.stuckPets]
+        : input.stuckSpeciesIds && input.stuckSpeciesIds.length > 0
+          ? input.stuckSpeciesIds.map((speciesId) => ({ speciesId }))
+          : [];
+
+    let petWeightedScore = 0;
+    if (petEntries.length > 0) {
+      for (const entry of petEntries) {
+        const sp = getPetSpecies(entry.speciesId);
+        const mutMult = entry.mutation ? (MUTATION_CONFIGS[entry.mutation]?.multiplier ?? 1) : 1;
+        const petWorldMult = WORLDS_CONFIG[sp.worldId]?.economyTierMultiplier ?? 1;
+        const capScale =
+          capMult !== undefined && petWorldMult > capMult ? capMult / petWorldMult : 1;
+        petWeightedScore += sp.baseCoinsPerSec * 1.6 * mutMult * capScale;
+      }
+    } else {
+      petWeightedScore = Math.max(0, input.stuckPetCount) * 16 * worldMult;
+    }
+
+    const fillerScore =
+      (Math.max(0, input.stuckFoodCount ?? 0) * 8 + Math.max(0, input.diameter ?? 0) * 4) *
+      worldMult;
 
     const baseCoins = Math.max(
       0,
-      Math.round(rawScore * worldMult * this.economy.getGlobalMultiplier())
+      Math.round((petWeightedScore + fillerScore) * this.economy.getGlobalMultiplier())
     );
     const feverActive = Boolean(input.feverActive);
     const feverBonusCoins = feverActive ? Math.round(baseCoins * 0.25) : 0;
-    const totalCoins = this.economy.addCoins(baseCoins + feverBonusCoins);
+    const heatMultiplier: 1 | 2 | 3 =
+      input.heatMultiplier === 3 ? 3 : input.heatMultiplier === 2 ? 2 : 1;
+    const afterFever = baseCoins + feverBonusCoins;
+    const heatBonusCoins =
+      heatMultiplier > 1 ? Math.round(afterFever * (heatMultiplier - 1)) : 0;
+    const totalCoins = this.economy.addCoins(afterFever + heatBonusCoins);
 
     const sleighInjectedCoins = Math.round(totalCoins * 0.35);
     if (sleighInjectedCoins > 0) {
-      this.addSleighPendingCoins(sleighInjectedCoins, Math.max(1, input.stuckPetCount));
+      this.addSleighPendingCoins(
+        sleighInjectedCoins,
+        Math.max(1, petEntries.length || input.stuckPetCount)
+      );
     }
 
     return {
       baseCoins,
       feverBonusCoins,
+      heatBonusCoins,
+      heatMultiplier,
       totalCoins,
       sleighInjectedCoins,
       feverActive,
@@ -506,14 +560,43 @@ export class FarmManager {
       Math.min(28, 3.8 + Math.log10(Math.max(10, accumulatedCoins)) * 2.4).toFixed(1)
     );
 
+    const { speciesId: bonusSpeciesId, mutation: bonusMutation } =
+      this.resolveOfflineBonusPet(cappedHours);
+
     this.pendingOfflinePinata = {
       offlineSeconds: Math.round(offlineSeconds),
       cappedHours,
       accumulatedCoins,
       ballDiameter,
+      bonusSpeciesId,
+      bonusMutation,
     };
 
     return this.pendingOfflinePinata;
+  }
+
+  private resolveOfflineBonusPet(cappedHours: number): {
+    speciesId: string;
+    mutation: MutationType;
+  } {
+    const highestWorld: PlayableWorldId = this.save.unlockedWorlds.includes('w4')
+      ? 'w4'
+      : this.save.unlockedWorlds.includes('w3')
+        ? 'w3'
+        : this.save.unlockedWorlds.includes('w2')
+          ? 'w2'
+          : 'w1';
+    const worldPool = getSpeciesByWorld(highestWorld, false);
+    const discoveredInWorld = worldPool.filter((sp) =>
+      this.save.discoveredSpeciesIds.includes(sp.id)
+    );
+    const bonusPool =
+      discoveredInWorld.length > 0
+        ? discoveredInWorld
+        : worldPool.filter((sp) => sp.zoneTier === 0);
+    const speciesId = bonusPool[0]?.id ?? worldPool[0]?.id ?? 'w1_penguin';
+    const mutation: MutationType = cappedHours >= 1 ? 'gold' : 'normal';
+    return { speciesId, mutation };
   }
 
   public setPendingOfflinePinata(state: OfflinePinataState | null): void {
@@ -527,11 +610,39 @@ export class FarmManager {
         coinsAwarded: 0,
         offlineSeconds: 0,
         ballDiameter: 0,
+        bonusPetSpeciesId: null,
+        bonusPetMutation: null,
       };
     }
 
-    const { accumulatedCoins, offlineSeconds, ballDiameter } = this.pendingOfflinePinata;
+    const { accumulatedCoins, offlineSeconds, ballDiameter, cappedHours } =
+      this.pendingOfflinePinata;
+    const fallbackPet = this.resolveOfflineBonusPet(cappedHours);
+    const bonusSpeciesId = this.pendingOfflinePinata.bonusSpeciesId ?? fallbackPet.speciesId;
+    const bonusMutation = this.pendingOfflinePinata.bonusMutation ?? fallbackPet.mutation;
+
     const awarded = this.economy.addCoins(accumulatedCoins);
+
+    if (this.pets) {
+      this.pets.addPet(bonusSpeciesId, bonusMutation);
+    } else {
+      if (!this.save.discoveredSpeciesIds.includes(bonusSpeciesId)) {
+        this.save.discoveredSpeciesIds.push(bonusSpeciesId);
+      }
+      const pet: OwnedPet = {
+        uid: `offline_${nowTimestamp.toString(36)}_${Math.random().toString(36).slice(2, 6)}`,
+        speciesId: bonusSpeciesId,
+        mutation: bonusMutation,
+        star: 0,
+        sizeTier: 'S',
+        feedExp: 0,
+        isEquipped: false,
+        equipSlotIndex: null,
+        obtainedAt: nowTimestamp,
+      };
+      this.save.pets.push(pet);
+    }
+
     this.pendingOfflinePinata = null;
     this.save.lastSaveTimestamp = nowTimestamp;
 
@@ -540,6 +651,8 @@ export class FarmManager {
       coinsAwarded: awarded,
       offlineSeconds,
       ballDiameter,
+      bonusPetSpeciesId: bonusSpeciesId,
+      bonusPetMutation: bonusMutation,
     };
   }
 }

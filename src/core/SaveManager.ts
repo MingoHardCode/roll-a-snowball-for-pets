@@ -18,6 +18,7 @@ import {
   INITIAL_SIMULATED_ROBUX,
   PASS_CONFIGS,
 } from '../config/shop';
+import { getSpeciesByWorld } from '../config/pets';
 import { normalizeLoadedSave } from '../systems/_saveCompat';
 
 const SAVE_STORAGE_KEY = 'roll_a_snowball_for_pets_save_v1';
@@ -239,11 +240,31 @@ export function calculateOfflinePinata(
     Math.min(28, 3.8 + Math.log10(Math.max(10, accumulatedCoins)) * 2.4).toFixed(1)
   );
 
+  const highestWorld: PlayableWorldId = save.unlockedWorlds.includes('w4')
+    ? 'w4'
+    : save.unlockedWorlds.includes('w3')
+      ? 'w3'
+      : save.unlockedWorlds.includes('w2')
+        ? 'w2'
+        : 'w1';
+  const worldPool = getSpeciesByWorld(highestWorld, false);
+  const discoveredInWorld = worldPool.filter((sp) =>
+    save.discoveredSpeciesIds.includes(sp.id)
+  );
+  const bonusPool =
+    discoveredInWorld.length > 0
+      ? discoveredInWorld
+      : worldPool.filter((sp) => sp.zoneTier === 0);
+  const bonusSpeciesId = bonusPool[0]?.id ?? worldPool[0]?.id ?? 'w1_penguin';
+  const bonusMutation = cappedHours >= 1 ? 'gold' : 'normal';
+
   return {
     offlineSeconds: Math.round(offlineSeconds),
     cappedHours,
     accumulatedCoins,
     ballDiameter,
+    bonusSpeciesId,
+    bonusMutation,
   };
 }
 
@@ -315,12 +336,12 @@ export class SaveManager {
           : [],
         ownedPasses: Array.isArray(parsed.ownedPasses) ? parsed.ownedPasses : [],
         upgrades: {
-          initialRadiusLevel: Math.max(1, Number(parsed.upgrades?.initialRadiusLevel ?? 1)),
-          rollGrowthLevel: Math.max(1, Number(parsed.upgrades?.rollGrowthLevel ?? 1)),
-          moveSpeedLevel: Math.max(1, Number(parsed.upgrades?.moveSpeedLevel ?? 1)),
+          initialRadiusLevel: Math.max(1, Math.floor(Number(parsed.upgrades?.initialRadiusLevel ?? 1) || 1)),
+          rollGrowthLevel: Math.max(1, Math.floor(Number(parsed.upgrades?.rollGrowthLevel ?? 1) || 1)),
+          moveSpeedLevel: Math.max(1, Math.floor(Number(parsed.upgrades?.moveSpeedLevel ?? 1) || 1)),
           staminaBootsLevel: Math.max(
             1,
-            Math.floor(Number(parsed.upgrades?.staminaBootsLevel ?? 1))
+            Math.floor(Number(parsed.upgrades?.staminaBootsLevel ?? 1) || 1)
           ),
         },
         coins: Math.max(0, Number(parsed.coins ?? 0)),

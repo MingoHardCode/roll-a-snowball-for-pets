@@ -1,6 +1,11 @@
+import {
+  HYSTERESIS,
+  TRACK_BELLY_HALF_WIDTH,
+  TRACK_END_FORWARD,
+  worldToArmLocal,
+} from '../shared/ArmCoordinateUtil';
 import type {
   BasePlotLayout,
-  FloatingIslandPadConfig,
   NorthGateConfig,
   PlayableWorldId,
   PlazaConfig,
@@ -9,147 +14,152 @@ import type {
 } from '../shared/types';
 
 /**
- * V5 一排 4 户联排前院 × 横向商业街（单座基地规整 28×28m，half = 14m，全朝正北 -Z）：
- * - Slot 0 (你): {-17, 0, 44} 中偏左，直视起跑线与 W1 雪坡，右侧紧邻 Tier 4 黄金宫殿
- * - Slot 1 (#1 Tier 4 黄金神皇 FrostyBloxer): {17, 0, 44}
- * - Slot 2 (#2 Tier 3 极光大亨 SantaClaus_Pro): {-51, 0, 44}
- * - Slot 3 (#3 Tier 2 鎏金领主 xX_IceDragon_Xx): {51, 0, 44}
+ * V6.6 十字辐射 4 臂基地布局（每座基地 32×32m，localForward 26..58m，原点 fwd=42m）：
+ * - Slot 0 (你 · Arm 0 North -Z): origin { x: 0, y: 0, z: -42 }, facingAngleY: 0
+ * - Slot 1 (#1 · Arm 1 East +X):  origin { x: 42, y: 0, z: 0 }, facingAngleY: -Math.PI / 2
+ * - Slot 2 (#2 · Arm 2 South +Z): origin { x: 0, y: 0, z: 42 }, facingAngleY: Math.PI
+ * - Slot 3 (#3 · Arm 3 West -X):  origin { x: -42, y: 0, z: 0 }, facingAngleY: Math.PI / 2
  */
 const COMMON_PLOT_OFFSETS = {
-  pinataPadOffset: { x: 0, y: 0.15, z: -10.5 },
-  snowballStationOffset: { x: -8.5, y: 0.2, z: -5.5 },
-  staminaStationOffset: { x: 8.5, y: 0.2, z: -5.5 },
-  treeStationOffset: { x: -9, y: 0.2, z: 9 },
-  portalCannonOffset: { x: 9.5, y: 0.2, z: 0.5 },
-  offlineBallOffset: { x: -9.5, y: 0, z: 0.5 },
-  treeOffset: { x: -9, y: 0, z: 9 },
-  championOffset: { x: 0, y: 0.2, z: 9.5 },
-  sleighOffset: { x: 9, y: 0, z: 9 },
+  snowballStationOffset: { x: -9.8, y: 0.2, z: -5.6 }, // L-1 SIZE
+  starterCartOffset: { x: -11.6, y: 0.2, z: -8.8 }, // L-2 启航/药水
+  crateStationOffset: { x: -9.8, y: 0.2, z: -11.8 }, // L-3 转盘/开箱
+  worldSignOffset: { x: -11.2, y: 0.2, z: -14.6 }, // L-4 世界解锁路牌
+  pinataPadOffset: { x: 10.2, y: 0.15, z: -6.2 }, // R-1 雪橇/砸奖台
+  staminaStationOffset: { x: 10.4, y: 0.2, z: -9.6 }, // R-2 SPEED
+  vipEaselOffset: { x: 10.8, y: 0.2, z: -13.0 }, // R-3 VIP/商城
+  treeStationOffset: { x: 11.5, y: 0.2, z: 0.5 }, // Zone A 右侧许愿树
+  championOffset: { x: -11.5, y: 0.2, z: 0.5 }, // Zone A 左侧泰坦祭坛
+  offlineBallOffset: { x: -8.5, y: 0, z: 6.0 }, // Zone A 离线大雪球
+  portalCannonOffset: { x: -11.2, y: 0.2, z: -14.6 },
+  sleighOffset: { x: 10.2, y: 0, z: -6.2 },
+  treeOffset: { x: 11.5, y: 0, z: 0.5 },
 } as const;
 
 export const HOME_BASE_PLOTS: BasePlotLayout[] = [
   {
     slotIndex: 0,
-    origin: { x: -17, y: 0, z: 44 },
+    armIndex: 0,
+    origin: { x: 0, y: 0, z: -42 },
     facingAngleY: 0,
     ...COMMON_PLOT_OFFSETS,
   },
   {
     slotIndex: 1,
-    origin: { x: 17, y: 0, z: 44 },
-    facingAngleY: 0,
+    armIndex: 1,
+    origin: { x: 42, y: 0, z: 0 },
+    facingAngleY: -Math.PI / 2,
     ...COMMON_PLOT_OFFSETS,
   },
   {
     slotIndex: 2,
-    origin: { x: -51, y: 0, z: 44 },
-    facingAngleY: 0,
+    armIndex: 2,
+    origin: { x: 0, y: 0, z: 42 },
+    facingAngleY: Math.PI,
     ...COMMON_PLOT_OFFSETS,
   },
   {
     slotIndex: 3,
-    origin: { x: 51, y: 0, z: 44 },
-    facingAngleY: 0,
+    armIndex: 3,
+    origin: { x: -42, y: 0, z: 0 },
+    facingAngleY: Math.PI / 2,
     ...COMMON_PLOT_OFFSETS,
   },
 ];
 
-/** V4 广场北墙 z = 2 五座世界巨门（中央 W1 起跑大门 + 两侧 W2/W3/W4/W5+ 传送枢纽） */
+/** V6.6 Arm 0 North (-Z) 62m 起跑门 & 204m 主题世界门参考（兼容旧模块引用） */
 export const NORTH_WORLD_GATES: NorthGateConfig[] = [
-  {
-    id: 'north_gate_w3',
-    worldId: 'w3',
-    position: { x: -54, y: 0, z: 2 },
-    label: 'W3 · 赛博玩具浮岛',
-    accentColor: '#c084fc',
-  },
-  {
-    id: 'north_gate_w5_future',
-    worldId: 'w5_future',
-    position: { x: -28, y: 0, z: 2 },
-    label: 'W5+ 星际枢纽 · 敬请期待',
-    accentColor: '#38bdf8',
-    isComingSoon: true,
-  },
   {
     id: 'north_gate_w1_start',
     worldId: 'w1',
-    position: { x: 0, y: 0, z: 2 },
-    label: 'W1 起跑大门 · 过线开滚',
-    accentColor: '#ef4444',
+    position: { x: 0, y: 0, z: -62 },
+    label: '62m 通用星光起跑门 · 过线开滚',
+    accentColor: '#fbbf24',
     isStartArch: true,
   },
   {
     id: 'north_gate_w2',
     worldId: 'w2',
-    position: { x: 28, y: 0, z: 2 },
-    label: 'W2 · 热带圣诞浮岛',
+    position: { x: 0, y: 0, z: -204 },
+    label: 'W2 · 阳光珊瑚海滩 (6x)',
     accentColor: '#f59e0b',
+  },
+  {
+    id: 'north_gate_w3',
+    worldId: 'w3',
+    position: { x: 0, y: 0, z: -204 },
+    label: 'W3 · 明亮粉彩赛博 (48x)',
+    accentColor: '#22d3ee',
   },
   {
     id: 'north_gate_w4',
     worldId: 'w4',
-    position: { x: 54, y: 0, z: 2 },
-    label: 'W4 · 跨年烟花神龙浮岛',
+    position: { x: 0, y: 0, z: -204 },
+    label: 'W4 · 金红庆典新年 (300x)',
     accentColor: '#f43f5e',
   },
 ];
 
-/** 中心广场 + W1 中心岛全域活动边界 */
+/** V6.6 全域十字交叉大世界边界（±232m） */
 export const UNIFIED_WORLD_BOUNDS = {
-  minX: -92,
-  maxX: 118,
-  minZ: -200,
-  maxZ: 96,
+  minX: -232,
+  maxX: 232,
+  minZ: -232,
+  maxZ: 232,
 } as const;
 
 export const PLAYABLE_WORLD_IDS: readonly PlayableWorldId[] = ['w1', 'w2', 'w3', 'w4'] as const;
 
-/** W2/W3/W4 浮岛通用免费物理回收盘与回大厅传送圈配置 */
-const STANDARD_FLOATING_ISLAND_PADS: FloatingIslandPadConfig = {
-  recyclePadOffset: { x: 0, y: 0.2, z: 86 },
-  recyclePadRadius: 9.5,
-  returnPortalOffset: { x: -36, y: 0.2, z: 96 },
-  returnPortalRadius: 6.5,
-};
-
 export const PLAZA_CONFIG: PlazaConfig = {
   center: { x: 0, y: 0, z: 0 },
-  campfirePosition: { x: 54, y: 0, z: 16 },
-  campfireRadius: 9.5,
+  campfirePosition: { x: 11, y: 0, z: 9.6 },
+  campfireRadius: 5.5,
   afkStackIntervalSec: 60,
   afkPerStackBonus: 0.05,
   afkMaxStacksFree: 10, // +50%
   afkMaxStacksPassB: 20, // +100%
   afkAirdropIntervalSec: 300, // 5 分钟挂机空投
-  bossPosition: { x: 96, y: 0, z: -34 }, // 东侧 Boss 独立开滚擂台，与 W1 +64 边界留 14m+ 净距
+  bossPosition: { x: 52, y: 0, z: -52 }, // NE 45° 木桥尽头独立擂台
   bossMaxHp: 50000,
   bossCycleSeconds: 480, // 每 8 分钟一轮
-  bossHeightMeters: 50,
-  topGifterStatuePosition: { x: 26, y: 0, z: 16 },
-  podiumPosition: { x: -56, y: 0, z: 16 },
-  shopWheelPosition: { x: -34, y: 0, z: 16 },
-  partyAltarPosition: { x: 26, y: 0, z: 16 },
-  startLineZ: 2,
-  hysteresisWalkZ: 4,
-  hysteresisRollZ: -2,
+  bossHeightMeters: 22,
+  topGifterStatuePosition: { x: -10.8, y: 0, z: 7.6 },
+  podiumPosition: { x: -7.6, y: 0, z: 10.2 },
+  shopWheelPosition: { x: -8.6, y: 0, z: -8.6 },
+  partyAltarPosition: { x: 7.2, y: 0, z: 9.8 },
+  startLineZ: -62,
+  hysteresisWalkZ: -59,
+  hysteresisRollZ: -65,
   boulevardSpeedMultiplier: 1.35,
-  boulevardHalfWidth: 64,
+  boulevardHalfWidth: 26,
 };
+
+const BRIGHT_DAYLIGHT_COMMON = {
+  skyTopColor: '#3b82f6',
+  skyBottomColor: '#e0f2fe',
+  fogColor: '#e0f2fe',
+  fogNear: 180,
+  fogFar: 560,
+  ambientColor: '#ffffff',
+  ambientIntensity: 1.1,
+  sunColor: '#fff7ed',
+  sunIntensity: 1.6,
+  sunDirection: { x: 0.45, y: 0.85, z: 0.38 },
+} as const;
 
 export const WORLDS_CONFIG: Record<WorldId, WorldConfig> = {
   w1: {
     id: 'w1',
-    name: 'W1 · 北极圣诞斜坡',
-    englishName: 'North Pole Xmas Slopes',
-    subtitle: '跨过 z=2 起跑门展开雪球 · 1.5x 雪坡冲刺 · 连破两道脆障直通 W2 浮岛',
+    name: 'W1 · 极地糖果雪国',
+    englishName: 'Candy Arctic Snowland',
+    subtitle: '跨过 62m 起跑门展开雪球 · 1.2–4.8m 自由开滚 · 冲破 118m/170m 全宽冰墙',
     center: { x: 0, y: 0, z: 0 },
     isFloatingIsland: false,
-    zRange: { minZ: -198, maxZ: -4 },
+    zRange: { minZ: -228, maxZ: -68 },
     unlockGate: null,
-    boundsHalfSize: { x: 64, y: 50, z: 100 },
-    spawnOffset: { x: -17, y: 1.5, z: 28 },
-    entryFloorDiameter: 1.2,
+    boundsHalfSize: { x: 68, y: 50, z: 80 },
+    spawnOffset: { x: 0, y: 1.5, z: -46.5 },
+    entryFloorDiameter: 0,
     economyTierMultiplier: 1,
     unlockRequirement: {
       coinsCost: 0,
@@ -157,17 +167,8 @@ export const WORLDS_CONFIG: Record<WorldId, WorldConfig> = {
       requiredCodexCount: 0,
     },
     lighting: {
-      skyTopColor: '#1d4ed8',
-      skyBottomColor: '#e0f2fe',
-      fogColor: '#dbeafe',
-      fogNear: 130,
-      fogFar: 480,
-      ambientColor: '#eef8ff',
-      ambientIntensity: 1.05,
-      sunColor: '#fff7ed',
-      sunIntensity: 1.55,
-      sunDirection: { x: 0.45, y: 0.8, z: 0.38 },
-      groundColor: '#f8fbff',
+      ...BRIGHT_DAYLIGHT_COMMON,
+      groundColor: '#f8fafc',
     },
     mechanics: {
       ballSkin: 'snow_white',
@@ -182,20 +183,20 @@ export const WORLDS_CONFIG: Record<WorldId, WorldConfig> = {
     fragileWalls: [
       {
         id: 'w1_fw_mid',
-        position: { x: 0, y: 0, z: -82 },
-        size: { x: 36, y: 7, z: 3.5 },
-        requiredDiameter: 4.5,
-        label: '糖果脆障 · 4.5m 撞碎喷金',
+        position: { x: 0, y: 0, z: -118 },
+        size: { x: 96, y: 7, z: 3.5 },
+        requiredDiameter: 3.0,
+        label: '糖果脆冰墙 · 3.0m 撞碎喷金',
         color: '#38bdf8',
         boostMultiplier: 1.45,
         boostDurationSec: 2.5,
       },
       {
         id: 'w1_fw_deep',
-        position: { x: 0, y: 0, z: -142 },
-        size: { x: 38, y: 8.5, z: 3.5 },
-        requiredDiameter: 11.0,
-        label: '冰龙脆障 · 11m 撞碎喷金',
+        position: { x: 0, y: 0, z: -170 },
+        size: { x: 136, y: 8.5, z: 3.5 },
+        requiredDiameter: 4.5,
+        label: '冰龙巨墙 · 4.5m 撞碎喷金',
         color: '#0ea5e9',
         boostMultiplier: 1.55,
         boostDurationSec: 3.0,
@@ -204,8 +205,8 @@ export const WORLDS_CONFIG: Record<WorldId, WorldConfig> = {
     boostZones: [
       {
         id: 'w1_slope_welcome',
-        position: { x: 0, y: 0.25, z: -24 },
-        size: { x: 28, y: 1.2, z: 16 },
+        position: { x: 0, y: 0.25, z: -76 },
+        size: { x: 20, y: 1.2, z: 16 },
         rotationY: 0,
         speedMultiplier: 1.5,
         durationSec: 4.5,
@@ -213,8 +214,8 @@ export const WORLDS_CONFIG: Record<WorldId, WorldConfig> = {
       },
       {
         id: 'w1_slope_left_loop',
-        position: { x: -48, y: 0.25, z: -96 },
-        size: { x: 22, y: 1.2, z: 48 },
+        position: { x: -24, y: 0.25, z: -138 },
+        size: { x: 18, y: 1.2, z: 28 },
         rotationY: 0,
         speedMultiplier: 1.5,
         durationSec: 4.5,
@@ -222,8 +223,8 @@ export const WORLDS_CONFIG: Record<WorldId, WorldConfig> = {
       },
       {
         id: 'w1_slope_right_loop',
-        position: { x: 48, y: 0.25, z: -96 },
-        size: { x: 22, y: 1.2, z: 48 },
+        position: { x: 24, y: 0.25, z: -138 },
+        size: { x: 18, y: 1.2, z: 28 },
         rotationY: 0,
         speedMultiplier: 1.5,
         durationSec: 4.5,
@@ -231,8 +232,8 @@ export const WORLDS_CONFIG: Record<WorldId, WorldConfig> = {
       },
       {
         id: 'w1_slope_center_deep',
-        position: { x: 0, y: 0.25, z: -115 },
-        size: { x: 30, y: 1.2, z: 36 },
+        position: { x: 0, y: 0.25, z: -186 },
+        size: { x: 24, y: 1.2, z: 24 },
         rotationY: 0,
         speedMultiplier: 1.5,
         durationSec: 5.0,
@@ -247,23 +248,22 @@ export const WORLDS_CONFIG: Record<WorldId, WorldConfig> = {
 
   w2: {
     id: 'w2',
-    name: 'W2 · 热带圣诞海岛',
-    englishName: 'Tropical Xmas Beach',
-    subtitle: '独立宽阔浮岛 8 字双环 · 椰林弹跳垫震晕吸宠 · 90s 潮汐海兽浪潮',
-    center: { x: 2400, y: 0, z: 0 },
-    isFloatingIsland: true,
-    zRange: { minZ: -110, maxZ: 110 },
+    name: 'W2 · 阳光珊瑚海滩',
+    englishName: 'Sunny Coral Beach',
+    subtitle: 'Arm 0 主题切换阳光海滩 · 4 座椰子弹跳垫震晕吸宠 · 90s 热带潮汐 (6x)',
+    center: { x: 0, y: 0, z: 0 },
+    isFloatingIsland: false,
+    zRange: { minZ: -228, maxZ: -68 },
     unlockGate: {
       worldId: 'w2',
-      z: -182,
-      width: 64,
-      label: '🌴 W2 · 热带圣诞浮岛 (6x 产值)',
+      z: -204,
+      width: 28,
+      label: 'W2 · 阳光珊瑚海滩 (6x 产值)',
       accentColor: '#f59e0b',
     },
-    boundsHalfSize: { x: 90, y: 50, z: 110 },
-    spawnOffset: { x: 0, y: 1.5, z: 80 },
-    entryFloorDiameter: 2.0,
-    islandPads: STANDARD_FLOATING_ISLAND_PADS,
+    boundsHalfSize: { x: 68, y: 50, z: 80 },
+    spawnOffset: { x: 0, y: 1.5, z: -46.5 },
+    entryFloorDiameter: 0,
     economyTierMultiplier: 6,
     unlockRequirement: {
       coinsCost: 15000,
@@ -273,16 +273,7 @@ export const WORLDS_CONFIG: Record<WorldId, WorldConfig> = {
       codexDiscountRate: 0.3,
     },
     lighting: {
-      skyTopColor: '#0284c7',
-      skyBottomColor: '#fef3c7',
-      fogColor: '#e0f7ff',
-      fogNear: 130,
-      fogFar: 480,
-      ambientColor: '#fffbeb',
-      ambientIntensity: 1.1,
-      sunColor: '#fde047',
-      sunIntensity: 1.65,
-      sunDirection: { x: -0.35, y: 0.88, z: 0.3 },
+      ...BRIGHT_DAYLIGHT_COMMON,
       groundColor: '#fde68a',
     },
     mechanics: {
@@ -298,20 +289,20 @@ export const WORLDS_CONFIG: Record<WorldId, WorldConfig> = {
     fragileWalls: [
       {
         id: 'w2_fw_mid',
-        position: { x: 0, y: 0, z: 35 },
-        size: { x: 42, y: 7.5, z: 3.5 },
-        requiredDiameter: 6.0,
-        label: '椰林脆障 · 6.0m 撞碎喷金',
+        position: { x: 0, y: 0, z: -118 },
+        size: { x: 96, y: 7.5, z: 3.5 },
+        requiredDiameter: 5.5,
+        label: '椰林木栅墙 · 5.5m 撞碎喷金',
         color: '#f59e0b',
         boostMultiplier: 1.55,
         boostDurationSec: 2.5,
       },
       {
         id: 'w2_fw_deep',
-        position: { x: 0, y: 0, z: -35 },
-        size: { x: 44, y: 9.0, z: 3.5 },
-        requiredDiameter: 13.0,
-        label: '珊瑚龙门脆障 · 13m 撞碎喷金',
+        position: { x: 0, y: 0, z: -170 },
+        size: { x: 136, y: 9.0, z: 3.5 },
+        requiredDiameter: 6.5,
+        label: '珊瑚海星墙 · 6.5m 撞碎喷金',
         color: '#fb7185',
         boostMultiplier: 1.65,
         boostDurationSec: 3.0,
@@ -320,8 +311,8 @@ export const WORLDS_CONFIG: Record<WorldId, WorldConfig> = {
     boostZones: [
       {
         id: 'w2_welcome_ramp',
-        position: { x: 0, y: 0.25, z: 62 },
-        size: { x: 34, y: 1.2, z: 28 },
+        position: { x: 0, y: 0.25, z: -76 },
+        size: { x: 20, y: 1.2, z: 16 },
         rotationY: 0,
         speedMultiplier: 1.65,
         durationSec: 4.5,
@@ -329,8 +320,8 @@ export const WORLDS_CONFIG: Record<WorldId, WorldConfig> = {
       },
       {
         id: 'w2_loop_left',
-        position: { x: -68, y: 0.25, z: 0 },
-        size: { x: 26, y: 1.2, z: 110 },
+        position: { x: -26, y: 0.25, z: -144 },
+        size: { x: 18, y: 1.2, z: 30 },
         rotationY: 0,
         speedMultiplier: 1.6,
         durationSec: 4.5,
@@ -338,8 +329,8 @@ export const WORLDS_CONFIG: Record<WorldId, WorldConfig> = {
       },
       {
         id: 'w2_loop_right',
-        position: { x: 68, y: 0.25, z: 0 },
-        size: { x: 26, y: 1.2, z: 110 },
+        position: { x: 26, y: 0.25, z: -144 },
+        size: { x: 18, y: 1.2, z: 30 },
         rotationY: 0,
         speedMultiplier: 1.6,
         durationSec: 4.5,
@@ -347,10 +338,10 @@ export const WORLDS_CONFIG: Record<WorldId, WorldConfig> = {
       },
     ],
     bouncePads: [
-      { id: 'w2_pad_1', position: { x: -44, y: 0.4, z: 10 }, radius: 5.5, launchHeight: 11, stunRadius: 18 },
-      { id: 'w2_pad_2', position: { x: 44, y: 0.4, z: 10 }, radius: 5.5, launchHeight: 11, stunRadius: 18 },
-      { id: 'w2_pad_3', position: { x: -40, y: 0.4, z: -55 }, radius: 6.0, launchHeight: 13, stunRadius: 22 },
-      { id: 'w2_pad_4', position: { x: 40, y: 0.4, z: -55 }, radius: 6.0, launchHeight: 13, stunRadius: 22 },
+      { id: 'w2_pad_1', position: { x: -16, y: 0.4, z: -104 }, radius: 5.5, launchHeight: 11, stunRadius: 18 },
+      { id: 'w2_pad_2', position: { x: 16, y: 0.4, z: -104 }, radius: 5.5, launchHeight: 11, stunRadius: 18 },
+      { id: 'w2_pad_3', position: { x: -36, y: 0.4, z: -154 }, radius: 6.0, launchHeight: 13, stunRadius: 22 },
+      { id: 'w2_pad_4', position: { x: 36, y: 0.4, z: -154 }, radius: 6.0, launchHeight: 13, stunRadius: 22 },
     ],
     fireworkLaunchers: [],
     worldPortals: [],
@@ -359,23 +350,22 @@ export const WORLDS_CONFIG: Record<WorldId, WorldConfig> = {
 
   w3: {
     id: 'w3',
-    name: 'W3 · 赛博玩具宇宙',
-    englishName: 'Cyber Toy Cosmos',
-    subtitle: '黑洞引力浮岛 +40% 广域吸附 · 旋转霓虹光门 2x 激光极速',
-    center: { x: 0, y: 0, z: -2400 },
-    isFloatingIsland: true,
-    zRange: { minZ: -110, maxZ: 110 },
+    name: 'W3 · 明亮粉彩赛博',
+    englishName: 'Pastel Cyber Toyland',
+    subtitle: '双道赛博霓虹拱门 3s 零CD涡轮冲刺 · +40% 广域磁吸 · 48x 产值',
+    center: { x: 0, y: 0, z: 0 },
+    isFloatingIsland: false,
+    zRange: { minZ: -228, maxZ: -68 },
     unlockGate: {
       worldId: 'w3',
-      z: -100,
-      width: 64,
-      label: '🛸 W3 · 赛博玩具浮岛 (48x 产值)',
-      accentColor: '#c084fc',
+      z: -204,
+      width: 28,
+      label: 'W3 · 明亮粉彩赛博 (48x 产值)',
+      accentColor: '#22d3ee',
     },
-    boundsHalfSize: { x: 90, y: 50, z: 110 },
-    spawnOffset: { x: 0, y: 1.5, z: 80 },
-    entryFloorDiameter: 2.8,
-    islandPads: STANDARD_FLOATING_ISLAND_PADS,
+    boundsHalfSize: { x: 68, y: 50, z: 80 },
+    spawnOffset: { x: 0, y: 1.5, z: -46.5 },
+    entryFloorDiameter: 0,
     economyTierMultiplier: 48,
     unlockRequirement: {
       coinsCost: 2500000,
@@ -385,17 +375,8 @@ export const WORLDS_CONFIG: Record<WorldId, WorldConfig> = {
       codexDiscountRate: 0.3,
     },
     lighting: {
-      skyTopColor: '#312e81',
-      skyBottomColor: '#d946ef',
-      fogColor: '#4c1d95',
-      fogNear: 130,
-      fogFar: 480,
-      ambientColor: '#e9d5ff',
-      ambientIntensity: 1.05,
-      sunColor: '#f0abfc',
-      sunIntensity: 1.5,
-      sunDirection: { x: 0.3, y: 0.75, z: -0.55 },
-      groundColor: '#3b0764',
+      ...BRIGHT_DAYLIGHT_COMMON,
+      groundColor: '#f0fdfa',
     },
     mechanics: {
       ballSkin: 'cyber_blackhole',
@@ -410,20 +391,20 @@ export const WORLDS_CONFIG: Record<WorldId, WorldConfig> = {
     fragileWalls: [
       {
         id: 'w3_fw_mid',
-        position: { x: 0, y: 0, z: 35 },
-        size: { x: 42, y: 7.5, z: 3.5 },
-        requiredDiameter: 6.0,
-        label: '霓虹脆障 · 6.0m 撞碎喷金',
+        position: { x: 0, y: 0, z: -118 },
+        size: { x: 96, y: 7.5, z: 3.5 },
+        requiredDiameter: 7.5,
+        label: '霓虹晶格墙 · 7.5m 撞碎喷金',
         color: '#c084fc',
         boostMultiplier: 1.7,
         boostDurationSec: 2.5,
       },
       {
         id: 'w3_fw_deep',
-        position: { x: 0, y: 0, z: -35 },
-        size: { x: 44, y: 9.0, z: 3.5 },
-        requiredDiameter: 13.0,
-        label: '星云龙门脆障 · 13m 撞碎喷金',
+        position: { x: 0, y: 0, z: -170 },
+        size: { x: 136, y: 9.0, z: 3.5 },
+        requiredDiameter: 8.2,
+        label: '星云棱镜墙 · 8.2m 撞碎喷金',
         color: '#22d3ee',
         boostMultiplier: 1.85,
         boostDurationSec: 3.0,
@@ -432,35 +413,35 @@ export const WORLDS_CONFIG: Record<WorldId, WorldConfig> = {
     boostZones: [
       {
         id: 'w3_welcome_gate',
-        position: { x: 0, y: 4, z: 62 },
-        size: { x: 24, y: 12, z: 10 },
+        position: { x: 0, y: 4, z: -76 },
+        size: { x: 22, y: 12, z: 10 },
         rotationY: 0,
         speedMultiplier: 2.0,
-        durationSec: 5.5,
+        durationSec: 3.0,
         kind: 'neon_gate',
       },
       {
         id: 'w3_neon_gate_left',
-        position: { x: -36, y: 4, z: 0 },
+        position: { x: -24, y: 4, z: -146 },
         size: { x: 18, y: 12, z: 8 },
         rotationY: 0,
         speedMultiplier: 2.0,
-        durationSec: 5.5,
+        durationSec: 3.0,
         kind: 'neon_gate',
       },
       {
         id: 'w3_neon_gate_right',
-        position: { x: 36, y: 4, z: 0 },
+        position: { x: 24, y: 4, z: -146 },
         size: { x: 18, y: 12, z: 8 },
         rotationY: 0,
         speedMultiplier: 2.0,
-        durationSec: 5.5,
+        durationSec: 3.0,
         kind: 'neon_gate',
       },
       {
         id: 'w3_loop_left',
-        position: { x: -68, y: 0.25, z: 0 },
-        size: { x: 26, y: 1.2, z: 110 },
+        position: { x: -34, y: 0.25, z: -184 },
+        size: { x: 20, y: 1.2, z: 24 },
         rotationY: 0,
         speedMultiplier: 1.75,
         durationSec: 4.5,
@@ -468,8 +449,8 @@ export const WORLDS_CONFIG: Record<WorldId, WorldConfig> = {
       },
       {
         id: 'w3_loop_right',
-        position: { x: 68, y: 0.25, z: 0 },
-        size: { x: 26, y: 1.2, z: 110 },
+        position: { x: 0, y: 0.25, z: -184 },
+        size: { x: 20, y: 1.2, z: 24 },
         rotationY: 0,
         speedMultiplier: 1.75,
         durationSec: 4.5,
@@ -479,28 +460,27 @@ export const WORLDS_CONFIG: Record<WorldId, WorldConfig> = {
     bouncePads: [],
     fireworkLaunchers: [],
     worldPortals: [],
-    themeAccentColor: '#c084fc',
+    themeAccentColor: '#22d3ee',
   },
 
   w4: {
     id: 'w4',
-    name: 'W4 · 跨年烟花金元宝城',
-    englishName: 'New Year Fireworks Orb City',
-    subtitle: '发光金元宝迪斯科球 · 烟花炮台冲天弹射暴涨 · 300x 巅峰产值浮岛',
-    center: { x: -2400, y: 0, z: 0 },
-    isFloatingIsland: true,
-    zRange: { minZ: -110, maxZ: 110 },
+    name: 'W4 · 金红庆典新年',
+    englishName: 'Cream-Gold Festive New Year',
+    subtitle: '4 座庆典烟花礼炮发射烈焰流星保龄球 · 300x 巅峰产值',
+    center: { x: 0, y: 0, z: 0 },
+    isFloatingIsland: false,
+    zRange: { minZ: -228, maxZ: -68 },
     unlockGate: {
       worldId: 'w4',
-      z: -100,
-      width: 64,
-      label: '🎆 W4 · 跨年烟花神龙浮岛 (300x 产值)',
+      z: -204,
+      width: 28,
+      label: 'W4 · 金红庆典新年 (300x 产值)',
       accentColor: '#f43f5e',
     },
-    boundsHalfSize: { x: 90, y: 50, z: 110 },
-    spawnOffset: { x: 0, y: 1.5, z: 80 },
-    entryFloorDiameter: 3.6,
-    islandPads: STANDARD_FLOATING_ISLAND_PADS,
+    boundsHalfSize: { x: 68, y: 50, z: 80 },
+    spawnOffset: { x: 0, y: 1.5, z: -46.5 },
+    entryFloorDiameter: 0,
     economyTierMultiplier: 300,
     unlockRequirement: {
       coinsCost: 50000000,
@@ -510,17 +490,8 @@ export const WORLDS_CONFIG: Record<WorldId, WorldConfig> = {
       codexDiscountRate: 0.3,
     },
     lighting: {
-      skyTopColor: '#7f1d1d',
-      skyBottomColor: '#fbbf24',
-      fogColor: '#991b1b',
-      fogNear: 130,
-      fogFar: 480,
-      ambientColor: '#fef3c7',
-      ambientIntensity: 1.08,
-      sunColor: '#fde047',
-      sunIntensity: 1.65,
-      sunDirection: { x: -0.3, y: 0.78, z: 0.52 },
-      groundColor: '#b91c1c',
+      ...BRIGHT_DAYLIGHT_COMMON,
+      groundColor: '#fffbeb',
     },
     mechanics: {
       ballSkin: 'newyear_gold_firework',
@@ -535,20 +506,20 @@ export const WORLDS_CONFIG: Record<WorldId, WorldConfig> = {
     fragileWalls: [
       {
         id: 'w4_fw_mid',
-        position: { x: 0, y: 0, z: 35 },
-        size: { x: 42, y: 7.5, z: 3.5 },
-        requiredDiameter: 6.0,
-        label: '元宝脆障 · 6.0m 撞碎喷金',
+        position: { x: 0, y: 0, z: -118 },
+        size: { x: 96, y: 7.5, z: 3.5 },
+        requiredDiameter: 9.0,
+        label: '金箔窗格墙 · 9.0m 撞碎喷金',
         color: '#facc15',
         boostMultiplier: 1.85,
         boostDurationSec: 2.5,
       },
       {
         id: 'w4_fw_deep',
-        position: { x: 0, y: 0, z: -35 },
-        size: { x: 44, y: 9.0, z: 3.5 },
-        requiredDiameter: 13.0,
-        label: '九霄龙门脆障 · 13m 撞碎喷金',
+        position: { x: 0, y: 0, z: -170 },
+        size: { x: 136, y: 9.0, z: 3.5 },
+        requiredDiameter: 9.5,
+        label: '九霄龙门墙 · 9.5m 撞碎喷金',
         color: '#f43f5e',
         boostMultiplier: 2.0,
         boostDurationSec: 3.0,
@@ -557,8 +528,8 @@ export const WORLDS_CONFIG: Record<WorldId, WorldConfig> = {
     boostZones: [
       {
         id: 'w4_welcome_ramp',
-        position: { x: 0, y: 0.3, z: 62 },
-        size: { x: 34, y: 1.4, z: 28 },
+        position: { x: 0, y: 0.3, z: -76 },
+        size: { x: 20, y: 1.4, z: 16 },
         rotationY: 0,
         speedMultiplier: 2.2,
         durationSec: 5.5,
@@ -566,8 +537,8 @@ export const WORLDS_CONFIG: Record<WorldId, WorldConfig> = {
       },
       {
         id: 'w4_dragon_ramp_mid',
-        position: { x: 0, y: 0.3, z: 0 },
-        size: { x: 34, y: 1.4, z: 38 },
+        position: { x: 0, y: 0.3, z: -148 },
+        size: { x: 26, y: 1.4, z: 30 },
         rotationY: 0,
         speedMultiplier: 2.2,
         durationSec: 5.5,
@@ -575,8 +546,8 @@ export const WORLDS_CONFIG: Record<WorldId, WorldConfig> = {
       },
       {
         id: 'w4_loop_left',
-        position: { x: -68, y: 0.3, z: 0 },
-        size: { x: 26, y: 1.4, z: 110 },
+        position: { x: -32, y: 0.3, z: -148 },
+        size: { x: 18, y: 1.4, z: 30 },
         rotationY: 0,
         speedMultiplier: 1.85,
         durationSec: 4.5,
@@ -584,8 +555,8 @@ export const WORLDS_CONFIG: Record<WorldId, WorldConfig> = {
       },
       {
         id: 'w4_loop_right',
-        position: { x: 68, y: 0.3, z: 0 },
-        size: { x: 26, y: 1.4, z: 110 },
+        position: { x: 32, y: 0.3, z: -148 },
+        size: { x: 18, y: 1.4, z: 30 },
         rotationY: 0,
         speedMultiplier: 1.85,
         durationSec: 4.5,
@@ -596,7 +567,7 @@ export const WORLDS_CONFIG: Record<WorldId, WorldConfig> = {
     fireworkLaunchers: [
       {
         id: 'w4_fw_1',
-        position: { x: -44, y: 0.5, z: 10 },
+        position: { x: -18, y: 0.5, z: -104 },
         radius: 5.5,
         launchHeight: 15,
         speedBoostMultiplier: 2.2,
@@ -605,7 +576,7 @@ export const WORLDS_CONFIG: Record<WorldId, WorldConfig> = {
       },
       {
         id: 'w4_fw_2',
-        position: { x: 44, y: 0.5, z: 10 },
+        position: { x: 18, y: 0.5, z: -104 },
         radius: 5.5,
         launchHeight: 15,
         speedBoostMultiplier: 2.2,
@@ -614,7 +585,7 @@ export const WORLDS_CONFIG: Record<WorldId, WorldConfig> = {
       },
       {
         id: 'w4_fw_3',
-        position: { x: -40, y: 0.5, z: -55 },
+        position: { x: -38, y: 0.5, z: -154 },
         radius: 6.2,
         launchHeight: 17,
         speedBoostMultiplier: 2.35,
@@ -623,7 +594,7 @@ export const WORLDS_CONFIG: Record<WorldId, WorldConfig> = {
       },
       {
         id: 'w4_fw_4',
-        position: { x: 40, y: 0.5, z: -55 },
+        position: { x: 38, y: 0.5, z: -154 },
         radius: 6.2,
         launchHeight: 17,
         speedBoostMultiplier: 2.35,
@@ -637,15 +608,15 @@ export const WORLDS_CONFIG: Record<WorldId, WorldConfig> = {
 
   plaza: {
     id: 'plaza',
-    name: '中央圣诞狂欢广场',
-    englishName: 'Central Xmas Carnival Plaza',
-    subtitle: '一排 4 户联排前院 × 横向商业开箱长街 · 过线开滚回头秒炸宠 · 东侧 50m Boss 擂台',
+    name: '中央十字玩具广场',
+    englishName: 'Crossroad Toy-Box Hub',
+    subtitle: '十字中央环岛市集 × 4 臂无遮挡开放前院 × NE 45° Boss 独立擂台',
     center: { x: 0, y: 0, z: 0 },
     isFloatingIsland: false,
-    zRange: { minZ: 2, maxZ: 96 },
+    zRange: { minZ: -62, maxZ: 62 },
     unlockGate: null,
-    boundsHalfSize: { x: 105, y: 55, z: 96 },
-    spawnOffset: { x: -17, y: 1.5, z: 28 },
+    boundsHalfSize: { x: 64, y: 55, z: 64 },
+    spawnOffset: { x: 0, y: 1.5, z: -46.5 },
     economyTierMultiplier: 1,
     unlockRequirement: {
       coinsCost: 0,
@@ -653,17 +624,8 @@ export const WORLDS_CONFIG: Record<WorldId, WorldConfig> = {
       requiredCodexCount: 0,
     },
     lighting: {
-      skyTopColor: '#1d4ed8',
-      skyBottomColor: '#fde68a',
-      fogColor: '#dbeafe',
-      fogNear: 130,
-      fogFar: 480,
-      ambientColor: '#fff7ed',
-      ambientIntensity: 1.05,
-      sunColor: '#fde047',
-      sunIntensity: 1.55,
-      sunDirection: { x: 0.4, y: 0.8, z: 0.4 },
-      groundColor: '#f1f5f9',
+      ...BRIGHT_DAYLIGHT_COMMON,
+      groundColor: '#f8fafc',
     },
     mechanics: {
       ballSkin: 'snow_white',
@@ -697,43 +659,39 @@ export function getWorldConfig(worldId: WorldId): WorldConfig {
 }
 
 /**
- * V4 远距流式浮岛 + 外环中央大广场空间判定：
- * - W2 位于 (2400, 0, 0)、W3 位于 (0, 0, -2400)、W4 位于 (-2400, 0, 0)
- * - 中心岛：位于起跑线南侧 (z >= startLineZ) 或东侧 50m Boss 擂台 22m 内归属 'plaza'，其余北侧赛道归属 'w1'
+ * V6.6 O(1) 三步 Arm 坐标分区判定：
+ * - Hub / Boss Bridge / Boss Arena / Yard / Apron -> 'plaza'
+ * - Track Arm 0 -> activeArm0World (默认 'w1')；Arm 1 -> 'w2'；Arm 2 -> 'w4'；Arm 3 -> 'w3'
  */
-export function getWorldIdForPosition(x: number, z: number): WorldId {
-  if (Math.abs(x - 2400) < 260 && Math.abs(z) < 260) return 'w2';
-  if (Math.abs(x) < 260 && Math.abs(z + 2400) < 260) return 'w3';
-  if (Math.abs(x + 2400) < 260 && Math.abs(z) < 260) return 'w4';
-  if (
-    Math.hypot(x - PLAZA_CONFIG.bossPosition.x, z - PLAZA_CONFIG.bossPosition.z) <= 22 ||
-    z >= PLAZA_CONFIG.startLineZ
-  ) {
-    return 'plaza';
+export function getWorldIdForPosition(
+  x: number,
+  z: number,
+  activeArm0World: PlayableWorldId = 'w1'
+): WorldId {
+  const loc = worldToArmLocal(x, z);
+  if (loc.zone === 'track') {
+    if (loc.armIndex === 0) return activeArm0World;
+    if (loc.armIndex === 1) return 'w2';
+    if (loc.armIndex === 2) return 'w4';
+    if (loc.armIndex === 3) return 'w3';
   }
-  return 'w1';
+  return 'plaza';
 }
 
 /**
- * 获取指定世界（V4 中心岛或远距独立浮岛）的世界坐标活动边界
+ * 获取指定世界或中心广场的世界坐标活动边界（基于 ArmCoordinateUtil）
  */
 export function getWorldBounds(
   worldId: WorldId
 ): { minX: number; maxX: number; minZ: number; maxZ: number } {
-  if (worldId === 'w2' || worldId === 'w3' || worldId === 'w4') {
-    const cfg = WORLDS_CONFIG[worldId];
-    return {
-      minX: cfg.center.x - cfg.boundsHalfSize.x,
-      maxX: cfg.center.x + cfg.boundsHalfSize.x,
-      minZ: cfg.center.z - cfg.boundsHalfSize.z,
-      maxZ: cfg.center.z + cfg.boundsHalfSize.z,
-    };
+  if (worldId === 'plaza') {
+    return { ...UNIFIED_WORLD_BOUNDS };
   }
   return {
-    minX: -92,
-    maxX: 118,
-    minZ: -200,
-    maxZ: 96,
+    minX: -TRACK_BELLY_HALF_WIDTH,
+    maxX: TRACK_BELLY_HALF_WIDTH,
+    minZ: -TRACK_END_FORWARD,
+    maxZ: -HYSTERESIS.NO_SPAWN_MIN_FORWARD,
   };
 }
 

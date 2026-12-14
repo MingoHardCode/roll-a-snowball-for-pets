@@ -101,7 +101,7 @@ export class PlaytimeModal {
       <div class="modal-body">
         <div class="rbx-section-bar">
           <span style="font-size:12px;font-weight:900;color:#166534;">
-            边推雪球边计时！1m/3m 送转盘券与加速药水，15m/40m 免费拿体验 R$，60m 抱走【姜饼糖霜翼龙】！
+            边推雪球边计时！1m/3m 送转盘券与加速药水，3m/5m 免费领限时体验券，60m 抱走【姜饼糖霜翼龙】！
           </span>
           <span class="rbx-tag" style="background:#dcfce7;color:#166534;">
             已领 ${live.claimedPlaytimeIds.length} / ${PLAYTIME_REWARDS_CONFIG.length}

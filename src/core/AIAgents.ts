@@ -1,5 +1,11 @@
 import * as THREE from 'three';
+import {
+  armLocalToWorld,
+  trackHalfWidth,
+  worldToArmLocal,
+} from '../shared/ArmCoordinateUtil';
 import type {
+  ArmIndex,
   BallSkinId,
   ChatMessage,
   ContinentRadarNeighbor,
@@ -59,6 +65,8 @@ interface NeighborProfileSeed {
   displayName: string;
   avatarColor: string;
   hatColor: string;
+  slotIndex: number;
+  armIndex: ArmIndex;
   startWorld: PlayableWorldId;
   startCoins: number;
   startTreeLevel: number;
@@ -80,7 +88,8 @@ interface AIAgentInternal {
   displayName: string;
   avatarColor: string;
   hatColor: string;
-  slotIndex: number; // 1..5（0 留给玩家）
+  slotIndex: number; // 1..3（0 留给玩家）
+  armIndex: ArmIndex; // 1=East(W2), 2=South(W4), 3=West(W3)
   homeWorld: PlayableWorldId;
   activePlayWorld: PlayableWorldId;
   unlockedMaxWorld: PlayableWorldId;
@@ -119,57 +128,34 @@ interface PendingChatItem {
 }
 
 interface WorldBand {
-  minX: number;
-  maxX: number;
-  minZ: number;
-  maxZ: number;
+  minForward: number;
+  maxForward: number;
   minBall: number;
   maxBall: number;
 }
 
 function getWorldBand(worldId: PlayableWorldId): WorldBand {
-  const cfg = WORLDS_CONFIG[worldId];
-  const halfX = worldId === 'w1' ? 54 : Math.max(20, cfg.boundsHalfSize.x - 16);
-  const minZ = cfg.center.z + (worldId === 'w1' ? cfg.zRange.minZ + 12 : cfg.zRange.minZ + 18);
-  const maxZ = cfg.center.z + (worldId === 'w1' ? -12 : cfg.zRange.maxZ - 18);
   if (worldId === 'w4') {
-    return {
-      minX: cfg.center.x - halfX,
-      maxX: cfg.center.x + halfX,
-      minZ,
-      maxZ,
-      minBall: 9.0,
-      maxBall: 16.0,
-    };
+    return { minForward: 76, maxForward: 210, minBall: 6.5, maxBall: 9.8 };
   }
   if (worldId === 'w3') {
-    return {
-      minX: cfg.center.x - halfX,
-      maxX: cfg.center.x + halfX,
-      minZ,
-      maxZ,
-      minBall: 7.0,
-      maxBall: 13.0,
-    };
+    return { minForward: 76, maxForward: 210, minBall: 5.5, maxBall: 8.6 };
   }
   if (worldId === 'w2') {
-    return {
-      minX: cfg.center.x - halfX,
-      maxX: cfg.center.x + halfX,
-      minZ,
-      maxZ,
-      minBall: 5.0,
-      maxBall: 11.0,
-    };
+    return { minForward: 74, maxForward: 210, minBall: 3.8, maxBall: 7.2 };
   }
-  return {
-    minX: cfg.center.x - halfX,
-    maxX: cfg.center.x + halfX,
-    minZ,
-    maxZ,
-    minBall: 2.4,
-    maxBall: 8.5,
-  };
+  return { minForward: 72, maxForward: 204, minBall: 1.5, maxBall: 4.8 };
+}
+
+function sampleArmTrackWorldPos(
+  armIndex: ArmIndex,
+  minForward: number,
+  maxForward: number
+): { x: number; z: number } {
+  const fwd = minForward + Math.random() * (maxForward - minForward);
+  const halfW = Math.max(6, trackHalfWidth(fwd) - 7);
+  const lat = (Math.random() * 2 - 1) * halfW;
+  return armLocalToWorld(armIndex, fwd, lat);
 }
 
 function buildShowcasePets(
@@ -191,17 +177,42 @@ function buildShowcasePets(
 }
 
 /**
- * V5 一排 4 户联排排位（Slot 0 为玩家 {-17,0,44}；Slot 1..3 为 3 名满编 AI 邻居）：
- * - Slot 1（玩家右侧紧邻 {+17,0,44}）= FrostyBloxer（Tier 4 圣诞神皇，8 只顶配发光巨兽）
- * - Slot 2（玩家左侧紧邻 {-51,0,44}）= SantaClaus_Pro（Tier 3 极光大亨，6 只发光神兽）
- * - Slot 3（最右豪宅 {+51,0,44}）= xX_IceDragon_Xx（Tier 2 鎏金领主，5 只神兽）
+ * V6.6 十字交叉 4 臂邻居布局（Slot 0 为玩家 Arm 0 North -Z；Slot 1..3 分别镇守 Arm 1 East/W2、Arm 2 South/W4、Arm 3 West/W3）：
+ * - Slot 1 (Arm 1 East +X, W2) = xX_IceDragon_Xx（Tier 2 鎏金领主，5 只神兽）
+ * - Slot 2 (Arm 2 South +Z, W4) = FrostyBloxer（Tier 4 圣诞神皇，8 只顶配发光巨兽）
+ * - Slot 3 (Arm 3 West -X, W3) = SantaClaus_Pro（Tier 3 极光大亨，6 只发光神兽）
  */
 const NEIGHBOR_PROFILES: NeighborProfileSeed[] = [
+  {
+    id: 'ai_3',
+    displayName: 'xX_IceDragon_Xx',
+    avatarColor: '#38bdf8',
+    hatColor: '#1e3a8a',
+    slotIndex: 1,
+    armIndex: 1,
+    startWorld: 'w2',
+    startCoins: 34000,
+    startTreeLevel: 11,
+    coinsRate: 420,
+    totalRobuxSpent: 249,
+    prestigeTier: 2,
+    equippedTitle: 'title_bear_hunter',
+    hasVipPass: false,
+    showcaseSpecs: [
+      { speciesId: 'w2_dragon', mutation: 'aurora', star: 2, sizeTier: 'XL' },
+      { speciesId: 'w2_dino', mutation: 'gold', star: 1, sizeTier: 'L' },
+      { speciesId: 'w1_yeti', mutation: 'gold', star: 1, sizeTier: 'L' },
+      { speciesId: 'w2_polarbear', mutation: 'normal', star: 1, sizeTier: 'S' },
+      { speciesId: 'w1_snowfox', mutation: 'aurora', star: 1, sizeTier: 'L' },
+    ],
+  },
   {
     id: 'ai_5',
     displayName: 'FrostyBloxer',
     avatarColor: '#22c55e',
     hatColor: '#facc15',
+    slotIndex: 2,
+    armIndex: 2,
     startWorld: 'w4',
     startCoins: 4850000,
     startTreeLevel: 24,
@@ -226,6 +237,8 @@ const NEIGHBOR_PROFILES: NeighborProfileSeed[] = [
     displayName: 'SantaClaus_Pro',
     avatarColor: '#ef4444',
     hatColor: '#ffffff',
+    slotIndex: 3,
+    armIndex: 3,
     startWorld: 'w3',
     startCoins: 245000,
     startTreeLevel: 15,
@@ -241,27 +254,6 @@ const NEIGHBOR_PROFILES: NeighborProfileSeed[] = [
       { speciesId: 'w1_dragon', mutation: 'aurora', star: 2, sizeTier: 'XL' },
       { speciesId: 'w1_golden_reindeer', mutation: 'gold', star: 1, sizeTier: 'L' },
       { speciesId: 'w2_yeti', mutation: 'normal', star: 1, sizeTier: 'L' },
-    ],
-  },
-  {
-    id: 'ai_3',
-    displayName: 'xX_IceDragon_Xx',
-    avatarColor: '#38bdf8',
-    hatColor: '#1e3a8a',
-    startWorld: 'w2',
-    startCoins: 34000,
-    startTreeLevel: 11,
-    coinsRate: 420,
-    totalRobuxSpent: 249,
-    prestigeTier: 2,
-    equippedTitle: 'title_bear_hunter',
-    hasVipPass: false,
-    showcaseSpecs: [
-      { speciesId: 'w2_dragon', mutation: 'aurora', star: 2, sizeTier: 'XL' },
-      { speciesId: 'w2_dino', mutation: 'gold', star: 1, sizeTier: 'L' },
-      { speciesId: 'w1_yeti', mutation: 'gold', star: 1, sizeTier: 'L' },
-      { speciesId: 'w2_polarbear', mutation: 'normal', star: 1, sizeTier: 'S' },
-      { speciesId: 'w1_snowfox', mutation: 'aurora', star: 1, sizeTier: 'L' },
     ],
   },
 ];
@@ -332,17 +324,15 @@ export class AIAgentsManager {
     this.onNeighborRemoteBeamPop = onNeighborRemoteBeamPop;
 
     NEIGHBOR_PROFILES.forEach((profile, index) => {
-      const slotIndex = index + 1;
+      const slotIndex = profile.slotIndex;
+      const armIndex = profile.armIndex;
       const homeWorld = profile.startWorld;
       const band = getWorldBand(homeWorld);
-      const laneOffsets = [-32, 28, -22, 34, -28];
-      const startX = THREE.MathUtils.clamp(
-        WORLDS_CONFIG[homeWorld].center.x + (laneOffsets[index] ?? (index - 2) * 26),
-        band.minX,
-        band.maxX
-      );
-      const w1Ratio = index === 3 ? 0.35 : index === 4 ? 0.68 : 0.5;
-      const startZ = Number((band.minZ + (band.maxZ - band.minZ) * w1Ratio).toFixed(1));
+      const startFwd = 108 + index * 24;
+      const startLat = (index % 2 === 0 ? -1 : 1) * 14;
+      const startPos = armLocalToWorld(armIndex, startFwd, startLat);
+      const startX = startPos.x;
+      const startZ = startPos.z;
       const worldCfg = WORLDS_CONFIG[homeWorld];
       const showcasePets = buildShowcasePets(profile.showcaseSpecs);
       const bestPet = showcasePets[0]!;
@@ -387,12 +377,14 @@ export class AIAgentsManager {
       rootGroup.add(avatarMesh);
       this.scene.add(rootGroup);
 
+      const nextTargetWorld = armLocalToWorld(armIndex, startFwd + 26, -startLat);
       const agent: AIAgentInternal = {
         id: profile.id,
         displayName: profile.displayName,
         avatarColor: profile.avatarColor,
         hatColor: profile.hatColor,
         slotIndex,
+        armIndex,
         homeWorld,
         activePlayWorld: homeWorld,
         unlockedMaxWorld: profile.startWorld,
@@ -413,9 +405,9 @@ export class AIAgentsManager {
         showcasePets,
         isTopGifter: profile.displayName === this.topGifterName,
         position: new THREE.Vector3(startX, 0, startZ),
-        targetPos: new THREE.Vector3(startX, 0, startZ - 28),
+        targetPos: new THREE.Vector3(nextTargetWorld.x, 0, nextTargetWorld.z),
         ballDiameter,
-        moveSpeed: 12 + (4 - index) * 1.3,
+        moveSpeed: 13 + (3 - index) * 1.3,
         retargetTimer: 0.8 + index * 0.5,
         popTimer: 24 + ((index * 3) % 9),
         sleighTimer: index * 7,
@@ -482,90 +474,24 @@ export class AIAgentsManager {
   }
 
   /**
-   * 玩家切换世界时：保持 5 名 AI 稳定跨图分布，同时控制渲染裁剪与冷门浮岛伴滚镜像补位
+   * V6.6 十字交叉 4 臂一体化无缝世界：AI 邻居常驻 Arm 1/2/3，无需镜像假球友
    */
   public onPlayerWorldChanged(worldId: WorldId): void {
     this.playerWorldId = worldId;
     this.snapshotCacheAgeSec = Infinity;
-
-    if (worldId === 'plaza') {
-      this.mirrorBuddy.active = false;
-      this.mirrorBuddy.rootGroup.visible = false;
-      for (const agent of this.agents) {
-        if (agent.activePlayWorld === 'w1') {
-          this.pickNextTarget(agent, true);
-        }
-      }
-      return;
-    }
-
-    if (worldId === 'w1') {
-      const hasW1Resident = this.agents.some((a) => a.activePlayWorld === 'w1');
-      if (!hasW1Resident) {
-        const band = getWorldBand('w1');
-        this.mirrorBuddy.active = true;
-        this.mirrorBuddy.worldId = 'w1';
-        this.mirrorBuddy.ballDiameter = Number(((band.minBall + band.maxBall) * 0.48).toFixed(1));
-        this.mirrorBuddy.position.set(22, 0, -48);
-        this.mirrorBuddy.ballVisual.setSkin('snow_white');
-        this.mirrorBuddy.ballVisual.setDiameter(this.mirrorBuddy.ballDiameter);
-        this.mirrorBuddy.targetPos.set(-18, 0, -110);
-        this.mirrorBuddy.retargetTimer = 2.2;
-        this.mirrorBuddy.rootGroup.visible = this.showOtherBalls;
-      } else {
-        this.mirrorBuddy.active = false;
-        this.mirrorBuddy.rootGroup.visible = false;
-      }
-      return;
-    }
-
-    // 浮岛 (w2/w3/w4)：统计当前常驻该浮岛的 AI 数量；若 < 2 则激活纯视觉伴滚镜像球友
-    let residentCount = 0;
-    for (let i = 0; i < this.agents.length; i++) {
-      const a = this.agents[i]!;
-      if (a.activePlayWorld === worldId) {
-        residentCount++;
-        if (a.homeVisitTimer > 0 || a.currentWorld !== worldId) {
-          this.teleportAgentToPlayWorld(a, worldId);
-        }
-      }
-    }
-
-    if (residentCount < 2) {
-      const band = getWorldBand(worldId);
-      this.mirrorBuddy.active = true;
-      this.mirrorBuddy.worldId = worldId;
-      this.mirrorBuddy.ballDiameter = Number(((band.minBall + band.maxBall) * 0.48).toFixed(1));
-      this.mirrorBuddy.position.set(
-        WORLDS_CONFIG[worldId].center.x - 24,
-        0,
-        WORLDS_CONFIG[worldId].center.z + 24
-      );
-      this.mirrorBuddy.ballVisual.setSkin(WORLDS_CONFIG[worldId].mechanics.ballSkin);
-      this.mirrorBuddy.ballVisual.setDiameter(this.mirrorBuddy.ballDiameter);
-      this.mirrorBuddy.targetPos.set(
-        WORLDS_CONFIG[worldId].center.x + 28,
-        0,
-        WORLDS_CONFIG[worldId].center.z - 28
-      );
-      this.mirrorBuddy.retargetTimer = 2.2;
-      this.mirrorBuddy.rootGroup.visible = this.showOtherBalls;
-    } else {
-      this.mirrorBuddy.active = false;
-      this.mirrorBuddy.rootGroup.visible = false;
-    }
+    this.mirrorBuddy.active = false;
+    this.mirrorBuddy.rootGroup.visible = false;
   }
 
   private teleportAgentToPlayWorld(agent: AIAgentInternal, worldId: PlayableWorldId): void {
     const band = getWorldBand(worldId);
-    const center = WORLDS_CONFIG[worldId].center;
     agent.homeVisitTimer = 0;
     agent.popTimer = 24 + Math.random() * 8;
     agent.ballDiameter = Number(((band.minBall + band.maxBall) * 0.45).toFixed(1));
-    const lane = (agent.slotIndex % 2 === 0 ? -1 : 1) * (18 + agent.slotIndex * 6);
-    const posX = THREE.MathUtils.clamp(center.x + lane, band.minX, band.maxX);
-    const midZ = (band.minZ + band.maxZ) * 0.5 + (Math.random() - 0.5) * 40;
-    agent.position.set(posX, 0, midZ);
+    const fwd = (band.minForward + band.maxForward) * 0.48 + (Math.random() - 0.5) * 32;
+    const lat = (agent.slotIndex % 2 === 0 ? -1 : 1) * (10 + agent.slotIndex * 4);
+    const pos = armLocalToWorld(agent.armIndex, fwd, lat);
+    agent.position.set(pos.x, 0, pos.z);
     agent.currentWorld = worldId;
     const nextSkin = WORLDS_CONFIG[worldId].mechanics.ballSkin;
     if (nextSkin !== agent.currentSkin) {
@@ -645,12 +571,11 @@ export class AIAgentsManager {
 
   public getRadarPositions(): ContinentRadarNeighbor[] {
     return this.agents.map((a) => {
-      const centerZ = WORLDS_CONFIG[a.activePlayWorld].center.z;
-      const localZ = a.position.z - centerZ;
-      const progressPct =
-        a.activePlayWorld === 'w1'
-          ? Math.max(0, Math.min(100, Math.round(((2 - localZ) / 200) * 100)))
-          : Math.max(0, Math.min(100, Math.round(((110 - localZ) / 220) * 100)));
+      const loc = worldToArmLocal(a.position.x, a.position.z);
+      const progressPct = Math.max(
+        0,
+        Math.min(100, Math.round(((loc.localForward - 62) / (228 - 62)) * 100))
+      );
       return {
         id: a.id,
         displayName: a.displayName,
@@ -662,22 +587,16 @@ export class AIAgentsManager {
   }
 
   /**
-   * 获取指定邻居基地展台正前方的统一世界坐标（用于【瞬移去他基地围观】）
+   * 获取指定邻居基地展台前方的世界坐标（位于该臂 Zone A 前方 fwd=28m）
    */
   public getNeighborWorldSpawnOffset(neighborId: string): { worldId: WorldId; x: number; z: number } | null {
     const found = this.agents.find((a) => a.id === neighborId);
     if (!found) return null;
-    const plot = HOME_BASE_PLOTS[found.slotIndex];
-    if (!plot) {
-      return { worldId: 'w1', x: 0, z: 95 };
-    }
-    // 站到展台正前方横向商业街约 18m 处（与基地面向角对齐），一眼看到其冠军台与神兽阵列
-    const sin = Math.sin(plot.facingAngleY);
-    const cos = Math.cos(plot.facingAngleY);
+    const pos = armLocalToWorld(found.armIndex, 28, 0);
     return {
-      worldId: 'w1',
-      x: Number((plot.origin.x - 18 * sin).toFixed(2)),
-      z: Number((plot.origin.z - 18 * cos).toFixed(2)),
+      worldId: 'plaza',
+      x: Number(pos.x.toFixed(2)),
+      z: Number(pos.z.toFixed(2)),
     };
   }
 
@@ -706,8 +625,8 @@ export class AIAgentsManager {
       const casualLines = [
         '我的雪球滚到 8 米啦!!',
         '刚刚在大道展台摆满黄金神兽了哈哈',
-        '圣诞树又长高了一截 🎄',
-        '冲破 W2 大门一路向北爽翻！',
+        '许愿树又长高了一截!',
+        '冲破 170m 大门深区刷金蛋爽翻!',
         'Auto 挂机真香！',
       ];
       this.onPostChat({
@@ -719,8 +638,7 @@ export class AIAgentsManager {
       });
     }
 
-    // 3. 更新每个 AI 邻居的发育与跨浮岛滚球轨迹（仅显示当前玩家所在世界的球体）
-    const playerInHub = this.playerWorldId === 'w1' || this.playerWorldId === 'plaza';
+    // 3. 更新 3 名 AI 邻居在 Arm 1/2/3 的推球与回盘结算（十字交叉全图始终可见）
     for (const agent of this.agents) {
       agent.coins += agent.coinsRate * dt;
       agent.sleighTimer = (agent.sleighTimer + dt) % 45;
@@ -731,37 +649,19 @@ export class AIAgentsManager {
       }
 
       const band = getWorldBand(agent.activePlayWorld);
-      const isFloatingAgent =
-        agent.activePlayWorld === 'w2' ||
-        agent.activePlayWorld === 'w3' ||
-        agent.activePlayWorld === 'w4';
-
-      const visibleHere =
-        this.showOtherBalls &&
-        (playerInHub
-          ? agent.currentWorld === 'w1' || agent.currentWorld === 'plaza'
-          : agent.currentWorld === this.playerWorldId);
+      const visibleHere = this.showOtherBalls;
       agent.rootGroup.visible = visibleHere;
 
-      // 模拟真实玩家的 R 一键回家炸宠 / 浮岛原地光束炸宠
       if (agent.homeVisitTimer > 0) {
         agent.homeVisitTimer -= dt;
         agent.ballDiameter = band.minBall;
-        const plot = HOME_BASE_PLOTS[agent.slotIndex];
-        if (plot) {
-          const padOffset = new THREE.Vector3(
-            plot.pinataPadOffset.x,
-            0,
-            plot.pinataPadOffset.z
-          ).applyAxisAngle(UP_AXIS, plot.facingAngleY);
-          const padX = plot.origin.x + padOffset.x;
-          const padZ = plot.origin.z + padOffset.z;
-          agent.position.set(padX, 0, padZ);
-          agent.currentWorld = 'plaza';
-          if (visibleHere) {
-            agent.avatarMesh.position.set(padX, 0, padZ);
-            agent.avatarMesh.rotation.y = plot.facingAngleY + Math.PI;
-          }
+        const padPos = armLocalToWorld(agent.armIndex, 59, 0);
+        agent.position.set(padPos.x, 0, padPos.z);
+        agent.currentWorld = 'plaza';
+        if (visibleHere) {
+          agent.avatarMesh.position.set(padPos.x, 0, padPos.z);
+          const plot = HOME_BASE_PLOTS[agent.slotIndex];
+          agent.avatarMesh.rotation.y = (plot?.facingAngleY ?? 0) + Math.PI;
         }
         if (agent.homeVisitTimer <= 0) {
           this.teleportAgentToPlayWorld(agent, agent.activePlayWorld);
@@ -771,43 +671,21 @@ export class AIAgentsManager {
         agent.popTimer -= dt;
 
         if (agent.retargetTimer <= 0) {
-          this.pickNextTarget(agent, isBossActive && agent.activePlayWorld === 'w1');
+          this.pickNextTarget(agent, isBossActive && agent.slotIndex === 1);
         }
 
         if (agent.popTimer <= 0) {
           agent.popTimer = 24 + Math.random() * 8;
           agent.ballDiameter = band.minBall;
-          if (isFloatingAgent) {
-            // 浮岛 AI 原地光束炸宠，同步通知大厅底座降下跨图炫耀光柱（偶有 20% 概率回大厅炫耀）
-            this.onNeighborRemoteBeamPop?.(
-              agent.slotIndex,
-              agent.activePlayWorld,
-              WORLDS_CONFIG[agent.activePlayWorld].themeAccentColor
-            );
-            if (this.playerWorldId !== agent.activePlayWorld && Math.random() < 0.2) {
-              const plot = HOME_BASE_PLOTS[agent.slotIndex];
-              if (plot) {
-                agent.homeVisitTimer = 4.0;
-                agent.position.set(
-                  plot.origin.x + plot.pinataPadOffset.x,
-                  0,
-                  plot.origin.z + plot.pinataPadOffset.z
-                );
-                agent.currentWorld = 'w1';
-              }
-            }
-          } else {
-            const plot = HOME_BASE_PLOTS[agent.slotIndex];
-            agent.homeVisitTimer = 4.5;
-            if (plot) {
-              agent.position.set(
-                plot.origin.x + plot.pinataPadOffset.x,
-                0,
-                plot.origin.z + plot.pinataPadOffset.z
-              );
-              agent.currentWorld = 'w1';
-            }
-          }
+          agent.homeVisitTimer = 3.5;
+          const padPos = armLocalToWorld(agent.armIndex, 59, 0);
+          agent.position.set(padPos.x, 0, padPos.z);
+          agent.currentWorld = 'plaza';
+          this.onNeighborRemoteBeamPop?.(
+            agent.slotIndex,
+            agent.activePlayWorld,
+            WORLDS_CONFIG[agent.activePlayWorld].themeAccentColor
+          );
         } else {
           agent.ballDiameter = Math.min(band.maxBall, agent.ballDiameter + dt * 0.22);
         }
@@ -834,15 +712,8 @@ export class AIAgentsManager {
             }
           }
 
-          const inBossCircle =
-            Math.hypot(
-              agent.position.x - PLAZA_CONFIG.bossPosition.x,
-              agent.position.z - PLAZA_CONFIG.bossPosition.z
-            ) <= 22;
-          const isWalkingHere =
-            agent.activePlayWorld === 'w1' &&
-            agent.position.z >= PLAZA_CONFIG.startLineZ &&
-            !inBossCircle;
+          const loc = worldToArmLocal(agent.position.x, agent.position.z);
+          const isWalkingHere = loc.zone !== 'track' && loc.zone !== 'boss_arena';
 
           if (visibleHere) {
             const stepDist = Math.hypot(stepX, stepZ);
@@ -854,7 +725,6 @@ export class AIAgentsManager {
               agent.ballVisual.shell.quaternion.premultiply(this.tmpQuat);
             }
 
-            // Q 版玩家角色（步行态直接奔跑，推球态跟在雪球后方）
             const heading = Math.atan2(dx, dz);
             const backOffset = isWalkingHere ? 0.45 : radius + 1.4;
             agent.avatarMesh.position.set(
@@ -865,19 +735,13 @@ export class AIAgentsManager {
             agent.avatarMesh.rotation.y = heading;
           }
         } else if (agent.homeVisitTimer <= 0) {
-          this.pickNextTarget(agent, isBossActive && agent.activePlayWorld === 'w1');
+          this.pickNextTarget(agent, isBossActive && agent.slotIndex === 1);
         }
       }
 
-      // 广场区（z >= startLineZ 且不在 Boss 圈）同步切为紧凑步行态 0.45m 迷你跟随球
-      const agentInBossCircle =
-        Math.hypot(
-          agent.position.x - PLAZA_CONFIG.bossPosition.x,
-          agent.position.z - PLAZA_CONFIG.bossPosition.z
-        ) <= 22;
+      const locAfter = worldToArmLocal(agent.position.x, agent.position.z);
       const nextLocMode: PlayerLocomotionMode =
-        agent.homeVisitTimer > 0 ||
-        (!isFloatingAgent && agent.position.z >= PLAZA_CONFIG.startLineZ && !agentInBossCircle)
+        agent.homeVisitTimer > 0 || (locAfter.zone !== 'track' && locAfter.zone !== 'boss_arena')
           ? 'walking'
           : 'rolling';
       if (agent.locomotionMode !== nextLocMode) {
@@ -904,61 +768,7 @@ export class AIAgentsManager {
       }
     }
 
-    // 3.5 更新冷门浮岛纯视觉陪滚镜像球友（若当前浮岛常驻 AI < 2）
-    if (this.mirrorBuddy.active) {
-      const mVisible = this.showOtherBalls && this.mirrorBuddy.worldId === this.playerWorldId;
-      this.mirrorBuddy.rootGroup.visible = mVisible;
-      const mBand = getWorldBand(this.mirrorBuddy.worldId);
-      this.mirrorBuddy.retargetTimer -= dt;
-      this.mirrorBuddy.ballDiameter = Math.min(
-        mBand.maxBall,
-        this.mirrorBuddy.ballDiameter + dt * 0.2
-      );
-      if (this.mirrorBuddy.retargetTimer <= 0) {
-        this.mirrorBuddy.retargetTimer = 2.6 + Math.random() * 2.8;
-        this.mirrorBuddy.targetPos.set(
-          mBand.minX + Math.random() * (mBand.maxX - mBand.minX),
-          0,
-          mBand.minZ + Math.random() * (mBand.maxZ - mBand.minZ)
-        );
-      }
-      const mdx = this.mirrorBuddy.targetPos.x - this.mirrorBuddy.position.x;
-      const mdz = this.mirrorBuddy.targetPos.z - this.mirrorBuddy.position.z;
-      const mDist = Math.hypot(mdx, mdz);
-      if (mDist > 1.2) {
-        const sx = (mdx / mDist) * this.mirrorBuddy.moveSpeed * dt;
-        const sz = (mdz / mDist) * this.mirrorBuddy.moveSpeed * dt;
-        this.mirrorBuddy.position.x += sx;
-        this.mirrorBuddy.position.z += sz;
-        if (mVisible) {
-          const stepDist = Math.hypot(sx, sz);
-          const radius = this.mirrorBuddy.ballDiameter * 0.5;
-          this.tmpDir.set(sx, 0, sz).normalize();
-          this.tmpAxis.copy(UP_AXIS).cross(this.tmpDir).normalize();
-          this.tmpQuat.setFromAxisAngle(this.tmpAxis, stepDist / Math.max(0.5, radius));
-          this.mirrorBuddy.ballVisual.shell.quaternion.premultiply(this.tmpQuat);
-          this.mirrorBuddy.avatarMesh.position.set(
-            this.mirrorBuddy.position.x - (mdx / mDist) * (radius + 1.4),
-            0,
-            this.mirrorBuddy.position.z - (mdz / mDist) * (radius + 1.4)
-          );
-          this.mirrorBuddy.avatarMesh.rotation.y = Math.atan2(mdx, mdz);
-        }
-      } else {
-        this.mirrorBuddy.retargetTimer = 0;
-      }
-      if (mVisible) {
-        this.mirrorBuddy.ballVisual.root.position.set(
-          this.mirrorBuddy.position.x,
-          0,
-          this.mirrorBuddy.position.z
-        );
-        this.mirrorBuddy.ballVisual.setDiameter(this.mirrorBuddy.ballDiameter);
-        this.mirrorBuddy.ballVisual.updateVisual?.(dt, false);
-      }
-    } else {
-      this.mirrorBuddy.rootGroup.visible = false;
-    }
+    this.mirrorBuddy.rootGroup.visible = false;
 
     // 4. 每 0.8 秒同步南端神兽炫耀大道 5 块邻居基地的树高、全编展示神兽、雪橇进度与荣耀阶梯
     this.baseSyncTimer += dt;
@@ -986,17 +796,15 @@ export class AIAgentsManager {
     if (chargeBoss) {
       const angle = Math.random() * Math.PI * 2;
       agent.targetPos.set(
-        PLAZA_CONFIG.bossPosition.x + Math.cos(angle) * 14,
+        PLAZA_CONFIG.bossPosition.x + Math.cos(angle) * 12,
         0,
-        PLAZA_CONFIG.bossPosition.z + Math.sin(angle) * 14
+        PLAZA_CONFIG.bossPosition.z + Math.sin(angle) * 12
       );
       return;
     }
 
-    // 严格在所属世界 bounds 内高速滚球采集（绝不滞留中心岛出口处）
     const band = getWorldBand(agent.activePlayWorld);
-    const x = band.minX + Math.random() * (band.maxX - band.minX);
-    const z = band.minZ + Math.random() * (band.maxZ - band.minZ);
-    agent.targetPos.set(x, 0, z);
+    const pos = sampleArmTrackWorldPos(agent.armIndex, band.minForward, band.maxForward);
+    agent.targetPos.set(pos.x, 0, pos.z);
   }
 }

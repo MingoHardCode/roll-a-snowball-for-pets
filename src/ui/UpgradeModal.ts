@@ -1,18 +1,19 @@
 import {
   getRebirthMultiplier,
-  getSprintCooldownSec,
+  getSnowballSizeTier,
+  getSpeedTierStats,
   getTreeCoinsMultiplier,
   getTreeHeightMeters,
   getTreeUpgradeCost,
   getUpgradeCost,
-  getUpgradeValue,
-  SNOWBALL_ONLY_UPGRADE_IDS,
+  SNOWBALL_SIZE_TIERS,
   SNOWBALL_UPGRADES,
-  STAMINA_UPGRADE_IDS,
   TREE_UPGRADE_CONFIG,
 } from '../config/upgrades';
+import { WORLDS_CONFIG } from '../config/worlds';
 import type {
   GameStateSnapshot,
+  PlayableWorldId,
   UIActionCallbacks,
   UpgradeId,
   UpgradeTabId,
@@ -46,13 +47,13 @@ export class UpgradeModal {
       this.activeTab,
       Math.floor(snapshot.save.coins),
       up.initialRadiusLevel,
-      up.rollGrowthLevel,
       up.moveSpeedLevel,
-      up.staminaBootsLevel ?? 1,
       snapshot.save.treeLevel,
       snapshot.save.rebirthCount,
+      snapshot.save.currentWorld,
       snapshot.save.firstPopCompleted ? 1 : 0,
       snapshot.save.unlockedWorlds.length,
+      snapshot.save.ownedPasses.includes('pass_c') ? 1 : 0,
     ].join('|');
 
     if (!force && sig === this.lastSig) return;
@@ -64,29 +65,29 @@ export class UpgradeModal {
     const tabsHtml = `
       <div class="modal-tabs">
         <button type="button" class="modal-tab ${this.activeTab === 'snowball' ? 'is-active' : ''}" data-u-tab="snowball">
-          ${UI_ICONS.snowball} 雪球工坊 (左前台)
+          ${UI_ICONS.snowball} L-1 雪球变大 (SIZE)
         </button>
         <button type="button" class="modal-tab ${this.activeTab === 'stamina' ? 'is-active' : ''}" data-u-tab="stamina">
-          ${UI_ICONS.bolt} 人物体力 (右前台)
+          ${UI_ICONS.bolt} R-2 提速猛冲 (SPEED)
         </button>
         <button type="button" class="modal-tab ${this.activeTab === 'tree' ? 'is-active' : ''}" data-u-tab="tree">
-          ${UI_ICONS.upgrade} 圣诞树 & 无损转生 (后方)
+          ${UI_ICONS.upgrade} 许愿树 & 无损转生
         </button>
       </div>
     `;
 
     const bodyHtml =
       this.activeTab === 'snowball'
-        ? this.renderUpgradeCardsTab(snapshot, SNOWBALL_ONLY_UPGRADE_IDS)
+        ? this.renderSnowballSizeTab(snapshot)
         : this.activeTab === 'stamina'
-          ? this.renderUpgradeCardsTab(snapshot, STAMINA_UPGRADE_IDS)
+          ? this.renderSpeedTab(snapshot)
           : this.renderTreeTab(snapshot);
 
     containerEl.innerHTML = `
       <div class="modal-header modal-header--green">
         <div>
-          <h2 class="modal-title rbx-stroke-sm">${UI_ICONS.upgrade} 雪球工坊 · 圣诞树增高 & 无损转生</h2>
-          <div class="modal-subtitle">当前金币：${UI_ICONS.coinSm} ${formatCompactNumber(snapshot.save.coins)} · 圣诞树高度 ${curTreeH}m</div>
+          <h2 class="modal-title rbx-stroke-sm">${UI_ICONS.upgrade} 前院双摊强化 · 许愿树与无损转生</h2>
+          <div class="modal-subtitle">当前金币：${UI_ICONS.coinSm} ${formatCompactNumber(snapshot.save.coins)} · 许愿树高度 ${curTreeH}m</div>
         </div>
         <button type="button" class="modal-close-btn" data-close="1">${UI_ICONS.closeX}</button>
       </div>
@@ -102,41 +103,38 @@ export class UpgradeModal {
 
   private renderRoadmap(snapshot: GameStateSnapshot): string {
     const step1Done = snapshot.save.firstPopCompleted;
-    const totalSnowLv =
-      snapshot.save.upgrades.initialRadiusLevel +
-      snapshot.save.upgrades.rollGrowthLevel +
-      snapshot.save.upgrades.moveSpeedLevel +
-      (snapshot.save.upgrades.staminaBootsLevel ?? 1);
-    const step2Done = totalSnowLv >= 6;
+    const step2Done =
+      snapshot.save.upgrades.initialRadiusLevel >= 2 ||
+      snapshot.save.upgrades.moveSpeedLevel >= 2;
     const step3Done = snapshot.save.rebirthCount >= 1 || snapshot.save.treeLevel >= 25;
     const step4Done = snapshot.save.unlockedWorlds.length >= 2;
 
     const steps = [
       {
         num: '1',
-        title: '滚粘回盘炸金',
-        desc: '粘宠触发 Sticky Fever',
+        title: '滚雪球粘金蛋',
+        desc: '滚至 MAX! 回 59m 黄金靶盘砸奖',
         done: step1Done,
         current: !step1Done,
       },
       {
         num: '2',
-        title: '雪球3维强化',
-        desc: '滚更快、更早粘大宠',
+        title: 'L-1 / R-2 双摊强化',
+        desc: '变大撞碎 118m/170m 冰墙 & 加速猛冲',
         done: step2Done,
         current: step1Done && !step2Done,
       },
       {
         num: '3',
-        title: '圣诞树Lv.25转生',
-        desc: '永久+100%金币 & +1槽',
+        title: '许愿树 Lv.25 转生',
+        desc: '永久 +100% 金币 & +1 槽位',
         done: step3Done,
         current: step2Done && !step3Done,
       },
       {
         num: '4',
-        title: '闯进下世界(7折)',
-        desc: '6x→48x→300x 产值暴涨',
+        title: 'L-4 切换主题赛道',
+        desc: '6x -> 48x -> 300x 产值飙升',
         done: step4Done,
         current: step3Done && !step4Done,
       },
@@ -157,52 +155,182 @@ export class UpgradeModal {
     `;
   }
 
-  private renderUpgradeCardsTab(snapshot: GameStateSnapshot, upgradeIds: UpgradeId[]): string {
-    const up = snapshot.save.upgrades;
-    const levelLookup: Record<UpgradeId, number> = {
-      initial_radius: up.initialRadiusLevel,
-      roll_growth: up.rollGrowthLevel,
-      move_speed: up.moveSpeedLevel,
-      stamina_boots: up.staminaBootsLevel ?? 1,
-    };
+  private getNextWallMilestoneText(
+    snapshot: GameStateSnapshot,
+    currentLv: number,
+    curMaxCap: number,
+    nextMaxCap: number
+  ): string {
+    const wid: PlayableWorldId =
+      snapshot.save.currentWorld === 'plaza' ? 'w1' : snapshot.save.currentWorld;
+    const walls = [
+      ...(WORLDS_CONFIG[wid]?.fragileWalls ?? WORLDS_CONFIG.w1.fragileWalls ?? []),
+    ].sort((a, b) => a.requiredDiameter - b.requiredDiameter);
 
-    const getVal = (id: UpgradeId, level: number): number =>
-      id === 'stamina_boots' ? getSprintCooldownSec(level) : getUpgradeValue(id, level);
+    const nextWall = walls.find((w) => w.requiredDiameter > curMaxCap + 0.01);
+    if (nextWall) {
+      const distM = Math.round(Math.abs(nextWall.position.z));
+      const unlockTier = SNOWBALL_SIZE_TIERS.find(
+        (t) => t.maxSizeCap >= nextWall.requiredDiameter - 0.01
+      );
+      if (unlockTier && unlockTier.level === currentLv + 1) {
+        return `升 Lv.${unlockTier.level} 即可正面撞碎 ${distM}m 冰墙 (${nextWall.requiredDiameter.toFixed(1)}m)!`;
+      }
+      if (unlockTier) {
+        return `目标 Lv.${unlockTier.level} (上限 ${unlockTier.maxSizeCap.toFixed(1)}m) 可正面撞碎 ${distM}m 冰墙 (${nextWall.requiredDiameter.toFixed(1)}m)`;
+      }
+    }
 
-    const cards = upgradeIds
-      .map((uid) => {
-        const cfg = SNOWBALL_UPGRADES[uid];
-        const lv = levelLookup[uid];
-        const isMax = lv >= cfg.maxLevel;
-        const cost = getUpgradeCost(uid, lv);
-        const curVal = getVal(uid, lv);
-        const nextVal = isMax ? curVal : getVal(uid, lv + 1);
-        const canAfford = !isMax && snapshot.save.coins >= cost;
+    if (currentLv < SNOWBALL_UPGRADES.initial_radius.maxLevel) {
+      return `本赛道冰墙已全破! 升 Lv.${currentLv + 1} 冲击 ${nextMaxCap.toFixed(1)}m 巨球 & NE Boss 擂台`;
+    }
+    return '已达 10.0m 巅峰巨球! 全世界冰墙与 Boss 一撞即碎!';
+  }
 
-        return `
-          <div class="rbx-card ${canAfford ? 'is-equipped' : ''}">
-            <div style="display:flex;align-items:center;justify-content:space-between;">
-              <span class="rbx-tag" style="background:#bae6fd;color:#075985;">Lv.${lv}/${cfg.maxLevel}</span>
-              <span style="font-size:12px;font-weight:900;color:#166534;" class="rbx-num">
-                ${curVal}${safeText(cfg.unitLabel)}${isMax ? ' (MAX)' : ` → ${nextVal}${safeText(cfg.unitLabel)}`}
-              </span>
+  private renderSnowballSizeTab(snapshot: GameStateSnapshot): string {
+    const maxLv = SNOWBALL_UPGRADES.initial_radius.maxLevel;
+    const lv = Math.max(1, Math.min(maxLv, snapshot.save.upgrades.initialRadiusLevel));
+    const isMax = lv >= maxLv;
+    const curTier = getSnowballSizeTier(lv);
+    const nextTier = isMax ? curTier : getSnowballSizeTier(lv + 1);
+    const cost = getUpgradeCost('initial_radius', lv);
+    const canAfford = !isMax && snapshot.save.coins >= cost;
+    const hasPassC = snapshot.save.ownedPasses.includes('pass_c');
+
+    const curCarry = hasPassC ? Math.round(curTier.baseCarryCap * 1.5) : curTier.baseCarryCap;
+    const nextCarry = hasPassC ? Math.round(nextTier.baseCarryCap * 1.5) : nextTier.baseCarryCap;
+    const milestoneText = this.getNextWallMilestoneText(
+      snapshot,
+      lv,
+      curTier.maxSizeCap,
+      nextTier.maxSizeCap
+    );
+
+    return `
+      <div class="upgrade-hero-card ${canAfford ? 'is-affordable' : ''}">
+        <div class="upgrade-hero-head">
+          <div class="upgrade-hero-title-wrap">
+            <span class="upgrade-stall-badge upgrade-stall-badge--blue">L-1</span>
+            <div>
+              <div class="upgrade-hero-title">L-1 雪球变大 (SIZE)</div>
+              <div class="upgrade-hero-sub">1.2m → 10.0m 连续成长 · 撞墙破关 & 多粘神兽金蛋</div>
             </div>
-            <div style="font-size:15px;font-weight:900;color:#075985;">${safeText(cfg.name)}</div>
-            <div style="font-size:12px;color:#475569;line-height:1.35;">${safeText(cfg.description)}</div>
-            <button
-              type="button"
-              class="rbx-btn ${isMax ? 'rbx-btn--dark' : canAfford ? 'rbx-btn--blue' : 'rbx-btn--red'}"
-              data-buy-upgrade="${cfg.id}"
-              ${isMax || !canAfford ? 'disabled' : ''}
-            >
-              ${isMax ? '已满级' : `${UI_ICONS.coinSm} ${formatCompactNumber(cost)} 升级`}
-            </button>
           </div>
-        `;
-      })
-      .join('');
+          <span class="rbx-tag" style="background:#bae6fd;color:#075985;font-size:13px;padding:4px 12px;">
+            Lv.${lv} / ${maxLv}
+          </span>
+        </div>
 
-    return `<div class="card-grid card-grid--two-col">${cards}</div>`;
+        <div class="upgrade-stats-grid">
+          <div class="upgrade-stat-box">
+            <div class="upgrade-stat-label">最大雪球上限 (MAX)</div>
+            <div class="upgrade-stat-val rbx-num">
+              ${curTier.maxSizeCap.toFixed(1)}m${isMax ? ' (MAX)' : ` → ${nextTier.maxSizeCap.toFixed(1)}m`}
+            </div>
+          </div>
+          <div class="upgrade-stat-box">
+            <div class="upgrade-stat-label">携宠容量 (${hasPassC ? '含 Pass C 1.5x' : '基础上限'})</div>
+            <div class="upgrade-stat-val rbx-num">
+              ${curCarry} 只${isMax ? ' (MAX)' : ` → ${nextCarry} 只`}
+            </div>
+          </div>
+          <div class="upgrade-stat-box">
+            <div class="upgrade-stat-label">出闸起步球径</div>
+            <div class="upgrade-stat-val rbx-num">
+              ${curTier.startDiameter.toFixed(1)}m${isMax ? '' : ` → ${nextTier.startDiameter.toFixed(1)}m`}
+            </div>
+          </div>
+          <div class="upgrade-stat-box">
+            <div class="upgrade-stat-label">外观进化环阶</div>
+            <div class="upgrade-stat-val rbx-num">
+              Tier ${curTier.visualRingTier}${isMax || nextTier.visualRingTier === curTier.visualRingTier ? '' : ` → Tier ${nextTier.visualRingTier}`}
+            </div>
+          </div>
+        </div>
+
+        <div class="upgrade-milestone-pill">
+          ${UI_ICONS.star}
+          <span>${safeText(milestoneText)}</span>
+        </div>
+
+        <button
+          type="button"
+          class="rbx-btn upgrade-hero-cta ${isMax ? 'rbx-btn--dark' : canAfford ? 'rbx-btn--blue' : 'rbx-btn--red'}"
+          data-buy-upgrade="initial_radius"
+          ${isMax || !canAfford ? 'disabled' : ''}
+        >
+          ${isMax ? 'L-1 雪球尺寸已达巅峰 Lv.10' : `${UI_ICONS.coinSm} ${formatCompactNumber(cost)} 升级至 Lv.${lv + 1}`}
+        </button>
+      </div>
+    `;
+  }
+
+  private renderSpeedTab(snapshot: GameStateSnapshot): string {
+    const maxLv = SNOWBALL_UPGRADES.move_speed.maxLevel;
+    const lv = Math.max(1, Math.min(maxLv, snapshot.save.upgrades.moveSpeedLevel));
+    const isMax = lv >= maxLv;
+    const curStats = getSpeedTierStats(lv);
+    const nextStats = isMax ? curStats : getSpeedTierStats(lv + 1);
+    const cost = getUpgradeCost('move_speed', lv);
+    const canAfford = !isMax && snapshot.save.coins >= cost;
+
+    return `
+      <div class="upgrade-hero-card upgrade-hero-card--amber ${canAfford ? 'is-affordable' : ''}">
+        <div class="upgrade-hero-head">
+          <div class="upgrade-hero-title-wrap">
+            <span class="upgrade-stall-badge upgrade-stall-badge--amber">R-2</span>
+            <div>
+              <div class="upgrade-hero-title">R-2 提速猛冲 (SPEED)</div>
+              <div class="upgrade-hero-sub">点按 Space 轻冲磁吸 · 长按蓄力保龄球暴击撞墙 (+0.2m 极限破墙)</div>
+            </div>
+          </div>
+          <span class="rbx-tag" style="background:#fef08a;color:#92400e;font-size:13px;padding:4px 12px;">
+            Lv.${lv} / ${maxLv}
+          </span>
+        </div>
+
+        <div class="upgrade-stats-grid">
+          <div class="upgrade-stat-box">
+            <div class="upgrade-stat-label">推球极速 (Push Speed)</div>
+            <div class="upgrade-stat-val rbx-num">
+              ${curStats.topSpeed.toFixed(1)} m/s${isMax ? ' (MAX)' : ` → ${nextStats.topSpeed.toFixed(1)} m/s`}
+            </div>
+          </div>
+          <div class="upgrade-stat-box">
+            <div class="upgrade-stat-label">猛冲推力 (Dash Impulse)</div>
+            <div class="upgrade-stat-val rbx-num">
+              ${curStats.dashImpulse.toFixed(2)}x${isMax ? '' : ` → ${nextStats.dashImpulse.toFixed(2)}x`}
+            </div>
+          </div>
+          <div class="upgrade-stat-box">
+            <div class="upgrade-stat-label">猛冲冷却 (Dash CD)</div>
+            <div class="upgrade-stat-val rbx-num">
+              ${curStats.dashCooldownSec.toFixed(2)}s${isMax ? ' (MIN)' : ` → ${nextStats.dashCooldownSec.toFixed(2)}s`}
+            </div>
+          </div>
+          <div class="upgrade-stat-box">
+            <div class="upgrade-stat-label">吸附磁力延展</div>
+            <div class="upgrade-stat-val rbx-num">
+              +${curStats.magnetRadiusBonus.toFixed(1)}m${isMax ? '' : ` → +${nextStats.magnetRadiusBonus.toFixed(1)}m`}
+            </div>
+          </div>
+        </div>
+
+        <div class="upgrade-milestone-pill upgrade-milestone-pill--amber">
+          ${UI_ICONS.bolt}
+          <span>长按猛冲蓄力满格松手，向前打出保龄球暴击 STRIKE! 横扫逃跑金蛋并加速破墙!</span>
+        </div>
+
+        <button
+          type="button"
+          class="rbx-btn upgrade-hero-cta ${isMax ? 'rbx-btn--dark' : canAfford ? 'rbx-btn--gold' : 'rbx-btn--red'}"
+          data-buy-upgrade="move_speed"
+          ${isMax || !canAfford ? 'disabled' : ''}
+        >
+          ${isMax ? 'R-2 提速猛冲已达巅峰 Lv.10' : `${UI_ICONS.coinSm} ${formatCompactNumber(cost)} 升级至 Lv.${lv + 1}`}
+        </button>
+      </div>
+    `;
   }
 
   private renderTreeTab(snapshot: GameStateSnapshot): string {
@@ -221,12 +349,12 @@ export class UpgradeModal {
       <div class="card-grid card-grid--two-col">
         <div class="rbx-card ${canUpgradeTree ? 'is-equipped' : ''}" style="border-color:#16a34a;">
           <div style="display:flex;justify-content:space-between;align-items:center;">
-            <span class="rbx-tag" style="background:#bbf7d0;color:#166534;">基地圣诞树 Lv.${treeLv}/${TREE_UPGRADE_CONFIG.maxLevel}</span>
+            <span class="rbx-tag" style="background:#bbf7d0;color:#166534;">基地许愿树 Lv.${treeLv}/${TREE_UPGRADE_CONFIG.maxLevel}</span>
             <span style="font-size:12px;font-weight:900;color:#92400e;">高度：${curTreeH}m</span>
           </div>
-          <div style="font-size:15px;font-weight:900;color:#166534;">圣诞树长高与全局产金加成</div>
+          <div style="font-size:15px;font-weight:900;color:#166534;">许愿树长高与全局产金加成</div>
           <div style="font-size:12px;color:#475569;line-height:1.4;">
-            当前加成：<b>${curTreeMult.toFixed(1)}x 全局金币</b>（每升 1 级 +10% 金币且树身拔节长高 0.45m，全房 6 人肉眼可见）
+            当前加成：<b>${curTreeMult.toFixed(1)}x 全局金币</b>（每升 1 级 +10% 金币且树身拔节长高 0.45m，全房可见）
           </div>
           <button
             type="button"
@@ -234,7 +362,7 @@ export class UpgradeModal {
             data-upgrade-tree="1"
             ${treeIsMax || !canUpgradeTree ? 'disabled' : ''}
           >
-            ${treeIsMax ? '圣诞树已达巅峰' : `升至 Lv.${treeLv + 1} · ${UI_ICONS.coinSm} ${formatCompactNumber(treeCost)}`}
+            ${treeIsMax ? '许愿树已达巅峰' : `升至 Lv.${treeLv + 1} · ${UI_ICONS.coinSm} ${formatCompactNumber(treeCost)}`}
           </button>
         </div>
 
@@ -245,8 +373,8 @@ export class UpgradeModal {
           </div>
           <div style="font-size:15px;font-weight:900;color:#581c87;">神圣无损转生（零痛感暴涨）</div>
           <div style="font-size:12px;color:#475569;line-height:1.45;">
-            需圣诞树达 <b>Lv.${TREE_UPGRADE_CONFIG.rebirthRequiredTreeLevel}</b>（1/3/5 转免费解锁银星转生光环与 1.4x 银座）。<br/>
-            • <b>100% 保留</b> 所有宠物、图鉴、已解锁世界与雪球升级！<br/>
+            需许愿树达 <b>Lv.${TREE_UPGRADE_CONFIG.rebirthRequiredTreeLevel}</b>。<br/>
+            • <b>100% 保留</b> 所有宠物、图鉴、已解锁赛道与 L-1/R-2 升级！<br/>
             • 永久获得 <b>+100% 全局金币</b> & <b>+1 出战槽位</b>！
           </div>
           <button
@@ -255,7 +383,7 @@ export class UpgradeModal {
             data-rebirth-tree="1"
             ${canRebirth ? '' : 'disabled'}
           >
-            ${canRebirth ? '立即无损转生 (+100% & +1槽位)' : `需圣诞树 Lv.${TREE_UPGRADE_CONFIG.rebirthRequiredTreeLevel} (当前 Lv.${treeLv})`}
+            ${canRebirth ? '立即无损转生 (+100% & +1槽位)' : `需许愿树 Lv.${TREE_UPGRADE_CONFIG.rebirthRequiredTreeLevel} (当前 Lv.${treeLv})`}
           </button>
         </div>
       </div>
@@ -283,8 +411,8 @@ export class UpgradeModal {
         if (ok) {
           this.onToast(
             id === 'move_speed' || id === 'stamina_boots'
-              ? '人物体力与冲刺属性升级成功！'
-              : '雪球属性升级成功！',
+              ? 'R-2 提速猛冲 (SPEED) 升级成功！'
+              : 'L-1 雪球变大 (SIZE) 升级成功！',
             'success'
           );
         }
@@ -294,7 +422,7 @@ export class UpgradeModal {
     containerEl.querySelector('[data-upgrade-tree]')?.addEventListener('click', () => {
       const ok = this.callbacks.onUpgradeTree();
       if (ok) {
-        this.onToast('圣诞树拔节长高！全局金币倍率提升！', 'success');
+        this.onToast('许愿树拔节长高！全局金币倍率提升！', 'success');
       }
     });
 

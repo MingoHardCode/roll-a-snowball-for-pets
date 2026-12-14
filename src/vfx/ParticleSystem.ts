@@ -70,9 +70,10 @@ interface PooledPopup {
   isCritical: boolean;
 }
 
-const SPHERE_POOL_SIZE = 440;
-const SHARD_POOL_SIZE = 320;
-const COIN_POOL_SIZE = 160;
+const SPHERE_POOL_SIZE = 112;
+const SHARD_POOL_SIZE = 92;
+const COIN_POOL_SIZE = 52;
+// Total pooled particles = 256 (< 260 active budget)
 const POPUP_POOL_SIZE = 26;
 const AURORA_BEAM_COUNT = 10;
 const MAX_SCHEDULED_FIREWORKS = 24;
@@ -1683,6 +1684,153 @@ export class ParticleSystem {
       });
     }
     this.emitCoinFountain({ x: pos.x, y: pos.y + 4, z: pos.z }, 36, 1.8);
+  }
+
+  /**
+   * V6.6 当前活跃粒子总数（严格 < 260 预算上限）
+   */
+  public getActiveParticleCount(): number {
+    return this.sphereMesh.count + this.shardMesh.count + this.coinMesh.count;
+  }
+
+  /**
+   * V6.6 保龄球蓄力猛冲 STRIKE! 爆发粒子（星芒碎片 + 冲击波 + 跳字）
+   */
+  public emitBowlingStrikeBurst(pos: Vec3, strikeCount = 1, chargePct = 1): void {
+    const clampedCharge = Math.max(0.25, Math.min(1, chargePct));
+    const count = this.scaledCount(Math.min(26, 12 + Math.max(0, strikeCount) * 3), 6);
+
+    for (let i = 0; i < count; i++) {
+      const angle = (i / count) * Math.PI * 2 + Math.random() * 0.25;
+      const speed = (8 + Math.random() * 7) * (0.75 + clampedCharge * 0.45);
+      const isShard = i % 2 === 0;
+      this.spawnParticle(isShard ? 'shard' : 'sphere', {
+        x: pos.x + Math.cos(angle) * 0.65,
+        y: pos.y + 0.65,
+        z: pos.z + Math.sin(angle) * 0.65,
+        vx: Math.cos(angle) * speed,
+        vy: 4.5 + Math.random() * 5.5,
+        vz: Math.sin(angle) * speed,
+        colorHex: i % 3 === 0 ? 0xfacc15 : i % 3 === 1 ? 0x38bdf8 : 0xffffff,
+        scaleStart: isShard ? 0.85 : 0.68,
+        scaleEnd: 0.04,
+        maxLife: 0.62 + Math.random() * 0.24,
+        gravity: 12,
+        ax: isShard ? 1.45 : 1,
+        ay: isShard ? 0.55 : 1,
+        az: isShard ? 1.45 : 1,
+      });
+    }
+
+    if (strikeCount >= 2) {
+      this.emitCoinFountain(pos, Math.min(12, 4 + strikeCount * 2), 1.05);
+    }
+
+    const label =
+      strikeCount >= 3
+        ? `MEGA STRIKE x${strikeCount}!`
+        : strikeCount >= 1
+          ? 'STRIKE!'
+          : 'SLAM!';
+    this.showPopup(label, { x: pos.x, y: pos.y + 2.0, z: pos.z }, '#facc15', true, 1.32);
+  }
+
+  /**
+   * V6.6 神秘金蛋破壳爆发粒子（蛋壳碎片 + 稀有度光辉）
+   */
+  public emitMysteryEggCrackBurst(
+    pos: Vec3,
+    rarityColorHex = '#facc15',
+    isRareOrAbove = false
+  ): void {
+    this._color.set(rarityColorHex);
+    const tintHex = this._color.getHex();
+    const count = this.scaledCount(isRareOrAbove ? 26 : 18, 8);
+
+    for (let i = 0; i < count; i++) {
+      const angle = (i / count) * Math.PI * 2 + Math.random() * 0.3;
+      const speed = (isRareOrAbove ? 7.2 : 5.2) + Math.random() * 4.5;
+      const isShell = i % 2 === 0;
+      this.spawnParticle(isShell ? 'shard' : 'sphere', {
+        x: pos.x + Math.cos(angle) * 0.4,
+        y: pos.y + 1.1,
+        z: pos.z + Math.sin(angle) * 0.4,
+        vx: Math.cos(angle) * speed,
+        vy: 6.0 + Math.random() * 5.8,
+        vz: Math.sin(angle) * speed,
+        colorHex: isShell ? (i % 4 === 0 ? 0xfef08a : 0xffffff) : tintHex,
+        scaleStart: isShell ? 0.72 : 0.58,
+        scaleEnd: 0.04,
+        maxLife: 0.75 + Math.random() * 0.28,
+        gravity: 10.5,
+        bounce: 0.25,
+        ax: isShell ? 1.35 : 1,
+        ay: isShell ? 0.6 : 1,
+        az: isShell ? 1.35 : 1,
+      });
+    }
+  }
+
+  /**
+   * V6.6 赛道 10 秒神庙跑酷道具拾取光环爆发
+   */
+  public emitPowerUpPickupBurst(pos: Vec3, colorHex = '#38bdf8', label?: string): void {
+    this._color.set(colorHex);
+    const tintHex = this._color.getHex();
+    const count = this.scaledCount(20, 8);
+
+    for (let i = 0; i < count; i++) {
+      const angle = (i / count) * Math.PI * 2;
+      const speed = 4.2 + Math.random() * 3.8;
+      this.spawnParticle(i % 2 === 0 ? 'shard' : 'sphere', {
+        x: pos.x + Math.cos(angle) * 0.9,
+        y: pos.y + 0.8,
+        z: pos.z + Math.sin(angle) * 0.9,
+        vx: Math.cos(angle) * speed,
+        vy: 5.5 + Math.random() * 4.5,
+        vz: Math.sin(angle) * speed,
+        colorHex: i % 3 === 0 ? 0xffffff : tintHex,
+        scaleStart: 0.68,
+        scaleEnd: 0.04,
+        maxLife: 0.68 + Math.random() * 0.22,
+        gravity: 5.5,
+      });
+    }
+
+    if (label) {
+      this.showPopup(label, { x: pos.x, y: pos.y + 2.1, z: pos.z }, colorHex, true, 1.25);
+    }
+  }
+
+  /**
+   * V6.6 冰墙受击裂纹飞溅火星（轻撞提示或极限破墙前奏）
+   */
+  public emitWallCrackSparks(pos: Vec3, colorHex = '#7dd3fc', intensity = 1.0): void {
+    this._color.set(colorHex);
+    const tintHex = this._color.getHex();
+    const count = this.scaledCount(Math.round(14 * Math.max(0.5, Math.min(1.5, intensity))), 5);
+
+    for (let i = 0; i < count; i++) {
+      const angle = (Math.random() - 0.5) * Math.PI * 1.4;
+      const speed = (6 + Math.random() * 8) * Math.max(0.6, intensity);
+      this.spawnParticle('shard', {
+        x: pos.x + (Math.random() - 0.5) * 2.4,
+        y: pos.y + 0.8 + Math.random() * 1.8,
+        z: pos.z + (Math.random() - 0.5) * 0.8,
+        vx: Math.sin(angle) * speed,
+        vy: 3.5 + Math.random() * 5.5,
+        vz: Math.cos(angle) * speed * 0.6,
+        colorHex: i % 3 === 0 ? 0xffffff : i % 2 === 0 ? tintHex : 0xfef08a,
+        scaleStart: 0.62,
+        scaleEnd: 0.05,
+        maxLife: 0.5 + Math.random() * 0.25,
+        gravity: 16,
+        bounce: 0.35,
+        ax: 1.2,
+        ay: 0.7,
+        az: 1.2,
+      });
+    }
   }
 
   /**

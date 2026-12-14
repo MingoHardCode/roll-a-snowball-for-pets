@@ -522,7 +522,12 @@ export class LiveOpsManager {
         return `${POTIONS_CONFIG[pid].name} x${cnt}`;
       }
       case 'species': {
-        const spId = sector.speciesId ?? 'w1_dino';
+        let spId = sector.speciesId ?? 'w1_golden_reindeer';
+        const candidateSp = getPetSpecies(spId);
+        // V6.6 铁律：转盘/L-3 宝箱绝不产出尚未通过赛道探索解锁的 40 核心图鉴物种
+        if (!candidateSp.isSpecial && !this.save.discoveredSpeciesIds.includes(spId)) {
+          spId = 'w1_golden_reindeer';
+        }
         const mut: MutationType = sector.speciesMutation ?? 'aurora';
         const res = this.pets.addPet(spId, mut);
         this.maybeRecordPetDiscovery(spId, mut, res.isNewDiscovery);

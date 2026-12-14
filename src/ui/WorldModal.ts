@@ -59,7 +59,7 @@ export class WorldModal {
       <div class="rbx-card is-highlight" style="gap:8px;">
         <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;">
           <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
-            <span class="rbx-tag" style="background:${escapeHtml(plazaCfg.themeAccentColor)};color:#1e293b;">中心半弧大厅 · 全服共享</span>
+            <span class="rbx-tag" style="background:${escapeHtml(plazaCfg.themeAccentColor)};color:#1e293b;">十字中央环岛 · 全服共享</span>
             <span style="font-size:16px;font-weight:900;color:#92400e;">${safeText(plazaCfg.name)}</span>
           </div>
           <span style="font-size:12px;font-weight:900;color:#9f1239;">
@@ -67,11 +67,11 @@ export class WorldModal {
           </span>
         </div>
         <div style="font-size:12px;color:#475569;">
-          中心半弧大厅直连 W1 北极雪坡；东侧暖心篝火圈 (+${PLAZA_CONFIG.afkPerStackBonus * 100}%/min) & 50m 巨型大嘴 Boss 战区 · 西侧 3D Top-3 领奖台 · 0.6s 空降炮直达 W2–W4 独立宽阔浮岛
+          十字中央环岛市集 + 4 臂开放前院直连自家动态主题赛道；NE 45° 木桥通往大嘴 Boss 独立擂台 · L-4 路牌一键切换 W1–W4 赛道主题
         </div>
         <div style="display:flex;gap:8px;flex-wrap:wrap;">
           <button type="button" class="rbx-btn rbx-btn--sm rbx-btn--gold" data-return-hub="1">
-            ${UI_ICONS.home} 0秒回中心大厅 · 基地
+            ${UI_ICONS.home} 0秒回前院 · 出生点
           </button>
           <button
             type="button"
@@ -79,10 +79,10 @@ export class WorldModal {
             data-switch-world="plaza"
             ${isInPlaza ? 'disabled' : ''}
           >
-            ${isInPlaza ? '当前已在广场区' : '0秒瞬移篝火/Boss区'}
+            ${isInPlaza ? '当前已在十字广场' : '0秒瞬移中央环岛'}
           </button>
           <button type="button" class="rbx-btn rbx-btn--sm rbx-btn--red" data-join-boss="1">
-            ${snapshot.boss.active ? '立刻合撞 50m Boss' : '召唤 / 前往 Boss 战区'}
+            ${snapshot.boss.active ? '立刻合撞大嘴 Boss' : '召唤 / 前往 Boss 擂台'}
           </button>
         </div>
       </div>
@@ -131,7 +131,7 @@ export class WorldModal {
         ? `
           <div class="world-hitchhike-wrap">
             <div class="world-hitchhike-host">
-              同服玩家 ${escapeHtml(hostNeighbor.displayName)} 正在此浮岛刷宠
+              同服玩家 ${escapeHtml(hostNeighbor.displayName)} 正在此主题赛道刷宠
             </div>
             <button
               type="button"
@@ -139,7 +139,7 @@ export class WorldModal {
               data-hitchhike-world="${w.id}"
               data-hitchhike-host="${escapeHtml(hostNeighbor.displayName)}"
             >
-              ${UI_ICONS.cannon} 免费蹭车空降 (领 1.5x 红包)
+              ${UI_ICONS.cannon} 免费蹭车前往 (领 1.5x 红包)
             </button>
           </div>
         `
@@ -177,8 +177,8 @@ export class WorldModal {
     containerEl.innerHTML = `
       <div class="modal-header">
         <div>
-          <h2 class="modal-title rbx-stroke-sm">${UI_ICONS.world} 星际浮岛 · 中心半弧大厅 & 4 大世界</h2>
-          <div class="modal-subtitle">中心半弧大厅直连 W1 + 0.6s 空降炮直达 W2–W4 独立宽阔浮岛</div>
+          <h2 class="modal-title rbx-stroke-sm">${UI_ICONS.world} 4 大主题赛道 · 十字玩具广场切换台</h2>
+          <div class="modal-subtitle">L-4 路牌切换 Arm 0 赛道主题 (W1–W4) · 1.2m–10.0m 连续变大闯关</div>
         </div>
         <button type="button" class="modal-close-btn" data-close="1">${UI_ICONS.closeX}</button>
       </div>

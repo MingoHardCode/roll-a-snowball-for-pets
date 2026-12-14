@@ -2,6 +2,10 @@ export {
   PetFactory,
   createPetMesh,
   createPetMeshById,
+  createMysteryEggCritterMesh,
+  createTrackPowerUpMesh,
+  attachReadabilityRing,
+  setReadabilityRingState,
   animatePet,
   type CreatePetMeshOptions,
 } from './PetFactory';
@@ -18,6 +22,7 @@ export {
   TopGifterStatueHandle,
   Top3PodiumHandle,
   type BaseInteractiveStationPositions,
+  type BaseStationWorldPositions,
   type BaseSignboardOptions,
   type BaseVisualUpdateInput,
   type Top3PodiumEntry,

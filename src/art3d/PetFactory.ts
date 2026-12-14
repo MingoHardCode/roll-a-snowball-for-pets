@@ -6,7 +6,9 @@ import type {
   PetAnimMode,
   PetSkeletonId,
   PetSpecies,
+  RarityTier,
   SizeTier,
+  TrackPowerUpId,
 } from '../shared/types';
 
 export interface CreatePetMeshOptions {
@@ -73,6 +75,26 @@ const SHARED_CONTACT_SHADOW_MAT = markSharedMat(
     color: '#0f172a',
     transparent: true,
     opacity: 0.22,
+    depthWrite: false,
+  })
+);
+
+const SHARED_READABILITY_RING_GEO = markSharedGeo(new THREE.RingGeometry(0.76, 1.0, 24));
+const SHARED_READABILITY_GREEN_MAT = markSharedMat(
+  new THREE.MeshBasicMaterial({
+    color: '#22c55e',
+    transparent: true,
+    opacity: 0.88,
+    side: THREE.DoubleSide,
+    depthWrite: false,
+  })
+);
+const SHARED_READABILITY_RED_MAT = markSharedMat(
+  new THREE.MeshBasicMaterial({
+    color: '#ef4444',
+    transparent: true,
+    opacity: 0.82,
+    side: THREE.DoubleSide,
     depthWrite: false,
   })
 );
@@ -1326,6 +1348,87 @@ export function animatePet(mesh: THREE.Object3D, dt: number, mode: PetAnimMode):
     if (rig.tailGroup) {
       rig.tailGroup.rotation.y = Math.sin(t * 22) * 0.72;
     }
+  } else if (mode === 'panic') {
+    rig.dizzyGroup.visible = false;
+    const panicFreq = 18;
+    rig.bodyGroup.position.y = Math.abs(Math.sin(t * panicFreq)) * 0.22;
+    rig.bodyGroup.rotation.z = Math.sin(t * panicFreq) * 0.18;
+    rig.bodyGroup.rotation.x = -0.06;
+    rig.headGroup.rotation.z = Math.sin(t * 20) * 0.22;
+    rig.headGroup.rotation.y = Math.sin(t * 14) * 0.45;
+
+    for (const limb of rig.limbs) {
+      const phaseShift = (limb.isFront ? 0 : Math.PI) + (limb.side > 0 ? 0 : Math.PI);
+      limb.pivot.rotation.x = Math.sin(t * panicFreq + phaseShift) * 1.05;
+      limb.pivot.rotation.z = limb.side * 0.22;
+    }
+    for (const w of rig.wings) {
+      w.pivot.rotation.z = w.baseRotZ + Math.sin(t * 24) * 0.75 * w.side;
+    }
+    if (rig.tailGroup) {
+      rig.tailGroup.rotation.y = Math.sin(t * 18) * 0.6;
+    }
+  } else if (mode === 'sleep') {
+    rig.dizzyGroup.visible = false;
+    const breath = Math.sin(t * 1.8);
+    rig.bodyGroup.position.y = breath * 0.03;
+    rig.bodyGroup.rotation.z = breath * 0.03;
+    rig.bodyGroup.rotation.x = 0.14;
+    rig.headGroup.rotation.z = 0.08 * breath;
+    rig.headGroup.rotation.y = 0;
+    rig.headGroup.rotation.x = 0.34 + breath * 0.06;
+
+    for (const limb of rig.limbs) {
+      limb.pivot.rotation.x = limb.isFront ? -0.35 : 0.35;
+      limb.pivot.rotation.z = limb.side * 0.12;
+    }
+    for (const w of rig.wings) {
+      w.pivot.rotation.z = w.baseRotZ * 0.4;
+    }
+    if (rig.tailGroup) {
+      rig.tailGroup.rotation.y = breath * 0.08;
+    }
+  } else if (mode === 'slap') {
+    rig.dizzyGroup.visible = false;
+    const slapFreq = 16;
+    rig.bodyGroup.position.y = Math.abs(Math.sin(t * slapFreq)) * 0.28;
+    rig.bodyGroup.rotation.z = Math.sin(t * slapFreq) * 0.35;
+    rig.bodyGroup.rotation.x = -0.18;
+    rig.headGroup.rotation.z = -Math.sin(t * slapFreq) * 0.28;
+    rig.headGroup.rotation.y = Math.cos(t * slapFreq) * 0.35;
+    rig.headGroup.rotation.x = 0;
+
+    for (const limb of rig.limbs) {
+      limb.pivot.rotation.x = limb.isFront ? -1.1 + Math.sin(t * slapFreq) * 0.9 : Math.sin(t * 10) * 0.4;
+      limb.pivot.rotation.z = limb.side * 0.48;
+    }
+    for (const w of rig.wings) {
+      w.pivot.rotation.z = w.baseRotZ + Math.sin(t * 20) * 0.9 * w.side;
+    }
+    if (rig.tailGroup) {
+      rig.tailGroup.rotation.y = Math.sin(t * 16) * 0.55;
+    }
+  } else if (mode === 'trip') {
+    rig.dizzyGroup.visible = true;
+    rig.dizzyGroup.rotation.y += dt * 8.5;
+    rig.bodyGroup.position.y = 0.18 + Math.abs(Math.sin(t * 14)) * 0.08;
+    rig.bodyGroup.rotation.x = 0.95 + Math.sin(t * 16) * 0.14;
+    rig.bodyGroup.rotation.z = Math.sin(t * 12) * 0.28;
+    rig.headGroup.rotation.x = 0;
+    rig.headGroup.rotation.z = Math.sin(t * 18) * 0.3;
+    rig.headGroup.rotation.y = Math.cos(t * 12) * 0.25;
+
+    for (let i = 0; i < rig.limbs.length; i++) {
+      const limb = rig.limbs[i]!;
+      limb.pivot.rotation.x = Math.sin(t * 22 + i * 1.5) * 1.1;
+      limb.pivot.rotation.z = limb.side * 0.35;
+    }
+    for (const w of rig.wings) {
+      w.pivot.rotation.z = w.baseRotZ + Math.sin(t * 22) * 0.7 * w.side;
+    }
+    if (rig.tailGroup) {
+      rig.tailGroup.rotation.y = Math.sin(t * 18) * 0.6;
+    }
   } else if (mode === 'run') {
     rig.dizzyGroup.visible = false;
     const runFreq = 11;
@@ -1333,6 +1436,7 @@ export function animatePet(mesh: THREE.Object3D, dt: number, mode: PetAnimMode):
     rig.bodyGroup.rotation.z = Math.sin(t * runFreq) * 0.07;
     rig.bodyGroup.rotation.x = 0.08;
     rig.headGroup.rotation.z = 0;
+    rig.headGroup.rotation.x = 0;
     rig.headGroup.rotation.y = Math.sin(t * 4) * 0.08;
 
     for (const limb of rig.limbs) {
@@ -1354,6 +1458,7 @@ export function animatePet(mesh: THREE.Object3D, dt: number, mode: PetAnimMode):
     rig.bodyGroup.rotation.z = Math.sin(t * 2.1) * 0.05;
     rig.bodyGroup.rotation.x = 0;
     rig.headGroup.rotation.z = Math.sin(t * 2.1) * 0.08;
+    rig.headGroup.rotation.x = 0;
     rig.headGroup.rotation.y = Math.sin(t * 1.4) * 0.22;
 
     for (const limb of rig.limbs) {
@@ -1415,6 +1520,181 @@ export function animatePet(mesh: THREE.Object3D, dt: number, mode: PetAnimMode):
   }
 }
 
+export function attachReadabilityRing(mesh: THREE.Object3D, radius = 0.95): void {
+  const existing = mesh.userData.readabilityRing as THREE.Mesh | undefined;
+  if (existing) {
+    existing.scale.setScalar(radius);
+    existing.visible = true;
+    return;
+  }
+  const ring = new THREE.Mesh(SHARED_READABILITY_RING_GEO, SHARED_READABILITY_GREEN_MAT);
+  ring.rotation.x = -Math.PI / 2;
+  ring.position.y = 0.05;
+  ring.scale.setScalar(radius);
+  ring.castShadow = false;
+  ring.receiveShadow = false;
+  ring.userData.sharedResource = true;
+  mesh.add(ring);
+  mesh.userData.readabilityRing = ring;
+}
+
+export function setReadabilityRingState(mesh: THREE.Object3D, canCatch: boolean): void {
+  const ring = mesh.userData.readabilityRing as THREE.Mesh | undefined;
+  if (!ring) return;
+  const targetMat = canCatch ? SHARED_READABILITY_GREEN_MAT : SHARED_READABILITY_RED_MAT;
+  if (ring.material !== targetMat) {
+    ring.material = targetMat;
+  }
+}
+
+export function createMysteryEggCritterMesh(rarityTier: RarityTier): THREE.Group {
+  const palette: Record<RarityTier, { shell: string; spot: string; glow: string }> = {
+    common: { shell: '#fef9c3', spot: '#38bdf8', glow: '#bae6fd' },
+    uncommon: { shell: '#dcfce7', spot: '#22c55e', glow: '#4ade80' },
+    rare: { shell: '#dbeafe', spot: '#3b82f6', glow: '#38bdf8' },
+    epic: { shell: '#f3e8ff', spot: '#a855f7', glow: '#e879f9' },
+    legendary: { shell: '#fef08a', spot: '#f59e0b', glow: '#facc15' },
+    mythic: { shell: '#ffe4e6', spot: '#f43f5e', glow: '#facc15' },
+  };
+  const colors = palette[rarityTier] ?? palette.rare;
+  const shellMat = makeMat(colors.shell, 'normal', colors.glow, 0.35);
+  const spotMat = makeMat(colors.spot, 'normal', colors.glow, 0.25);
+  const footMat = makeMat('#fb923c', 'normal', undefined, 0.45);
+  const goldMat = makeMat('#facc15', 'normal', '#f59e0b', 0.2);
+
+  const root = new THREE.Group();
+  root.name = `mystery_egg_${rarityTier}`;
+
+  const bodyGroup = new THREE.Group();
+  const headGroup = new THREE.Group();
+  bodyGroup.add(headGroup);
+  root.add(bodyGroup);
+
+  const eggMesh = makePart(sharedGeos.smoothSphere, shellMat, 0.92, 1.18, 0.92, 0, 0.68, 0);
+  const bandRing = makePart(sharedGeos.torus, spotMat, 0.86, 0.86, 0.42, 0, 0.68, 0, Math.PI / 2, 0, 0);
+  bodyGroup.add(eggMesh, bandRing);
+
+  for (let i = 0; i < 4; i++) {
+    const ang = (i / 4) * Math.PI * 2 + 0.4;
+    const spot = makePart(
+      sharedGeos.smoothSphere,
+      spotMat,
+      0.24,
+      0.24,
+      0.16,
+      Math.cos(ang) * 0.4,
+      0.86 - (i % 2) * 0.34,
+      Math.sin(ang) * 0.4
+    );
+    bodyGroup.add(spot);
+  }
+
+  headGroup.position.set(0, 0.72, 0.16);
+  addCuteEyes(headGroup, 0.04, 0.3, 0.14, 0.09, true);
+
+  if (rarityTier === 'legendary' || rarityTier === 'mythic') {
+    const crown = makePart(sharedGeos.cone, goldMat, 0.34, 0.34, 0.34, 0, 0.62, -0.14);
+    headGroup.add(crown);
+  }
+
+  const limbs: LimbRig[] = [];
+  for (const s of [-1, 1] as const) {
+    const footPivot = new THREE.Group();
+    footPivot.position.set(s * 0.22, 0.16, 0.06);
+    const foot = makePart(sharedGeos.box, footMat, 0.2, 0.12, 0.3, 0, -0.06, 0.06);
+    footPivot.add(foot);
+    bodyGroup.add(footPivot);
+    limbs.push({ pivot: footPivot, side: s, isFront: false, baseRotX: 0, baseRotZ: 0 });
+  }
+
+  const dizzyGroup = new THREE.Group();
+  dizzyGroup.position.set(0, 0.78, -0.1);
+  for (let i = 0; i < 3; i++) {
+    const ang = (i / 3) * Math.PI * 2;
+    dizzyGroup.add(
+      makePart(
+        sharedGeos.octa,
+        dizzyStarMat,
+        0.16,
+        0.16,
+        0.16,
+        Math.cos(ang) * 0.38,
+        0,
+        Math.sin(ang) * 0.38
+      )
+    );
+  }
+  dizzyGroup.visible = false;
+  headGroup.add(dizzyGroup);
+
+  const contactShadow = new THREE.Mesh(SHARED_CONTACT_SHADOW_GEO, SHARED_CONTACT_SHADOW_MAT);
+  contactShadow.rotation.x = -Math.PI / 2;
+  contactShadow.position.y = 0.02;
+  contactShadow.userData.sharedResource = true;
+  root.add(contactShadow);
+
+  const rig: PetRigData = {
+    skeleton: 'penguin',
+    mutation: rarityTier === 'mythic' ? 'aurora' : rarityTier === 'legendary' ? 'gold' : 'normal',
+    bodyGroup,
+    headGroup,
+    dizzyGroup,
+    wings: [],
+    limbs,
+    rgbBulbs: [],
+    auroraMats: [],
+    contactShadow,
+    phase: Math.random() * Math.PI * 2,
+    baseBodyY: 0,
+    elapsed: 0,
+  };
+  root.userData.petRig = rig;
+  root.userData.isMysteryEgg = true;
+  root.userData.rarityTier = rarityTier;
+  return root;
+}
+
+export function createTrackPowerUpMesh(id: TrackPowerUpId): THREE.Group {
+  const root = new THREE.Group();
+  root.name = `track_powerup_${id}`;
+
+  const colorMap: Record<TrackPowerUpId, { main: string; accent: string }> = {
+    super_magnet: { main: '#22d3ee', accent: '#ef4444' },
+    turbo_rocket: { main: '#f97316', accent: '#fde047' },
+    golden_fever: { main: '#facc15', accent: '#fb7185' },
+  };
+  const cfg = colorMap[id];
+  const mainMat = makeMat(cfg.main, 'normal', cfg.main, 0.22);
+  const accentMat = makeMat(cfg.accent, 'normal', cfg.accent, 0.25);
+  const whiteMat = makeMat('#fffdf7', 'normal', undefined, 0.35);
+
+  const padRing = makePart(sharedGeos.torus, mainMat, 2.2, 2.2, 0.6, 0, 0.14, 0, Math.PI / 2, 0, 0);
+  const crate = makePart(sharedGeos.box, whiteMat, 1.35, 1.1, 1.35, 0, 0.62, 0);
+  const strap = makePart(sharedGeos.box, mainMat, 1.42, 0.32, 1.42, 0, 0.62, 0);
+  root.add(padRing, crate, strap);
+
+  const iconGroup = new THREE.Group();
+  iconGroup.position.y = 1.85;
+  if (id === 'super_magnet') {
+    const arch = makePart(sharedGeos.torus, accentMat, 1.15, 1.15, 0.5, 0, 0.1, 0, 0, 0, Math.PI);
+    const tipL = makePart(sharedGeos.box, whiteMat, 0.28, 0.34, 0.28, -0.52, -0.15, 0);
+    const tipR = makePart(sharedGeos.box, whiteMat, 0.28, 0.34, 0.28, 0.52, -0.15, 0);
+    iconGroup.add(arch, tipL, tipR);
+  } else if (id === 'turbo_rocket') {
+    const body = makePart(sharedGeos.cylinder, mainMat, 0.48, 1.2, 0.48, 0, 0, 0, 0.35, 0, -0.35);
+    const nose = makePart(sharedGeos.cone, accentMat, 0.54, 0.55, 0.54, 0.2, 0.72, 0.2, 0.35, 0, -0.35);
+    iconGroup.add(body, nose);
+  } else {
+    const starA = makePart(sharedGeos.octa, mainMat, 1.1, 1.1, 1.1, 0, 0.1, 0);
+    const starRing = makePart(sharedGeos.torus, accentMat, 1.45, 1.45, 0.4, 0, 0.1, 0, Math.PI / 3, 0.4, 0);
+    iconGroup.add(starA, starRing);
+  }
+  root.add(iconGroup);
+  root.userData.powerUpId = id;
+  root.userData.iconGroup = iconGroup;
+  return root;
+}
+
 export class PetFactory {
   static createPetMesh(species: PetSpecies, options?: CreatePetMeshOptions): THREE.Group {
     return createPetMesh(species, options);
@@ -1422,6 +1702,22 @@ export class PetFactory {
 
   static createPetMeshById(speciesId: string, options?: CreatePetMeshOptions): THREE.Group {
     return createPetMeshById(speciesId, options);
+  }
+
+  static createMysteryEggCritterMesh(rarityTier: RarityTier): THREE.Group {
+    return createMysteryEggCritterMesh(rarityTier);
+  }
+
+  static createTrackPowerUpMesh(id: TrackPowerUpId): THREE.Group {
+    return createTrackPowerUpMesh(id);
+  }
+
+  static attachReadabilityRing(mesh: THREE.Object3D, radius?: number): void {
+    attachReadabilityRing(mesh, radius);
+  }
+
+  static setReadabilityRingState(mesh: THREE.Object3D, canCatch: boolean): void {
+    setReadabilityRingState(mesh, canCatch);
   }
 
   static animatePet(mesh: THREE.Object3D, dt: number, mode: PetAnimMode): void {

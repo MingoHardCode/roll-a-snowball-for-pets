@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import type { PlayableWorldId, Vec3, WorldConfig, WorldId } from '../shared/types';
+import type { ArmIndex, PlayableWorldId, Vec3, WorldConfig, WorldId } from '../shared/types';
 import { HOME_BASE_PLOTS, WORLDS_CONFIG } from '../config/worlds';
 import { createSkyDome, type SkyDomeHandle } from '../art3d';
 
@@ -15,6 +15,7 @@ export interface UnifiedContinentAdapter {
   ensureFloatingIsland?(worldId: PlayableWorldId): void;
   unloadFloatingIslandsExcept?(keepWorldId: PlayableWorldId | null): void;
   updateVisibilityForWorld?(activeWorldId: WorldId): void;
+  setArmWorldTheme?(armIndex: ArmIndex, worldId: PlayableWorldId): void;
 }
 
 /**
@@ -33,6 +34,7 @@ export class WorldManager {
   private readonly skyDome: SkyDomeHandle;
   private readonly worldGroups = new Map<WorldId, THREE.Group>();
   private activeWorldId: WorldId = 'w1';
+  private activeArm0WorldId: PlayableWorldId = 'w1';
   private lastVisibilityWorldId: WorldId | null = null;
 
   // 光照平滑插值状态
@@ -107,9 +109,10 @@ export class WorldManager {
     if (!handle.root.parent) {
       this.scene.add(handle.root);
     }
+    handle.setArmWorldTheme?.(0, this.activeArm0WorldId);
     handle.updateVisibilityForWorld?.(this.activeWorldId);
     this.lastVisibilityWorldId = this.activeWorldId;
-    handle.updateVisibilityForZ(113);
+    handle.updateVisibilityForZ(-46.5);
   }
 
   /**
@@ -133,43 +136,37 @@ export class WorldManager {
     return this.activeWorldId;
   }
 
+  public getActiveArm0WorldId(): PlayableWorldId {
+    return this.activeArm0WorldId;
+  }
+
   public getActiveWorldConfig(): WorldConfig {
     return WORLDS_CONFIG[this.activeWorldId];
   }
 
   /**
-   * 玩家跨过中心岛区域边界时，原地无瞬移平滑过渡天空、雾效与光照
+   * 玩家在十字大陆跨区移动时，原地平滑同步当前区域标记与统一明亮昼光
    */
   public setActiveZoneWithoutTeleport(worldId: WorldId): boolean {
     if (this.activeWorldId === worldId) return false;
-    const prevWorld = this.activeWorldId;
     this.activeWorldId = worldId;
-
-    const isFloatingSwap =
-      Boolean(WORLDS_CONFIG[worldId].isFloatingIsland) ||
-      Boolean(WORLDS_CONFIG[prevWorld]?.isFloatingIsland);
-    if (isFloatingSwap) {
-      if (worldId === 'w2' || worldId === 'w3' || worldId === 'w4') {
-        this.unifiedContinent?.ensureFloatingIsland?.(worldId);
-        this.unifiedContinent?.unloadFloatingIslandsExcept?.(worldId);
-      } else {
-        this.unifiedContinent?.unloadFloatingIslandsExcept?.(null);
-      }
-      this.applyLightingImmediate(worldId);
-    } else {
-      this.beginLightingTransition(worldId);
-    }
+    this.beginLightingTransition(worldId);
     this.unifiedContinent?.updateVisibilityForWorld?.(worldId);
     this.lastVisibilityWorldId = worldId;
     return true;
   }
 
   /**
-   * 快捷传送到指定主题区出生点或自定义局部偏移（含浮岛按需加载/卸载与纯净天空切换）
+   * V6.6 动态切换 Arm 0 赛道主题并将玩家传送到 Arm 0 Zone B (0, 1.5, -46.5) 朝北 (-Z)
    */
   public switchWorld(worldId: WorldId, customLocalOffset?: Vec3): WorldSwitchResult {
     const prevWorld = this.activeWorldId;
     this.activeWorldId = worldId;
+
+    if (worldId !== 'plaza') {
+      this.activeArm0WorldId = worldId;
+      this.unifiedContinent?.setArmWorldTheme?.(0, worldId);
+    }
 
     const cfg = WORLDS_CONFIG[worldId];
     const offset = customLocalOffset ?? cfg.spawnOffset;
@@ -181,21 +178,11 @@ export class WorldManager {
 
     this.sunFocusPos.set(spawnPosition.x, 0, spawnPosition.z);
 
-    if (worldId === 'w2' || worldId === 'w3' || worldId === 'w4') {
-      this.unifiedContinent?.ensureFloatingIsland?.(worldId);
-      this.unifiedContinent?.unloadFloatingIslandsExcept?.(worldId);
-    } else {
-      this.unifiedContinent?.unloadFloatingIslandsExcept?.(null);
-    }
     this.unifiedContinent?.updateVisibilityForWorld?.(worldId);
     this.lastVisibilityWorldId = worldId;
     this.unifiedContinent?.updateVisibilityForZ(spawnPosition.z);
 
-    const isFloatingTransition =
-      Boolean(cfg.isFloatingIsland) || Boolean(WORLDS_CONFIG[prevWorld]?.isFloatingIsland);
-    if (isFloatingTransition) {
-      this.applyLightingImmediate(worldId);
-    } else if (prevWorld !== worldId) {
+    if (prevWorld !== worldId) {
       this.beginLightingTransition(worldId);
     }
 

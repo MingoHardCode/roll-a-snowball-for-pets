@@ -14,7 +14,11 @@ export type ShakePreset =
   | 'cannon_launch'
   | 'gong_boom'
   | 'disco_drop'
-  | 'stick_rare';
+  | 'stick_rare'
+  | 'bowling_strike'
+  | 'egg_crack'
+  | 'powerup_pickup'
+  | 'wall_crack';
 
 interface ActiveSquash {
   target: THREE.Object3D;
@@ -40,6 +44,10 @@ const SHAKE_PRESET_TRAUMA: Record<ShakePreset, number> = {
   boss_hit: 0.38,
   pinata_pop: 0.58,
   boss_explode: 0.92,
+  bowling_strike: 0.52,
+  egg_crack: 0.42,
+  powerup_pickup: 0.28,
+  wall_crack: 0.30,
 };
 
 /**
@@ -95,9 +103,9 @@ export class JuiceEffects {
   // 屏幕震动状态
   private trauma = 0;
   private shakeTime = 0;
-  private shakeDecayPerSec = 1.85;
-  private maxOffset = 0.85;
-  private maxRollRad = 0.024;
+  private shakeDecayPerSec = 3.6;
+  private maxOffset = 0.28;
+  private maxRollRad = 0;
   private readonly currentShakeOffset: Vec3 = { x: 0, y: 0, z: 0 };
   private currentShakeRoll = 0;
   private readonly appliedCameraOffset = new THREE.Vector3();
@@ -210,6 +218,25 @@ export class JuiceEffects {
   }
 
   /**
+   * V6.6 保龄球猛冲撞击组合反馈（微震 + Q弹 + 可选 60ms Hitstop）
+   */
+  public triggerBowlingImpact(isStrike = true): void {
+    this.triggerShake(isStrike ? 'bowling_strike' : 'bounce_land');
+    this.triggerBallSquash(isStrike ? 0.34 : 0.22, 0.28);
+    if (isStrike) {
+      this.triggerHitstop(0.06);
+    }
+  }
+
+  /**
+   * V6.6 神秘金蛋破壳震动与弹跳反馈
+   */
+  public triggerEggCrackJuice(isRare = false): void {
+    this.triggerShake('egg_crack');
+    this.triggerBallSquash(isRare ? 0.36 : 0.25, 0.32);
+  }
+
+  /**
    * 返回经过微顿帧调制后的逻辑 dt
    */
   public consumeEffectiveDt(rawDt: number): number {
@@ -255,8 +282,8 @@ export class JuiceEffects {
       this.currentShakeRoll = 0;
     }
 
-    // 2. 平滑插值 FOV 拉伸
-    const lerpSpeed = this.targetFovOffset > this.currentFovOffset ? 10 : 6.5;
+    // 2. 平滑插值 FOV 拉伸（柔和防晕动）
+    const lerpSpeed = this.targetFovOffset > this.currentFovOffset ? 5 : 4.5;
     const alpha = 1 - Math.exp(-lerpSpeed * safeDt);
     this.currentFovOffset += (this.targetFovOffset - this.currentFovOffset) * alpha;
     if (Math.abs(this.targetFovOffset - this.currentFovOffset) < 0.01) {
