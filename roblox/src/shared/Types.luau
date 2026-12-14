@@ -58,6 +58,11 @@ export type DevProductId =
 	| "skin_tropical_resort"
 	| "skin_pastel_cyber"
 	| "skin_festive_newyear"
+	| "dev_wheel_spin_1"
+	| "dev_wheel_spin_10"
+	| "dev_potion_coins_2x"
+	| "dev_potion_luck_2x"
+	| "dev_potion_growth_2x"
 
 export type ShopSkuId = PassId | DevProductId
 
@@ -94,6 +99,64 @@ export type PurchaseAuditEntry = {
 	grantedAt: number,
 }
 
+export type ParticlesQuality = "low" | "medium" | "high"
+
+export type ShakePreset =
+	"none"
+	| "soft"
+	| "medium"
+	| "heavy"
+	| "fragile_break"
+	| "cashout_pop"
+	| "boss_hit"
+	| "boss_stomp"
+	| "fever_start"
+	| "mega_sticky"
+	| "portal_warp"
+	| "meteor_impact"
+	| "easter_egg"
+
+export type VfxCueId =
+	"pet_stick"
+	| "candy_pickup"
+	| "cashout_pop"
+	| "fragile_break"
+	| "fever_burst"
+	| "boss_hit"
+	| "boss_defeat"
+	| "portal_warp"
+	| "yard_upgrade"
+	| "wheel_win"
+	| "server_event"
+	| "easter_egg"
+
+export type ServerEventId = "gold_rain" | "aurora_party" | "wish_star"
+
+export type TrialVoucherId = "portable_beam" | "super_magnet"
+
+export type PotionId = "coins_2x" | "luck_2x" | "growth_2x"
+
+export type TrialPetState = {
+	speciesId: string,
+	expiresAt: number,
+}
+
+export type SnowballState = {
+	mode: LocomotionMode,
+	diameter: number,
+	attachedCount: number,
+	feverRemainingSec: number,
+	armIndex: ArmIndex?,
+}
+
+export type BossState = {
+	isActive: boolean,
+	hp: number,
+	maxHp: number,
+	cycleRemainingSec: number,
+	topDamagerUserId: number?,
+}
+
 export type SaveMeta = {
 	ProcessedPurchaseIds: { string },
 	PurchaseAuditLog: { PurchaseAuditEntry },
@@ -124,6 +187,13 @@ export type PlayerSaveData = {
 	autoMeltEnabled: boolean,
 	spinTickets: number,
 	feastExpBonus: number,
+	lastSeenAt: number,
+	freeSpinNextAt: number,
+	trialVouchers: { [string]: number },
+	trialPet: TrialPetState?,
+	potionInventory: { [string]: number },
+	activePotionEndsAt: { [string]: number },
+	discoveredEasterEggIds: { string },
 	Meta: SaveMeta,
 }
 
@@ -152,6 +222,7 @@ export type StateSnapshot = {
 	totalRobuxSpent: number,
 	currentWorld: WorldId,
 	unlockedWorlds: { PlayableWorldId },
+	armIndex: ArmIndex?,
 	yardShowcaseLevel: number,
 	activeYardSkin: YardSkinId,
 	ownedYardSkins: { YardSkinId },
@@ -160,7 +231,40 @@ export type StateSnapshot = {
 	starterPackPurchased: boolean,
 	treeLevel: number,
 	rebirthCount: number,
+	upgrades: UpgradeLevels,
+	pets: { OwnedPet },
+	petCount: number,
+	discoveredSpeciesIds: { string },
+	maxStarSpeciesIds: { string },
+	autoRollEnabled: boolean,
+	autoMeltEnabled: boolean,
+	spinTickets: number,
+	freeSpinNextAt: number,
+	feastExpBonus: number,
+	lastSeenAt: number,
+	trialVouchers: { [string]: number },
+	trialPet: TrialPetState?,
+	potionInventory: { [string]: number },
+	activePotionEndsAt: { [string]: number },
+	discoveredEasterEggIds: { string },
+	snowball: SnowballState?,
+	activeServerEvents: { [string]: number }?,
 	policy: PolicySnapshot,
+}
+
+export type PetsUpdatePayload = {
+	pets: { OwnedPet },
+	discoveredSpeciesIds: { string },
+	maxStarSpeciesIds: { string },
+}
+
+export type VfxSfxCuePayload = {
+	cueId: string,
+	worldPos: { number }?,
+	intensity: number?,
+	comboCount: number?,
+	shakePreset: ShakePreset?,
+	sourceUserId: number?,
 }
 
 return table.freeze({})

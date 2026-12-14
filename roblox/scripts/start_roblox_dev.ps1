@@ -5,7 +5,8 @@
 param(
     [switch]$BuildOnly,
     [switch]$LaunchStudio,
-    [switch]$ServeRojo
+    [switch]$ServeRojo,
+    [switch]$ForceOverwrite
 )
 
 $ErrorActionPreference = "Stop"
@@ -13,14 +14,33 @@ $RobloxRoot = Split-Path -Parent $PSScriptRoot
 $PlacePath = Join-Path $RobloxRoot "RollASnowball_Dev.rbxlx"
 $ProjectJson = Join-Path $RobloxRoot "default.project.json"
 
+function Test-PlaceHasMeshParts {
+    param([string]$Path)
+    if (-not (Test-Path $Path)) {
+        return $false
+    }
+    return [bool](Select-String -Path $Path -Pattern '<Item class="MeshPart"' -SimpleMatch -Quiet)
+}
+
 Push-Location $RobloxRoot
 try {
-    Write-Host "=== Building Unified Roblox Dev Place ===" -ForegroundColor Cyan
-    & rojo build $ProjectJson -o $PlacePath
-    if ($LASTEXITCODE -ne 0) {
-        throw "rojo build failed with exit code $LASTEXITCODE"
+    $shouldBuild = $BuildOnly -or $ForceOverwrite -or (-not (Test-Path $PlacePath)) -or (-not $ServeRojo)
+    if ($shouldBuild) {
+        if ((Test-PlaceHasMeshParts -Path $PlacePath) -and (-not $ForceOverwrite)) {
+            Write-Host "[BLOCKED] Existing $PlacePath already contains imported MeshPart assets (<Item class=`"MeshPart`")." -ForegroundColor Red
+            Write-Host "          Refusing to overwrite Studio scene assets! Use '-ServeRojo' for live Rojo sync, or pass '-ForceOverwrite' to force rebuild." -ForegroundColor Yellow
+            exit 1
+        }
+
+        Write-Host "=== Building Unified Roblox Dev Place ===" -ForegroundColor Cyan
+        & rojo build $ProjectJson -o $PlacePath
+        if ($LASTEXITCODE -ne 0) {
+            throw "rojo build failed with exit code $LASTEXITCODE"
+        }
+        Write-Host "[OK] Built unified place: $PlacePath" -ForegroundColor Green
+    } else {
+        Write-Host "[SKIP] Keeping existing $PlacePath (use -BuildOnly / -ForceOverwrite to rebuild)." -ForegroundColor DarkGray
     }
-    Write-Host "[OK] Built unified place: $PlacePath" -ForegroundColor Green
 
     if ($BuildOnly -and -not $LaunchStudio -and -not $ServeRojo) {
         exit 0

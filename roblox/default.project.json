@@ -37,10 +37,11 @@
       "$className": "Lighting",
       "$ignoreUnknownInstances": true,
       "$properties": {
-        "Brightness": 2.85,
-        "ClockTime": 14.5,
+        "Brightness": 2.55,
+        "ClockTime": 14.2,
+        "ExposureCompensation": -0.04,
         "GlobalShadows": true,
-        "ShadowSoftness": 0.28
+        "ShadowSoftness": 0.24
       }
     },
     "ReplicatedStorage": {
@@ -57,7 +58,35 @@
       },
       "Assets": {
         "$className": "Folder",
-        "$ignoreUnknownInstances": true
+        "$ignoreUnknownInstances": true,
+        "Pets": {
+          "$className": "Folder",
+          "$ignoreUnknownInstances": true
+        },
+        "Candies": {
+          "$className": "Folder",
+          "$ignoreUnknownInstances": true
+        },
+        "Stalls": {
+          "$className": "Folder",
+          "$ignoreUnknownInstances": true
+        },
+        "Props": {
+          "$className": "Folder",
+          "$ignoreUnknownInstances": true
+        },
+        "VFX": {
+          "$className": "Folder",
+          "$ignoreUnknownInstances": true
+        },
+        "Audio": {
+          "$className": "Folder",
+          "$ignoreUnknownInstances": true
+        },
+        "Materials": {
+          "$className": "Folder",
+          "$ignoreUnknownInstances": true
+        }
       },
       "Remotes": {
         "$className": "Folder",
@@ -73,11 +102,43 @@
       },
       "TrackThemes": {
         "$className": "Folder",
-        "$ignoreUnknownInstances": true
+        "$ignoreUnknownInstances": true,
+        "W1": {
+          "$className": "Folder",
+          "$ignoreUnknownInstances": true
+        },
+        "W2": {
+          "$className": "Folder",
+          "$ignoreUnknownInstances": true
+        },
+        "W3": {
+          "$className": "Folder",
+          "$ignoreUnknownInstances": true
+        },
+        "W4": {
+          "$className": "Folder",
+          "$ignoreUnknownInstances": true
+        }
       },
       "YardStageModels": {
         "$className": "Folder",
-        "$ignoreUnknownInstances": true
+        "$ignoreUnknownInstances": true,
+        "Stage1_Plots": {
+          "$className": "Folder",
+          "$ignoreUnknownInstances": true
+        },
+        "Stage2_Terraces": {
+          "$className": "Folder",
+          "$ignoreUnknownInstances": true
+        },
+        "Stage2_Skins": {
+          "$className": "Folder",
+          "$ignoreUnknownInstances": true
+        },
+        "Stage3_SkyIslands": {
+          "$className": "Folder",
+          "$ignoreUnknownInstances": true
+        }
       },
       "SceneManifests": {
         "$className": "Folder",

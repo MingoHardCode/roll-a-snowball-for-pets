@@ -8,12 +8,22 @@ local AssetContract = require("../src/shared/AssetContract")
 local AssetFallbackBuilder = require("../src/shared/AssetFallbackBuilder")
 local WorldConfig = require("../src/config/WorldConfig")
 local ShopConfig = require("../src/config/ShopConfig")
+local PetConfig = require("../src/config/PetConfig")
+local UpgradeConfig = require("../src/config/UpgradeConfig")
+local LiveOpsConfig = require("../src/config/LiveOpsConfig")
 
 local SaveCompat = require("../src/server/core/SaveCompat")
 local DataService = require("../src/server/core/DataService")
 local ReceiptProcessor = require("../src/server/core/ReceiptProcessor")
 local PolicyGate = require("../src/server/core/PolicyGate")
 local NetRouter = require("../src/server/core/NetRouter")
+local ArmAllocator = require("../src/server/core/ArmAllocator")
+
+local EconomyService = require("../src/server/services/EconomyService")
+local PetService = require("../src/server/services/PetService")
+local YardService = require("../src/server/services/YardService")
+local TrackService = require("../src/server/services/TrackService")
+local MonetizationService = require("../src/server/services/MonetizationService")
 
 local passed = 0
 local failed = 0
@@ -1248,6 +1258,9 @@ runTest(
 	"6.1 AssetContract, AssetFallbackBuilder (0 Humanoid/Scripts) & WorldConfig invariants",
 	function()
 		expect(WorldConfig.CORE_CODEX_SPECIES_COUNT == 40, "CORE_CODEX_SPECIES_COUNT must be 40")
+		expect(PetConfig.TOTAL_SPECIES_COUNT == 44, "TOTAL_SPECIES_COUNT must be 44")
+		expect(UpgradeConfig.TREE_UPGRADE.maxLevel == 50, "TREE_UPGRADE maxLevel must be 50")
+		expect(LiveOpsConfig.FREE_SPIN_COOLDOWN_SEC == 300, "FREE_SPIN_COOLDOWN_SEC must be 300")
 		expect(WorldConfig.WORLDS.w1.economyTierMultiplier == 1, "W1 multiplier = 1")
 		expect(WorldConfig.WORLDS.w2.economyTierMultiplier == 6, "W2 multiplier = 6")
 		expect(WorldConfig.WORLDS.w3.economyTierMultiplier == 48, "W3 multiplier = 48")
@@ -1281,6 +1294,998 @@ runTest(
 				expect(spec.hasStickAttachment == true, kind .. " must have StickAttachment")
 			end
 		end
+	end
+)
+
+-- ============================================================================
+-- SUITE 7: NetRouter Fail-Closed Unbound Channels & Sprint 1 C2S Fuzzing
+-- ============================================================================
+
+runTest("7.1 NetRouter unbound C2S channel fails closed with UNBOUND_CHANNEL", function()
+	NetRouter.ResetForTests()
+	PolicyGate.ResetForTests()
+	NetRouter.Init({
+		clockFn = function()
+			return 500.0
+		end,
+	})
+
+	local channelsToProbe = {
+		NetContract.C2S.RequestUpgrade,
+		NetContract.C2S.RequestCashoutPop,
+		NetContract.C2S.RequestEquipPet,
+		NetContract.C2S.RequestTrackPickup,
+		NetContract.C2S.RequestUpgradeYard,
+	}
+
+	local samplePayloads: { [string]: any } = {
+		[NetContract.C2S.RequestUpgrade] = { upgradeId = "initial_radius", count = 1 },
+		[NetContract.C2S.RequestCashoutPop] = { clientForward = 58.5 },
+		[NetContract.C2S.RequestEquipPet] = { petUid = "pet_1", slotIndex = 1 },
+		[NetContract.C2S.RequestTrackPickup] = {
+			pickupKind = "candy",
+			worldId = "w1",
+			localForward = 80.0,
+			localLateral = 0.0,
+			entityId = "candy_1",
+		},
+		[NetContract.C2S.RequestUpgradeYard] = { targetLevel = 2 },
+	}
+
+	for idx, ch in ipairs(channelsToProbe) do
+		local ok, reason =
+			NetRouter.DispatchIntent({ UserId = 12000 + idx }, ch, samplePayloads[ch])
+		expect(
+			ok == false and reason == "UNBOUND_CHANNEL",
+			"Unbound channel "
+				.. ch
+				.. " must fail closed with UNBOUND_CHANNEL, got "
+				.. tostring(reason)
+		)
+	end
+end)
+
+runTest("7.2 NetContract rejects malformed/NaN/XSS/out-of-range Sprint 1 C2S payloads", function()
+	NetRouter.ResetForTests()
+	PolicyGate.ResetForTests()
+	NetRouter.Init({
+		clockFn = function()
+			return 600.0
+		end,
+	})
+
+	local handlerCalls = 0
+	for channelName in pairs(NetContract.CHANNELS) do
+		NetRouter.RegisterHandler(channelName, function()
+			handlerCalls += 1
+			return true, nil
+		end)
+	end
+
+	local nan = 0 / 0
+	local fuzzCases: { { uid: number, channel: string, payload: any, label: string } } = {
+		{
+			uid = 12101,
+			channel = NetContract.C2S.RequestEquipPet,
+			payload = { petUid = "../bad_uid", slotIndex = 1 },
+			label = "bad petUid chars",
+		},
+		{
+			uid = 12102,
+			channel = NetContract.C2S.RequestEquipPet,
+			payload = { petUid = "pet_1", slotIndex = 21 },
+			label = "slotIndex > 20",
+		},
+		{
+			uid = 12103,
+			channel = NetContract.C2S.RequestUnequipPet,
+			payload = { petUid = "" },
+			label = "empty unequip petUid",
+		},
+		{
+			uid = 12104,
+			channel = NetContract.C2S.RequestMergePets,
+			payload = { petUids = { "p1", "p1", "p2" } },
+			label = "duplicate petUids in merge",
+		},
+		{
+			uid = 12105,
+			channel = NetContract.C2S.RequestMergePets,
+			payload = { petUids = { "p1", "p2" } },
+			label = "merge with != 3 pets",
+		},
+		{
+			uid = 12106,
+			channel = NetContract.C2S.RequestFeedPet,
+			payload = { petUid = "p1", amount = nan },
+			label = "NaN feed amount",
+		},
+		{
+			uid = 12107,
+			channel = NetContract.C2S.RequestMeltPets,
+			payload = { petUids = {} },
+			label = "empty melt list",
+		},
+		{
+			uid = 12108,
+			channel = NetContract.C2S.RequestUpgradeTree,
+			payload = { count = 99 },
+			label = "tree upgrade count > 10",
+		},
+		{
+			uid = 12109,
+			channel = NetContract.C2S.RequestTrackPickup,
+			payload = {
+				pickupKind = "gold_hack",
+				worldId = "w1",
+				localForward = 90.0,
+				localLateral = 0,
+				entityId = "candy_1",
+			},
+			label = "invalid pickupKind",
+		},
+		{
+			uid = 12110,
+			channel = NetContract.C2S.RequestTrackPickup,
+			payload = {
+				pickupKind = "candy",
+				worldId = "w1",
+				localForward = 30.0,
+				localLateral = 0,
+				entityId = "candy_1",
+			},
+			label = "pickup localForward out of bounds (<58)",
+		},
+		{
+			uid = 12111,
+			channel = NetContract.C2S.RequestBreakFragileWall,
+			payload = { wallId = "w1_wall_1", localForward = math.huge },
+			label = "+inf wall localForward",
+		},
+		{
+			uid = 12112,
+			channel = NetContract.C2S.RequestBossHit,
+			payload = { clientDiameter = 9999 },
+			label = "boss hit oversized clientDiameter",
+		},
+		{
+			uid = 12113,
+			channel = NetContract.C2S.RequestToggleAutoRoll,
+			payload = { enabled = "yes" },
+			label = "non-boolean autoRoll enabled",
+		},
+		{
+			uid = 12114,
+			channel = NetContract.C2S.RequestToggleAutoMelt,
+			payload = { enabled = 1 },
+			label = "numeric autoMelt enabled",
+		},
+	}
+
+	for _, fc in ipairs(fuzzCases) do
+		local ok, reason = NetRouter.DispatchIntent({ UserId = fc.uid }, fc.channel, fc.payload)
+		expect(
+			ok == false and reason ~= nil,
+			"Sprint 1 fuzz case must reject: " .. fc.label .. " (got ok=true)"
+		)
+	end
+	expect(handlerCalls == 0, "Zero malicious Sprint 1 fuzz payloads may reach any handler")
+end)
+
+-- ============================================================================
+-- SUITE 8: ArmAllocator 4-Player Slot Cap, Janitor Cleanup & Reuse
+-- ============================================================================
+
+runTest("8.1 ArmAllocator assigns 4 arms, rejects 5th player, and reuses released slot", function()
+	ArmAllocator.ResetForTests()
+	ArmAllocator.Init()
+
+	local allocatedEvents: { { uid: number, arm: number } } = {}
+	local releasedEvents: { { uid: number, arm: number } } = {}
+	ArmAllocator.OnArmAllocated:Connect(function(uid: number, arm: number)
+		table.insert(allocatedEvents, { uid = uid, arm = arm })
+	end)
+	ArmAllocator.OnArmReleased:Connect(function(uid: number, arm: number)
+		table.insert(releasedEvents, { uid = uid, arm = arm })
+	end)
+
+	local a0, e0 = ArmAllocator.AllocateArm({ UserId = 101 })
+	local a1, e1 = ArmAllocator.AllocateArm({ UserId = 102 })
+	local a2, e2 = ArmAllocator.AllocateArm({ UserId = 103 })
+	local a3, e3 = ArmAllocator.AllocateArm({ UserId = 104 })
+	expect(a0 == 0 and e0 == nil, "Player 101 -> Arm 0")
+	expect(a1 == 1 and e1 == nil, "Player 102 -> Arm 1")
+	expect(a2 == 2 and e2 == nil, "Player 103 -> Arm 2")
+	expect(a3 == 3 and e3 == nil, "Player 104 -> Arm 3")
+
+	-- Idempotent repeat allocation for existing occupant
+	local a1Again, e1Again = ArmAllocator.AllocateArm(102)
+	expect(a1Again == 1 and e1Again == nil, "Re-allocating player 102 returns existing Arm 1")
+
+	-- 5th player rejected cleanly
+	local a4, e4 = ArmAllocator.AllocateArm({ UserId = 105 })
+	expect(a4 == nil and e4 == "NO_FREE_ARM", "5th player must be rejected with NO_FREE_ARM")
+
+	-- Janitor cleanup hook verification + release Arm 1
+	local janitorCleaned = false
+	local j1 = ArmAllocator.GetPlayerJanitor(102)
+	expect(j1 ~= nil, "Player 102 must have a Janitor")
+	if j1 ~= nil then
+		j1:Add(function()
+			janitorCleaned = true
+		end, true)
+	end
+	expect(ArmAllocator.ReleaseArm(102) == true, "ReleaseArm(102) must return true")
+	expect(janitorCleaned == true, "ReleaseArm must execute Janitor cleanup")
+	expect(ArmAllocator.GetArm(102) == nil, "Player 102 arm must be nil after release")
+	expect(ArmAllocator.GetOccupant(1) == nil, "Arm 1 must be vacant after release")
+
+	-- 5th player now claims freed Arm 1
+	local a4Retry, e4Retry = ArmAllocator.AllocateArm({ UserId = 105 })
+	expect(a4Retry == 1 and e4Retry == nil, "Player 105 must claim freed Arm 1")
+	expect(#allocatedEvents == 5 and #releasedEvents == 1, "Allocation/release signal counts match")
+
+	-- Verify canonical spawn coordinates (46.5m * 4 = 186 studs North -Z for Arm 0)
+	local sx, sy, sz = ArmAllocator.GetSpawnCoordinates(0)
+	expect(
+		approxEqual(sx, 0, 1e-3) and approxEqual(sy, 4.0, 1e-3) and approxEqual(sz, -186.0, 1e-3),
+		"Arm 0 spawn coords = (0, 4, -186) studs"
+	)
+end)
+
+-- ============================================================================
+-- SUITE 9: ReceiptProcessor Anti-Double-Charge Compensation, Wheel, Potion & Pass Robux
+-- ============================================================================
+
+runTest(
+	"9.1 ReceiptProcessor compensates duplicate starter_pack, maxed yard/sky_islands & duplicate skin",
+	function()
+		DataService.ResetForTests()
+		ReceiptProcessor.ResetForTests()
+		PolicyGate.ResetForTests()
+		local adapter, _state = createMockStore()
+
+		DataService.Init({
+			adapter = adapter,
+			isStudio = true,
+			clockFn = function()
+				return 1700010000
+			end,
+			kickFn = function() end,
+		})
+		ReceiptProcessor.Init({
+			clockFn = function()
+				return 1700010000
+			end,
+		})
+
+		local compLog: { { skuId: string, comp: boolean, reason: string? } } = {}
+		ReceiptProcessor.OnPurchaseGranted:Connect(function(_uid, productDef, _d, wasComp, reason)
+			table.insert(compLog, {
+				skuId = productDef.id,
+				comp = wasComp == true,
+				reason = reason,
+			})
+		end)
+
+		local ok, rawData = DataService.LoadPlayer({ UserId = 13001, Name = "CompTester" })
+		expect(ok and rawData ~= nil, "Load CompTester")
+		local data = rawData :: SaveCompat.PlayerSaveData
+
+		-- 1) First starter_pack grants pet + 2500 coins + 600s portable_beam voucher
+		local d1 = ReceiptProcessor.HandleReceipt({
+			PlayerId = 13001,
+			PurchaseId = "rcpt_sp_first",
+			ProductId = ShopConfig.DEV_PRODUCTS.starter_pack.productId,
+		})
+		expect(d1 == ReceiptProcessor.DECISIONS.PurchaseGranted, "First starter_pack granted")
+		expect(data.coins == 2500, "First starter_pack gives 2500 coins")
+		expect(
+			(data.trialVouchers.portable_beam or 0) == 1700010600,
+			"Grants 600s portable_beam voucher"
+		)
+
+		-- 2) Duplicate starter_pack -> NEVER consumes R$ for nothing; grants fallback coins + ticket + exp
+		local coinsBeforeSp2 = data.coins
+		local d2 = ReceiptProcessor.HandleReceipt({
+			PlayerId = 13001,
+			PurchaseId = "rcpt_sp_dup",
+			ProductId = ShopConfig.DEV_PRODUCTS.starter_pack.productId,
+		})
+		expect(
+			d2 == ReceiptProcessor.DECISIONS.PurchaseGranted,
+			"Dup starter_pack granted with comp"
+		)
+		expect(
+			data.coins >= coinsBeforeSp2 + 5000,
+			"Dup starter_pack grants >= 5000 fallback coins"
+		)
+		expect(
+			data.spinTickets == 1 and data.feastExpBonus == 300,
+			"Dup starter_pack grants ticket & exp"
+		)
+
+		-- 3) Maxed yard_level_min (already Lv.6 buying Lv.3 & Lv.6 deeds) -> grants coins + exp + spinTickets
+		data.yardShowcaseLevel = 6
+		local ticketsBeforeYard = data.spinTickets
+		local d3 = ReceiptProcessor.HandleReceipt({
+			PlayerId = 13001,
+			PurchaseId = "rcpt_yard_s1_dup",
+			ProductId = ShopConfig.DEV_PRODUCTS.dev_plot_deed_stage1.productId,
+		})
+		local d4 = ReceiptProcessor.HandleReceipt({
+			PlayerId = 13001,
+			PurchaseId = "rcpt_yard_s2_dup",
+			ProductId = ShopConfig.DEV_PRODUCTS.dev_terrace_upgrade_stage2.productId,
+		})
+		expect(
+			d3 == ReceiptProcessor.DECISIONS.PurchaseGranted
+				and d4 == ReceiptProcessor.DECISIONS.PurchaseGranted,
+			"Maxed yard deeds compensated"
+		)
+		expect(data.spinTickets == ticketsBeforeYard + 3, "79R$ -> +1 ticket, 149R$ -> +2 tickets")
+
+		-- 4) Partial sky_island_all (3 islands already unlocked) -> pro-rata tiered compensation
+		data.unlockedSkyIslands = { "L1", "R1", "L2" }
+		local ticketsBeforePartial = data.spinTickets
+		local coinsBeforePartial = data.coins
+		local d5 = ReceiptProcessor.HandleReceipt({
+			PlayerId = 13001,
+			PurchaseId = "rcpt_sky_partial",
+			ProductId = ShopConfig.DEV_PRODUCTS.dev_sky_chain_bundle.productId,
+		})
+		expect(d5 == ReceiptProcessor.DECISIONS.PurchaseGranted, "Partial sky chain granted")
+		expect(
+			#data.unlockedSkyIslands == 4 and data.yardShowcaseLevel == 10,
+			"All 4 sky islands unlocked & Lv.10"
+		)
+		expect(
+			data.coins > coinsBeforePartial and data.spinTickets == ticketsBeforePartial + 3,
+			"Pro-rata tiered comp granted"
+		)
+
+		-- 5) Fully maxed sky_island_all -> full maxed compensation
+		local ticketsBeforeMaxed = data.spinTickets
+		local d6 = ReceiptProcessor.HandleReceipt({
+			PlayerId = 13001,
+			PurchaseId = "rcpt_sky_maxed",
+			ProductId = ShopConfig.DEV_PRODUCTS.dev_sky_chain_bundle.productId,
+		})
+		expect(
+			d6 == ReceiptProcessor.DECISIONS.PurchaseGranted
+				and data.spinTickets == ticketsBeforeMaxed + 3,
+			"Maxed sky chain comp granted"
+		)
+
+		-- 6) Duplicate yard_skin -> equips + compensates coins + 1 ticket
+		data.ownedYardSkins = { "default", "arctic_xmas" }
+		local ticketsBeforeSkin = data.spinTickets
+		local coinsBeforeSkin = data.coins
+		local d7 = ReceiptProcessor.HandleReceipt({
+			PlayerId = 13001,
+			PurchaseId = "rcpt_skin_dup",
+			ProductId = ShopConfig.DEV_PRODUCTS.skin_arctic_xmas.productId,
+		})
+		expect(d7 == ReceiptProcessor.DECISIONS.PurchaseGranted, "Dup skin granted with comp")
+		expect(data.activeYardSkin == "arctic_xmas", "Dup skin still equipped")
+		expect(
+			data.coins > coinsBeforeSkin and data.spinTickets == ticketsBeforeSkin + 1,
+			"Dup skin grants fallback coins + ticket"
+		)
+
+		expect(#compLog == 7 and compLog[1].comp == false, "First starter_pack not flagged comp")
+		expect(compLog[2].reason == "duplicate_starter_pack_compensated", "Comp reason 2")
+		expect(compLog[3].reason == "yard_level_already_reached_compensated", "Comp reason 3")
+		expect(compLog[5].reason == "sky_chain_partial_compensated", "Comp reason 5")
+		expect(compLog[6].reason == "sky_chain_maxed_compensated", "Comp reason 6")
+		expect(compLog[7].reason == "duplicate_yard_skin_compensated", "Comp reason 7")
+	end
+)
+
+runTest(
+	"9.2 ReceiptProcessor handles wheel_spin (policy-restricted fallback), potion & web Pass Robux sync",
+	function()
+		DataService.ResetForTests()
+		ReceiptProcessor.ResetForTests()
+		PolicyGate.ResetForTests()
+		local adapter, _state = createMockStore()
+
+		DataService.Init({
+			adapter = adapter,
+			isStudio = true,
+			clockFn = function()
+				return 1700011000
+			end,
+			kickFn = function() end,
+		})
+		PolicyGate.Init({
+			clockFn = function()
+				return 1700011000
+			end,
+			getPolicyFn = function(player)
+				if player.UserId == 13101 then
+					return {
+						ArePaidRandomItemsRestricted = true,
+						IsSubjectToChinaPolicies = false,
+						AllowedExternalLinkReferences = {},
+					},
+						nil
+				end
+				return {
+					ArePaidRandomItemsRestricted = false,
+					IsSubjectToChinaPolicies = false,
+					AllowedExternalLinkReferences = {},
+				},
+					nil
+			end,
+		})
+		ReceiptProcessor.Init({
+			clockFn = function()
+				return 1700011000
+			end,
+			sleepFn = function() end,
+			ownsPassFn = function(_uid, gpId)
+				return gpId == ShopConfig.PASSES.pass_b.gamePassId
+					or gpId == ShopConfig.PASSES.pass_d.gamePassId,
+					nil
+			end,
+			maxPassRetries = 1,
+		})
+
+		local okR, dataR = DataService.LoadPlayer({ UserId = 13101, Name = "RestrictedBuyer" })
+		local okU, dataU = DataService.LoadPlayer({ UserId = 13102, Name = "UnrestrictedBuyer" })
+		expect(okR and dataR ~= nil and okU and dataU ~= nil, "Load policy test players")
+		local saveR = dataR :: SaveCompat.PlayerSaveData
+		local saveU = dataU :: SaveCompat.PlayerSaveData
+
+		PolicyGate.FetchPolicyForPlayer({ UserId = 13101 })
+		PolicyGate.FetchPolicyForPlayer({ UserId = 13102 })
+
+		-- Restricted player buying wheel_spin_10 -> 0 spinTickets added; receives deterministic coins + exp
+		local dRes = ReceiptProcessor.HandleReceipt({
+			PlayerId = 13101,
+			PurchaseId = "rcpt_wheel_restricted",
+			ProductId = ShopConfig.DEV_PRODUCTS.dev_wheel_spin_10.productId,
+		})
+		expect(
+			dRes == ReceiptProcessor.DECISIONS.PurchaseGranted,
+			"Restricted wheel fallback granted"
+		)
+		expect(saveR.spinTickets == 0, "Restricted player MUST NOT receive paid spinTickets")
+		expect(
+			saveR.coins >= 249 * 120 and saveR.feastExpBonus >= 249 * 5,
+			"Restricted fallback coins + exp granted"
+		)
+
+		-- Unrestricted player buying wheel_spin_10 + potion -> +10 tickets & +1 coins_2x potion
+		local dUnr = ReceiptProcessor.HandleReceipt({
+			PlayerId = 13102,
+			PurchaseId = "rcpt_wheel_unrestricted",
+			ProductId = ShopConfig.DEV_PRODUCTS.dev_wheel_spin_10.productId,
+		})
+		local dPot = ReceiptProcessor.HandleReceipt({
+			PlayerId = 13102,
+			PurchaseId = "rcpt_potion_coins",
+			ProductId = ShopConfig.DEV_PRODUCTS.dev_potion_coins_2x.productId,
+		})
+		expect(
+			dUnr == ReceiptProcessor.DECISIONS.PurchaseGranted
+				and dPot == ReceiptProcessor.DECISIONS.PurchaseGranted,
+			"Unrestricted wheel + potion granted"
+		)
+		expect(saveU.spinTickets == 10, "Unrestricted wheel_spin_10 grants 10 spinTickets")
+		expect(
+			saveU.potionInventory.coins_2x == 1,
+			"dev_potion_coins_2x increments potionInventory"
+		)
+
+		-- SyncGamePasses adds priceRobux to totalRobuxSpent ONCE (pass_b 199 + pass_d 249 = 448)
+		local spentBeforeSync = saveU.totalRobuxSpent
+		local syncOk1, added1 = ReceiptProcessor.SyncGamePasses(13102)
+		expect(syncOk1 and #added1 == 2, "SyncGamePasses merges 2 web passes")
+		expect(
+			saveU.totalRobuxSpent == spentBeforeSync + 199 + 249,
+			"SyncGamePasses must add web pass priceRobux to totalRobuxSpent"
+		)
+		local syncOk2, added2 = ReceiptProcessor.SyncGamePasses(13102)
+		expect(syncOk2 and #added2 == 0, "2nd SyncGamePasses finds 0 new passes")
+		expect(
+			saveU.totalRobuxSpent == spentBeforeSync + 199 + 249,
+			"Repeated SyncGamePasses MUST NOT double-count totalRobuxSpent"
+		)
+	end
+)
+
+-- ============================================================================
+-- SUITE 10: DataService Async Save Failure Rollback & ProfileStore Envelope Restore
+-- ============================================================================
+
+runTest(
+	"10.1 DataService SaveNow failure rolls back potion/wheel & fires OnPlayerLoaded/Removing",
+	function()
+		DataService.ResetForTests()
+		ReceiptProcessor.ResetForTests()
+		PolicyGate.ResetForTests()
+		local adapter, storeState = createMockStore()
+
+		local lifecycleEvents: { string } = {}
+		DataService.Init({
+			adapter = adapter,
+			isStudio = true,
+			clockFn = function()
+				return 1700012000
+			end,
+			kickFn = function() end,
+		})
+		ReceiptProcessor.Init({
+			clockFn = function()
+				return 1700012000
+			end,
+		})
+
+		DataService.OnPlayerLoaded:Connect(function(p)
+			table.insert(lifecycleEvents, "loaded:" .. tostring(p.UserId))
+		end)
+		DataService.OnPlayerRemoving:Connect(function(p)
+			table.insert(lifecycleEvents, "removing:" .. tostring(p.UserId))
+		end)
+
+		local grantedSignalFired = 0
+		ReceiptProcessor.OnPurchaseGranted:Connect(function()
+			grantedSignalFired += 1
+		end)
+
+		local loadOk, rawData = DataService.LoadPlayer({ UserId = 14001, Name = "RollbackAsync" })
+		expect(loadOk and rawData ~= nil, "Player 14001 loaded")
+		local data = rawData :: SaveCompat.PlayerSaveData
+
+		-- Simulate async SaveNow timeout/failure on potion purchase
+		storeState.failNextSave = true
+		local dFail = ReceiptProcessor.HandleReceipt({
+			PlayerId = 14001,
+			PurchaseId = "rcpt_potion_fail",
+			ProductId = ShopConfig.DEV_PRODUCTS.dev_potion_luck_2x.productId,
+		})
+		expect(
+			dFail == ReceiptProcessor.DECISIONS.NotProcessedYet,
+			"Save failure -> NotProcessedYet"
+		)
+		expect((data.potionInventory.luck_2x or 0) == 0, "Potion inventory rolled back")
+		expect(data.totalRobuxSpent == 0, "totalRobuxSpent rolled back")
+		expect(grantedSignalFired == 0, "OnPurchaseGranted must NOT fire when SaveNow fails")
+
+		-- ReleasePlayer fires OnPlayerRemoving
+		expect(DataService.ReleasePlayer(14001) == true, "ReleasePlayer succeeds")
+		expect(
+			#lifecycleEvents == 2
+				and lifecycleEvents[1] == "loaded:14001"
+				and lifecycleEvents[2] == "removing:14001",
+			"Lifecycle signals ordered"
+		)
+	end
+)
+
+runTest(
+	"10.2 DataService RestoreSnapshot unwraps ProfileStore {Data, MetaData} envelope",
+	function()
+		DataService.ResetForTests()
+		local adapter, storeState = createMockStore()
+
+		DataService.Init({
+			adapter = adapter,
+			isStudio = false,
+			clockFn = function()
+				return 1700013000
+			end,
+			kickFn = function() end,
+		})
+
+		local prodStore = DataService.STORE_NAMES.PROD
+		local key = DataService.getPlayerKey(14002)
+		storeState.snapshots[prodStore .. ":" .. key] = {
+			v_env_1 = {
+				Data = {
+					version = 2,
+					coins = 88888,
+					yardShowcaseLevel = 9,
+					unlockedSkyIslands = { "L1", "R1", "L2" },
+				},
+				MetaData = {
+					ProfileCreateTime = 1700000000,
+					SessionLoadCount = 4,
+				},
+				GlobalUpdates = { 0, {} } :: { any },
+			},
+		}
+
+		-- Offline restore unwraps envelope and writes clean save
+		local okOff, dataOff = DataService.RestoreSnapshot(14002, "v_env_1")
+		expect(okOff and dataOff ~= nil, "Offline envelope RestoreSnapshot succeeds")
+		expect((dataOff :: SaveCompat.PlayerSaveData).coins == 88888, "Unwrapped coins == 88888")
+		expect(
+			storeState.backing[prodStore][key].yardShowcaseLevel == 9,
+			"Persisted yardShowcaseLevel == 9"
+		)
+
+		-- Online active restore updates live session & flushes SaveNow (and fails cleanly if SaveNow fails)
+		local okLoad = DataService.LoadPlayer({ UserId = 14002, Name = "OnlineEnv" })
+		expect(okLoad == true, "OnlineEnv loaded")
+		storeState.snapshots[prodStore .. ":" .. key].v_env_2 = {
+			Data = { version = 2, coins = 123456 },
+			MetaData = { SessionLoadCount = 5 },
+		}
+		storeState.failNextSave = true
+		local okOnFail = DataService.RestoreSnapshot(14002, "v_env_2")
+		expect(okOnFail == false, "Online RestoreSnapshot returns false if SaveNow fails")
+
+		local okOnPass, dataOnPass = DataService.RestoreSnapshot(14002, "v_env_2")
+		expect(okOnPass and dataOnPass ~= nil, "Online RestoreSnapshot succeeds on recovery")
+		local liveData = DataService.GetData(14002)
+		expect(liveData ~= nil and liveData.coins == 123456, "Live session updated to 123456 coins")
+	end
+)
+
+-- ============================================================================
+-- SUITE 11: Sprint 1 End-to-End Service Smoke Loops & Anti-Cheat Authority
+-- ============================================================================
+
+local function bootstrapSprint1ServicesForTests(
+	initialNowSec: number,
+	restrictedUserIds: { [number]: boolean }?
+): (MockStoreState, (deltaSec: number) -> number)
+	DataService.ResetForTests()
+	PolicyGate.ResetForTests()
+	ReceiptProcessor.ResetForTests()
+	NetRouter.ResetForTests()
+	ArmAllocator.ResetForTests()
+	EconomyService.ResetForTests()
+	PetService.ResetForTests()
+	YardService.ResetForTests()
+	TrackService.ResetForTests()
+	MonetizationService.ResetForTests()
+
+	local adapter, storeState = createMockStore()
+	local currentNow = initialNowSec
+	local clock = function()
+		return currentNow
+	end
+	local function advanceClock(deltaSec: number): number
+		currentNow += deltaSec
+		return currentNow
+	end
+
+	DataService.Init({
+		adapter = adapter,
+		isStudio = true,
+		clockFn = clock,
+		kickFn = function() end,
+	})
+	PolicyGate.Init({
+		clockFn = clock,
+		getPolicyFn = function(p)
+			local isRestricted = restrictedUserIds ~= nil and restrictedUserIds[p.UserId] == true
+			return {
+				ArePaidRandomItemsRestricted = isRestricted,
+				IsSubjectToChinaPolicies = false,
+				AllowedExternalLinkReferences = {},
+			},
+				nil
+		end,
+	})
+	ReceiptProcessor.Init({
+		clockFn = clock,
+		sleepFn = function() end,
+		ownsPassFn = function()
+			return false, nil
+		end,
+		maxPassRetries = 1,
+	})
+	NetRouter.Init({ clockFn = clock })
+	ArmAllocator.Init()
+	EconomyService.Init({ clockFn = clock })
+	PetService.Init({
+		clockFn = clock,
+		rngFn = function()
+			return 0.5
+		end,
+	})
+	YardService.Init({ clockFn = clock })
+	TrackService.Init({
+		clockFn = clock,
+		rngFn = function()
+			return 0.5
+		end,
+	})
+	MonetizationService.Init({
+		clockFn = clock,
+		rngFn = function()
+			return 0.05
+		end,
+	})
+
+	-- Mirror init.server.luau Start() order (services before DataService.Start)
+	PolicyGate.Start()
+	ReceiptProcessor.Start()
+	NetRouter.Start()
+	ArmAllocator.Start()
+	EconomyService.Start()
+	PetService.Start()
+	YardService.Start()
+	TrackService.Start()
+	MonetizationService.Start()
+	DataService.Start()
+
+	return storeState, advanceClock
+end
+
+runTest(
+	"11.1 EconomyService & YardService smoke loop (upgrades, rebirth, worlds, yard & visit)",
+	function()
+		local nowSec = 1700020000
+		local _storeState, advanceClock = bootstrapSprint1ServicesForTests(nowSec, nil)
+
+		local p1 = { UserId = 15001, Name = "EcoPlayer" }
+		local p2 = { UserId = 15002, Name = "HostPlayer" }
+		local ok1, raw1 = DataService.LoadPlayer(p1)
+		local ok2, raw2 = DataService.LoadPlayer(p2)
+		expect(ok1 and raw1 ~= nil and ok2 and raw2 ~= nil, "Load EcoPlayer & HostPlayer")
+		local d1 = raw1 :: SaveCompat.PlayerSaveData
+		local d2 = raw2 :: SaveCompat.PlayerSaveData
+		d1.coins = 500000
+		d2.yardShowcaseLevel = 5
+
+		expect(
+			ArmAllocator.GetArm(15001) == 0 and ArmAllocator.GetArm(15002) == 1,
+			"Arms 0 & 1 assigned"
+		)
+
+		-- Upgrade snowball initial_radius
+		local upOk = NetRouter.DispatchIntent(
+			p1,
+			NetContract.C2S.RequestUpgrade,
+			{ upgradeId = "initial_radius", count = 2 }
+		)
+		expect(
+			upOk == true and d1.upgrades.initialRadiusLevel == 3,
+			"initial_radius upgraded to Lv.3"
+		)
+
+		-- Rebirth blocked below treeLevel 25, succeeds at 25
+		local rebFail, rebReason = NetRouter.DispatchIntent(p1, NetContract.C2S.RequestRebirth, {})
+		expect(rebFail == false and rebReason == "tree_level_too_low", "Rebirth blocked < Lv.25")
+		d1.treeLevel = 25
+		local rebOk = NetRouter.DispatchIntent(p1, NetContract.C2S.RequestRebirth, {})
+		expect(
+			rebOk == true and d1.treeLevel == 1 and d1.rebirthCount == 1,
+			"Rebirth resets tree & adds +1"
+		)
+
+		-- Unlock & switch world w2
+		local unlOk =
+			NetRouter.DispatchIntent(p1, NetContract.C2S.RequestUnlockWorld, { worldId = "w2" })
+		expect(unlOk == true and d1.currentWorld == "w2", "w2 unlocked and switched")
+		local swOk =
+			NetRouter.DispatchIntent(p1, NetContract.C2S.RequestSwitchWorld, { worldId = "w1" })
+		expect(swOk == true and d1.currentWorld == "w1", "Switched back to w1")
+
+		-- Yard sequential Lv.1 -> Lv.2 succeeds, skipping to Lv.4 rejected
+		local ySkip, ySkipErr =
+			NetRouter.DispatchIntent(p1, NetContract.C2S.RequestUpgradeYard, { targetLevel = 4 })
+		expect(
+			ySkip == false and ySkipErr == "must_upgrade_sequentially",
+			"Skipping yard levels rejected"
+		)
+		local yOk =
+			NetRouter.DispatchIntent(p1, NetContract.C2S.RequestUpgradeYard, { targetLevel = 2 })
+		expect(yOk == true and d1.yardShowcaseLevel == 2, "Yard upgraded to Lv.2")
+
+		-- Yard skin equip validation
+		local skFail, skErr = NetRouter.DispatchIntent(
+			p1,
+			NetContract.C2S.RequestEquipYardSkin,
+			{ skinId = "arctic_xmas" }
+		)
+		expect(skFail == false and skErr == "skin_not_owned", "Unowned skin rejected")
+
+		-- Visit bonus: self rejected, host succeeds, immediate repeat blocked by cooldown
+		local vSelf, vSelfErr =
+			NetRouter.DispatchIntent(p1, NetContract.C2S.RequestVisitBonus, { hostUserId = 15001 })
+		expect(vSelf == false and vSelfErr == "cannot_visit_self", "Self-visit rejected")
+		local coinsBeforeVisit = d1.coins
+		local vOk =
+			NetRouter.DispatchIntent(p1, NetContract.C2S.RequestVisitBonus, { hostUserId = 15002 })
+		expect(
+			vOk == true and d1.coins >= coinsBeforeVisit + 150,
+			"Visit bonus grants >= 150 coins"
+		)
+		-- Advance 2s to refill NetRouter token bucket (burst=2) while remaining inside 15s globalCooldownSec
+		advanceClock(2)
+		local vDup, vDupErr =
+			NetRouter.DispatchIntent(p1, NetContract.C2S.RequestVisitBonus, { hostUserId = 15002 })
+		expect(
+			vDup == false and vDupErr == "visit_global_cooldown",
+			"Immediate repeat visit blocked (got " .. tostring(vDupErr) .. ")"
+		)
+	end
+)
+
+runTest(
+	"11.2 TrackService & PetService smoke loop + RequestCashoutPop ignores forged client coins",
+	function()
+		local nowSec = 1700021000
+		bootstrapSprint1ServicesForTests(nowSec, nil)
+
+		local p = { UserId = 15101, Name = "TrackRunner" }
+		local ok, raw = DataService.LoadPlayer(p)
+		expect(ok and raw ~= nil, "Load TrackRunner")
+		local data = raw :: SaveCompat.PlayerSaveData
+
+		local trackState = TrackService.GetTrackState(15101)
+		expect(trackState ~= nil, "TrackState initialized on arm allocation")
+		local ts = trackState :: TrackService.PlayerTrackState
+		expect(
+			ts.candyCount == 28 and ts.wildPetCount == 28,
+			"ActivePool capped at 28 candies / 28 wild pets"
+		)
+
+		-- Pick up 1 spawned candy -> diameter grows & pool refills to 28
+		local firstCandyId: string? = nil
+		local firstCandy: TrackService.CandyEntity? = nil
+		for id, c in pairs(ts.candies) do
+			firstCandyId = id
+			firstCandy = c
+			break
+		end
+		expect(firstCandyId ~= nil and firstCandy ~= nil, "Found spawned candy")
+		local diamBefore = ts.diameter
+		local pickOk = NetRouter.DispatchIntent(p, NetContract.C2S.RequestTrackPickup, {
+			pickupKind = "candy",
+			worldId = "w1",
+			localForward = (firstCandy :: TrackService.CandyEntity).localForward,
+			localLateral = (firstCandy :: TrackService.CandyEntity).localLateral,
+			entityId = firstCandyId :: string,
+		})
+		expect(
+			pickOk == true and ts.diameter > diamBefore and ts.candyCount == 28,
+			"Candy pickup grows ball & refills to 28"
+		)
+
+		-- Fragile wall check: w1_wall_1 requires 2.2m (rejects small ball, breaks when >= 2.2m)
+		local w1Wall = WorldConfig.WORLDS.w1.fragileWalls[1]
+		local wallFail, wallErr =
+			NetRouter.DispatchIntent(p, NetContract.C2S.RequestBreakFragileWall, {
+				wallId = w1Wall.id,
+				localForward = w1Wall.localForward,
+			})
+		expect(
+			wallFail == false and wallErr == "diameter_too_small",
+			"Fragile wall rejects small ball"
+		)
+		ts.diameter = w1Wall.requiredDiameter + 0.5
+		local wallOk = NetRouter.DispatchIntent(p, NetContract.C2S.RequestBreakFragileWall, {
+			wallId = w1Wall.id,
+			localForward = w1Wall.localForward,
+		})
+		expect(
+			wallOk == true and ts.brokenWalls[w1Wall.id] == true,
+			"Fragile wall breaks when diameter sufficient"
+		)
+
+		-- Attach a wild pet on track state for cashout capture test
+		table.insert(ts.attachedPets, { speciesId = "w1_penguin", mutation = "normal" })
+		table.insert(ts.attachedPets, { speciesId = "w1_penguin", mutation = "normal" })
+		table.insert(ts.attachedPets, { speciesId = "w1_penguin", mutation = "normal" })
+
+		-- Anti-cheat: RequestCashoutPop outside cashout zone rejected even with forged coins
+		local outOk, outErr = NetRouter.DispatchIntent(p, NetContract.C2S.RequestCashoutPop, {
+			clientForward = 120.0,
+			coins = 999999999,
+			payout = 999999999,
+		})
+		expect(outOk == false and outErr == "outside_cashout_zone", "Cashout at 120m rejected")
+
+		-- Inside cashout zone (58.5m): server ignores forged coins=999999999 and computes authoritative payout
+		local coinsBeforeCash = data.coins
+		local cashOk = NetRouter.DispatchIntent(p, NetContract.C2S.RequestCashoutPop, {
+			clientForward = 58.5,
+			coins = 999999999,
+			payout = 999999999,
+		})
+		expect(cashOk == true, "Authoritative cashout at 58.5m succeeds")
+		expect(
+			data.coins > coinsBeforeCash and data.coins < coinsBeforeCash + 100000,
+			"Server MUST ignore forged client coins/payout (got "
+				.. tostring(data.coins - coinsBeforeCash)
+				.. ")"
+		)
+		expect(
+			#ts.attachedPets == 0 and #data.pets == 3,
+			"3 attached pets captured into player inventory"
+		)
+
+		-- PetService merge 3 identical pets -> 1* pet, equip, feed & melt
+		local uids = { data.pets[1].uid, data.pets[2].uid, data.pets[3].uid }
+		local mergeOk =
+			NetRouter.DispatchIntent(p, NetContract.C2S.RequestMergePets, { petUids = uids })
+		expect(
+			mergeOk == true and #data.pets == 1 and data.pets[1].star == 1,
+			"3-to-1 merge upgrades pet to 1*"
+		)
+
+		data.coins = 50000
+		local feedOk = NetRouter.DispatchIntent(
+			p,
+			NetContract.C2S.RequestFeedPet,
+			{ petUid = data.pets[1].uid, amount = 2 }
+		)
+		expect(feedOk == true and data.pets[1].feedExp == 100, "FeedPet grants 100 exp")
+
+		local bestOk = NetRouter.DispatchIntent(p, NetContract.C2S.RequestEquipBestPets, {})
+		expect(
+			bestOk == true and data.pets[1].isEquipped == true,
+			"EquipBestPets equips strongest pet"
+		)
+	end
+)
+
+runTest(
+	"11.3 MonetizationService smoke loop (free/paid wheel, policy gate & server event)",
+	function()
+		local nowSec = 1700022000
+		bootstrapSprint1ServicesForTests(nowSec, { [15201] = true })
+
+		local pRes = { UserId = 15201, Name = "ResSpinner" }
+		local pUnr = { UserId = 15202, Name = "UnrSpinner" }
+		local ok1, raw1 = DataService.LoadPlayer(pRes)
+		local ok2, raw2 = DataService.LoadPlayer(pUnr)
+		expect(ok1 and raw1 ~= nil and ok2 and raw2 ~= nil, "Load wheel players")
+		local dRes = raw1 :: SaveCompat.PlayerSaveData
+		local dUnr = raw2 :: SaveCompat.PlayerSaveData
+
+		PolicyGate.FetchPolicyForPlayer(pRes)
+		PolicyGate.FetchPolicyForPlayer(pUnr)
+
+		-- Restricted player can free-spin (cooldown enforced) but CANNOT paid-spin
+		local free1 = NetRouter.DispatchIntent(pRes, NetContract.C2S.RequestFreeSpin, { rolls = 1 })
+		expect(
+			free1 == true and dRes.freeSpinNextAt == nowSec + LiveOpsConfig.FREE_SPIN_COOLDOWN_SEC,
+			"Free spin succeeds & sets cooldown"
+		)
+		local free2, freeErr =
+			NetRouter.DispatchIntent(pRes, NetContract.C2S.RequestFreeSpin, { rolls = 1 })
+		expect(
+			free2 == false and freeErr == "free_spin_cooldown",
+			"Immediate free spin blocked by cooldown"
+		)
+
+		dRes.spinTickets = 5
+		local paidRes, paidResErr =
+			NetRouter.DispatchIntent(pRes, NetContract.C2S.RequestPaidSpin, { rolls = 1 })
+		expect(
+			paidRes == false and paidResErr == "paid_random_restricted",
+			"Restricted player paid spin blocked"
+		)
+
+		-- Unrestricted player 10-roll paid spin deducts 10 tickets
+		dUnr.spinTickets = 12
+		local paidUnr =
+			NetRouter.DispatchIntent(pUnr, NetContract.C2S.RequestPaidSpin, { rolls = 10 })
+		expect(paidUnr == true and dUnr.spinTickets == 2, "10-roll paid spin deducts 10 tickets")
+
+		-- Gold rain DevProduct receipt activates server-wide event in EconomyService
+		local goldRainDecision = ReceiptProcessor.HandleReceipt({
+			PlayerId = 15202,
+			PurchaseId = "rcpt_smoke_gold_rain",
+			ProductId = ShopConfig.DEV_PRODUCTS.dev_gold_rain.productId,
+		})
+		expect(
+			goldRainDecision == ReceiptProcessor.DECISIONS.PurchaseGranted,
+			"dev_gold_rain receipt granted"
+		)
+		expect(
+			EconomyService.IsServerEventActive("gold_rain", nowSec) == true,
+			"MonetizationService activates gold_rain server event"
+		)
 	end
 )
 

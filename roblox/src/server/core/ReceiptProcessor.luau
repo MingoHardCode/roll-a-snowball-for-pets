@@ -12,6 +12,7 @@
 
 local SaveCompat = require("./SaveCompat")
 local DataService = require("./DataService")
+local PolicyGate = require("./PolicyGate")
 
 local isRoblox = typeof(game) == "Instance"
 local dynamicRequire: (any) -> any = require
@@ -42,6 +43,47 @@ export type ReceiptProcessorOptions = {
 }
 
 local ReceiptProcessor = {}
+
+local function createSignal(): any
+	if isRoblox then
+		local ReplicatedStorage = game:GetService("ReplicatedStorage")
+		local packages = ReplicatedStorage:FindFirstChild("Packages")
+		local goodSignalMod = if packages ~= nil then packages:FindFirstChild("GoodSignal") else nil
+		if goodSignalMod ~= nil and goodSignalMod:IsA("ModuleScript") then
+			local GoodSignal = dynamicRequire(goodSignalMod)
+			return GoodSignal.new()
+		end
+	end
+	local listeners: { (...any) -> () } = {}
+	return {
+		Connect = function(_self: any, fn: (...any) -> ())
+			table.insert(listeners, fn)
+			return {
+				Disconnect = function()
+					local idx = table.find(listeners, fn)
+					if idx ~= nil then
+						table.remove(listeners, idx)
+					end
+				end,
+			}
+		end,
+		Fire = function(_self: any, ...: any)
+			for _, fn in ipairs(table.clone(listeners)) do
+				fn(...)
+			end
+		end,
+		DisconnectAll = function()
+			table.clear(listeners)
+		end,
+	}
+end
+
+-- Fired ONLY after durable DataService.SaveNow() succeeds:
+-- (userId: number, productDef: any, data: PlayerSaveData, wasCompensated: boolean, reason: string?)
+ReceiptProcessor.OnPurchaseGranted = createSignal()
+-- Fired when a GamePass is newly unlocked (in-game or web sync):
+-- (userId: number, passDef: any, data: PlayerSaveData)
+ReceiptProcessor.OnPassGranted = createSignal()
 
 local GRANT_DECISION: any = if isRoblox
 	then Enum.ProductPurchaseDecision.PurchaseGranted
@@ -89,22 +131,39 @@ local function appendUniqueString(list: { string }, value: string): boolean
 	return true
 end
 
+local function grantFallbackCoins(data: SaveCompat.PlayerSaveData, amount: number): ()
+	if amount > 0 then
+		data.coins += amount
+		data.totalCoinsEarned += amount
+	end
+end
+
+-- Returns (grantedOk, wasCompensated, compensationReason)
+-- Hard invariant: NEVER consume Robux and grant nothing on duplicate/maxed deterministic SKUs!
 local function grantDevProduct(
 	data: SaveCompat.PlayerSaveData,
 	productDef: any,
 	userId: number,
 	nowSec: number
-): boolean
+): (boolean, boolean, string?)
 	local grantKind = productDef.grantKind
 	local param = productDef.grantParam
+	local priceRobux = if typeof(productDef.priceRobux) == "number"
+		then productDef.priceRobux
+		else 0
 
 	if grantKind == "starter_pack" then
-		data.starterPackPurchased = true
 		local bonusCoins = if typeof(param) == "table" then (param.bonusCoins or 0) else 0
-		if bonusCoins > 0 then
-			data.coins += bonusCoins
-			data.totalCoinsEarned += bonusCoins
+		if data.starterPackPurchased then
+			local compCoins = math.max(5000, bonusCoins * 2)
+			grantFallbackCoins(data, compCoins)
+			data.spinTickets += 1
+			data.feastExpBonus += 300
+			return true, true, "duplicate_starter_pack_compensated"
 		end
+
+		data.starterPackPurchased = true
+		grantFallbackCoins(data, bonusCoins)
 		local speciesId = if typeof(param) == "table" then param.bonusSpeciesId else nil
 		if typeof(speciesId) == "string" then
 			appendUniqueString(data.discoveredSpeciesIds, speciesId)
@@ -120,69 +179,141 @@ local function grantDevProduct(
 				obtainedAt = nowSec,
 			})
 		end
-		return true
+		-- Grant 10-minute portable_beam trial voucher
+		local prevExpiry = data.trialVouchers.portable_beam or 0
+		data.trialVouchers.portable_beam = math.max(prevExpiry, nowSec + 600)
+		return true, false, nil
 	end
 
 	if grantKind == "server_event" then
 		local bonusCoins = if typeof(param) == "table" then (param.bonusCoins or 0) else 0
-		if bonusCoins > 0 then
-			data.coins += bonusCoins
-			data.totalCoinsEarned += bonusCoins
-		end
-		return true
+		grantFallbackCoins(data, bonusCoins)
+		return true, false, nil
 	end
 
 	if grantKind == "wish_star" then
 		local levels = if typeof(param) == "table" then (param.treeLevels or 2) else 2
 		data.treeLevel += levels
-		return true
+		return true, false, nil
 	end
 
 	if grantKind == "feast_meal" then
 		local exp = if typeof(param) == "table" then (param.feastExp or 600) else 600
 		data.feastExpBonus += exp
-		return true
+		return true, false, nil
 	end
 
 	if grantKind == "yard_level_min" then
 		local minLevel = if typeof(param) == "number" then math.floor(param) else 1
-		if data.yardShowcaseLevel < minLevel then
-			data.yardShowcaseLevel = math.min(SaveCompat.MAX_YARD_LEVEL, minLevel)
+		local targetLevel = math.min(SaveCompat.MAX_YARD_LEVEL, minLevel)
+		if data.yardShowcaseLevel < targetLevel then
+			data.yardShowcaseLevel = targetLevel
+			return true, false, nil
 		end
-		return true
+		-- Already at or above target level -> deterministic fallback compensation (coins + exp + spin tickets)
+		local compCoins = math.max(5000, priceRobux * 100)
+		grantFallbackCoins(data, compCoins)
+		data.feastExpBonus += math.max(200, priceRobux * 5)
+		data.spinTickets += if priceRobux >= 149 then 2 else 1
+		return true, true, "yard_level_already_reached_compensated"
 	end
 
 	if grantKind == "sky_island_next" then
+		local unlockedNew = false
 		for _, islandId in ipairs(ShopConfig.SKY_ISLAND_ORDER) do
 			if appendUniqueString(data.unlockedSkyIslands, islandId) then
+				unlockedNew = true
 				break
 			end
 		end
-		local targetLevel = math.min(SaveCompat.MAX_YARD_LEVEL, 6 + #data.unlockedSkyIslands)
-		if data.yardShowcaseLevel < targetLevel then
-			data.yardShowcaseLevel = targetLevel
+		if unlockedNew then
+			local targetLevel = math.min(SaveCompat.MAX_YARD_LEVEL, 6 + #data.unlockedSkyIslands)
+			if data.yardShowcaseLevel < targetLevel then
+				data.yardShowcaseLevel = targetLevel
+			end
+			return true, false, nil
 		end
-		return true
+		-- All 4 sky islands already unlocked -> deterministic fallback compensation
+		local compCoins = math.max(5000, priceRobux * 150)
+		grantFallbackCoins(data, compCoins)
+		data.spinTickets += 2
+		data.feastExpBonus += 600
+		return true, true, "sky_islands_maxed_compensated"
 	end
 
 	if grantKind == "sky_island_all" then
+		local alreadyOwnedCount = #data.unlockedSkyIslands
+		local newlyUnlockedCount = 0
 		for _, islandId in ipairs(ShopConfig.SKY_ISLAND_ORDER) do
-			appendUniqueString(data.unlockedSkyIslands, islandId)
+			if appendUniqueString(data.unlockedSkyIslands, islandId) then
+				newlyUnlockedCount += 1
+			end
 		end
+		local wasBelowMax = data.yardShowcaseLevel < SaveCompat.MAX_YARD_LEVEL
 		data.yardShowcaseLevel = SaveCompat.MAX_YARD_LEVEL
-		return true
+		if newlyUnlockedCount == 0 and not wasBelowMax then
+			-- Already owned all 4 sky islands at Lv.10 -> full fallback compensation
+			local compCoins = math.max(10000, priceRobux * 150)
+			grantFallbackCoins(data, compCoins)
+			data.spinTickets += 3
+			data.feastExpBonus += 1000
+			return true, true, "sky_chain_maxed_compensated"
+		end
+		if alreadyOwnedCount > 0 then
+			-- Pro-rata tiered compensation for already-unlocked islands (prevents 3-island overpay)
+			local totalIslands = math.max(1, #ShopConfig.SKY_ISLAND_ORDER)
+			local ratio = math.min(1, alreadyOwnedCount / totalIslands)
+			local compCoins = math.max(2500, math.floor(priceRobux * 120 * ratio))
+			grantFallbackCoins(data, compCoins)
+			data.spinTickets += math.max(1, math.min(3, alreadyOwnedCount))
+			data.feastExpBonus += alreadyOwnedCount * 200
+			return true, true, "sky_chain_partial_compensated"
+		end
+		return true, false, nil
 	end
 
 	if grantKind == "yard_skin" then
 		if typeof(param) == "string" then
-			appendUniqueString(data.ownedYardSkins, param)
+			local added = appendUniqueString(data.ownedYardSkins, param)
 			data.activeYardSkin = param
-			return true
+			if added then
+				return true, false, nil
+			end
+			-- Already owned skin -> equip & grant deterministic fallback compensation
+			local compCoins = math.max(2000, priceRobux * 100)
+			grantFallbackCoins(data, compCoins)
+			data.spinTickets += 1
+			return true, true, "duplicate_yard_skin_compensated"
 		end
-		return false
+		return false, false, nil
 	end
 
-	return false
+	if grantKind == "wheel_spin" then
+		local spins = if typeof(param) == "number" then math.max(1, math.floor(param)) else 1
+		if not PolicyGate.CanUsePaidRandom(userId) then
+			-- Policy-restricted fallback: NEVER grant paid random spins; grant deterministic coins + feast exp
+			local compCoins = math.max(1000, priceRobux * 120)
+			grantFallbackCoins(data, compCoins)
+			data.feastExpBonus += math.max(100, priceRobux * 5)
+			return true, true, "paid_random_restricted_compensated"
+		end
+		data.spinTickets += spins
+		return true, false, nil
+	end
+
+	if grantKind == "potion" then
+		if typeof(param) == "table" and typeof(param.potionId) == "string" then
+			local potionId = param.potionId :: string
+			local count = if typeof(param.count) == "number"
+				then math.max(1, math.floor(param.count))
+				else 1
+			data.potionInventory[potionId] = (data.potionInventory[potionId] or 0) + count
+			return true, false, nil
+		end
+		return false, false, nil
+	end
+
+	return false, false, nil
 end
 
 function ReceiptProcessor.Init(options: ReceiptProcessorOptions?): ()
@@ -244,7 +375,8 @@ function ReceiptProcessor.HandleReceipt(receiptInfo: ReceiptInfo): any
 	local rollbackSnapshot = SaveCompat.deepClone(data)
 	local nowSec = math.floor(_clockFn())
 
-	local granted = grantDevProduct(data, productDef, userId, nowSec)
+	local granted, wasCompensated, compensationReason =
+		grantDevProduct(data, productDef, userId, nowSec)
 	if not granted then
 		restoreTableInPlace(data :: any, rollbackSnapshot :: any)
 		_inFlightPurchases[purchaseId] = nil
@@ -269,6 +401,15 @@ function ReceiptProcessor.HandleReceipt(receiptInfo: ReceiptInfo): any
 		restoreTableInPlace(data :: any, rollbackSnapshot :: any)
 		return RETRY_DECISION
 	end
+
+	-- Fire post-durable-save signal for MonetizationService / NetRouter snapshot push
+	ReceiptProcessor.OnPurchaseGranted:Fire(
+		userId,
+		productDef,
+		data,
+		wasCompensated,
+		compensationReason
+	)
 
 	-- Trigger non-transactional visual/server-wide side effects ONLY after durable save succeeds
 	if
@@ -349,6 +490,7 @@ function ReceiptProcessor.SyncGamePasses(
 			anyApiSucceeded = true
 			if owns then
 				if appendUniqueString(data.ownedPasses, passDef.id) then
+					data.totalRobuxSpent += passDef.priceRobux
 					table.insert(newlyAdded, passDef.id)
 				end
 			end
@@ -357,6 +499,12 @@ function ReceiptProcessor.SyncGamePasses(
 
 	if #newlyAdded > 0 then
 		DataService.SaveNow(userId)
+		for _, passId in ipairs(newlyAdded) do
+			local passDef = ShopConfig.PASSES[passId]
+			if passDef ~= nil then
+				ReceiptProcessor.OnPassGranted:Fire(userId, passDef, data)
+			end
+		end
 	end
 
 	return anyApiSucceeded, newlyAdded
@@ -376,7 +524,6 @@ function ReceiptProcessor.Start(): ()
 	end
 
 	local MarketplaceService = game:GetService("MarketplaceService")
-	local Players = game:GetService("Players")
 
 	-- THE SOLE ProcessReceipt ASSIGNMENT IN THE ENTIRE CODEBASE
 	MarketplaceService.ProcessReceipt = function(receiptInfo: ReceiptInfo)
@@ -399,13 +546,15 @@ function ReceiptProcessor.Start(): ()
 			if appendUniqueString(data.ownedPasses, passDef.id) then
 				data.totalRobuxSpent += passDef.priceRobux
 				DataService.SaveNow(player :: any)
+				ReceiptProcessor.OnPassGranted:Fire(player.UserId, passDef, data)
 			end
 		end
 	)
 
-	Players.PlayerAdded:Connect(function(player: Player)
-		task.defer(function()
-			ReceiptProcessor.SyncGamePasses(player :: any)
+	-- Eliminates PlayerAdded race: sync GamePasses strictly after DataService profile session is active
+	DataService.OnPlayerLoaded:Connect(function(player: any)
+		task.spawn(function()
+			ReceiptProcessor.SyncGamePasses(player)
 		end)
 	end)
 end
@@ -419,6 +568,8 @@ function ReceiptProcessor.ResetForTests(): ()
 	_maxPassRetries = 3
 	_clockFn = os.time
 	_sleepFn = defaultSleepFn
+	ReceiptProcessor.OnPurchaseGranted:DisconnectAll()
+	ReceiptProcessor.OnPassGranted:DisconnectAll()
 end
 
 return ReceiptProcessor

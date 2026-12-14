@@ -47,11 +47,22 @@ export type StoreAdapter = {
 	) -> (boolean, string?))?,
 }
 
+export type SignalConnection = {
+	Disconnect: (self: SignalConnection) -> (),
+}
+
+export type SimpleSignal = {
+	Connect: (self: SimpleSignal, fn: (...any) -> ()) -> SignalConnection,
+	Fire: (self: SimpleSignal, ...any) -> (),
+	DisconnectAll: (self: SimpleSignal) -> (),
+}
+
 export type DataServiceOptions = {
 	adapter: StoreAdapter?,
 	isStudio: boolean?,
 	clockFn: (() -> number)?,
 	kickFn: ((player: PlayerLike, reason: string) -> ())?,
+	saveTimeoutSec: number?,
 }
 
 type ActiveRecord = {
@@ -66,6 +77,55 @@ type ActiveRecord = {
 local isRoblox = typeof(game) == "Instance"
 local dynamicRequire: (any) -> any = require
 
+local function isLocalUnpublishedStudio(): boolean
+	if not isRoblox then
+		return false
+	end
+	local RunService = game:GetService("RunService")
+	return RunService:IsStudio() and game.GameId == 0
+end
+
+local function createSignal(): SimpleSignal
+	if isRoblox then
+		local ReplicatedStorage = game:GetService("ReplicatedStorage")
+		local packages = ReplicatedStorage:FindFirstChild("Packages")
+		local goodSignalMod = if packages ~= nil then packages:FindFirstChild("GoodSignal") else nil
+		if goodSignalMod ~= nil and goodSignalMod:IsA("ModuleScript") then
+			local GoodSignal = dynamicRequire(goodSignalMod)
+			return GoodSignal.new() :: SimpleSignal
+		end
+	end
+
+	local listeners: { (...any) -> () } = {}
+	local sig = {} :: any
+	function sig:Connect(fn: (...any) -> ()): SignalConnection
+		table.insert(listeners, fn)
+		local connected = true
+		return {
+			Disconnect = function()
+				if not connected then
+					return
+				end
+				connected = false
+				local idx = table.find(listeners, fn)
+				if idx ~= nil then
+					table.remove(listeners, idx)
+				end
+			end,
+		}
+	end
+	function sig:Fire(...: any): ()
+		local snapshot = table.clone(listeners)
+		for _, fn in ipairs(snapshot) do
+			fn(...)
+		end
+	end
+	function sig:DisconnectAll(): ()
+		table.clear(listeners)
+	end
+	return sig :: SimpleSignal
+end
+
 local DataService = {}
 
 DataService.STORE_NAMES = table.freeze({
@@ -78,10 +138,14 @@ DataService.LOAD_FAIL_KICK_MESSAGE =
 DataService.SESSION_END_KICK_MESSAGE =
 	"Your session ended because it was opened on another server. Please rejoin."
 
+DataService.OnPlayerLoaded = createSignal()
+DataService.OnPlayerRemoving = createSignal()
+
 local _initialized = false
 local _started = false
 local _storeName = DataService.STORE_NAMES.STUDIO
 local _adapter: StoreAdapter? = nil
+local _saveTimeoutSec = 8.0
 local function defaultKickFn(player: PlayerLike, reason: string): ()
 	if typeof(player) == "table" or typeof(player) == "Instance" then
 		local kickMethod = (player :: any).Kick
@@ -131,79 +195,282 @@ local function createRobloxStoreAdapter(): StoreAdapter
 		then serverPackages:FindFirstChild("ProfileStore")
 		else nil
 
-	if profileStoreModule ~= nil and profileStoreModule:IsA("ModuleScript") then
-		local ProfileStoreLib = dynamicRequire(profileStoreModule)
-		local storesCache: { [string]: any } = {}
+	-- Local unpublished Studio (GameId == 0) in-memory fallback table, ONLY used when DataStore API is unreachable
+	local localStudioMockBacking: { [string]: { [string]: PlayerSaveData } } = {}
 
-		local function getStore(storeName: string): any
-			if storesCache[storeName] == nil then
-				storesCache[storeName] =
-					ProfileStoreLib.New(storeName, SaveCompat.createDefaultSave())
-			end
-			return storesCache[storeName]
+	local function createLocalStudioSession(storeName: string, key: string): SessionHandle
+		local storeMap = localStudioMockBacking[storeName]
+		if storeMap == nil then
+			storeMap = {}
+			localStudioMockBacking[storeName] = storeMap
 		end
-
-		return {
-			StartSessionAsync = function(
-				storeName: string,
-				key: string,
-				cancelFn: (() -> boolean)?
-			): (SessionHandle?, string?)
-				local store = getStore(storeName)
-				local ok, profile = pcall(function()
-					return store:StartSessionAsync(key, {
-						Cancel = function()
-							if cancelFn ~= nil then
-								return cancelFn()
-							end
-							return false
-						end,
-					})
-				end)
-				if not ok or profile == nil then
-					return nil, tostring(profile)
+		local existing = storeMap[key]
+		local initialData = if existing ~= nil
+			then SaveCompat.deepClone(existing)
+			else SaveCompat.createDefaultSave(_clockFn())
+		local migrated = SaveCompat.migrate(initialData, _clockFn())
+		local active = true
+		local handle: SessionHandle = {
+			Data = migrated,
+			IsActive = function(_self: SessionHandle)
+				return active
+			end,
+			Save = function(self: SessionHandle)
+				if not active then
+					return false, "session_inactive"
 				end
-				profile:Reconcile()
-				local handle: SessionHandle = {
-					Data = SaveCompat.migrate(profile.Data, _clockFn()),
-					IsActive = function(_self: SessionHandle)
-						return profile:IsActive() == true
-					end,
-					Save = function(self: SessionHandle)
-						local saveOk, saveErr = pcall(function()
-							profile.Data = self.Data
-							profile:Save()
-						end)
-						return saveOk, if saveOk then nil else tostring(saveErr)
-					end,
-					EndSession = function(self: SessionHandle)
-						pcall(function()
-							profile.Data = self.Data
-							profile:EndSession()
-						end)
-					end,
-					OnSessionEnd = profile.OnSessionEnd,
-				}
-				return handle, nil
+				storeMap[key] = SaveCompat.deepClone(self.Data)
+				return true, nil
 			end,
-			ReadSnapshotAsync = function(storeName: string, key: string, versionId: string)
-				local ds = DataStoreService:GetDataStore(storeName)
-				local ok, val = pcall(function()
-					return ds:GetVersionAsync(key, versionId)
-				end)
-				if not ok then
-					return nil, tostring(val)
+			EndSession = function(self: SessionHandle)
+				if active then
+					storeMap[key] = SaveCompat.deepClone(self.Data)
+					active = false
 				end
-				return val, nil
 			end,
-			WriteSnapshotAsync = function(storeName: string, key: string, data: PlayerSaveData)
-				local ds = DataStoreService:GetDataStore(storeName)
-				local ok, err = pcall(function()
-					ds:SetAsync(key, data)
-				end)
-				return ok, if ok then nil else tostring(err)
-			end,
+			OnSessionEnd = nil,
 		}
+		return handle
+	end
+
+	if profileStoreModule ~= nil and profileStoreModule:IsA("ModuleScript") then
+		local reqOk, ProfileStoreLib = pcall(dynamicRequire, profileStoreModule)
+		if reqOk and typeof(ProfileStoreLib) == "table" then
+			local storesCache: { [string]: any } = {}
+
+			local function getStore(storeName: string): any
+				if storesCache[storeName] == nil then
+					storesCache[storeName] =
+						ProfileStoreLib.New(storeName, SaveCompat.createDefaultSave())
+				end
+				return storesCache[storeName]
+			end
+
+			return {
+				StartSessionAsync = function(
+					storeName: string,
+					key: string,
+					cancelFn: (() -> boolean)?
+				): (SessionHandle?, string?)
+					local storeOk, store = pcall(getStore, storeName)
+					local dsState = ProfileStoreLib.DataStoreState
+					local unpublishedStudio = isLocalUnpublishedStudio()
+					local ok = false
+					local profile: any = nil
+
+					if storeOk and store ~= nil then
+						local apiUnavailable = dsState == "NoAccess" or dsState == "NoInternet"
+						if unpublishedStudio and apiUnavailable and store.Mock ~= nil then
+							ok, profile = pcall(function()
+								return store.Mock:StartSessionAsync(key)
+							end)
+						else
+							ok, profile = pcall(function()
+								return store:StartSessionAsync(key, {
+									Cancel = function()
+										if cancelFn ~= nil then
+											return cancelFn()
+										end
+										return false
+									end,
+								})
+							end)
+							if
+								(not ok or profile == nil)
+								and unpublishedStudio
+								and ProfileStoreLib.DataStoreState ~= "Access"
+								and not (cancelFn ~= nil and cancelFn())
+								and store.Mock ~= nil
+							then
+								ok, profile = pcall(function()
+									return store.Mock:StartSessionAsync(key)
+								end)
+							end
+						end
+					end
+
+					if not ok or profile == nil then
+						if
+							unpublishedStudio
+							and not (cancelFn ~= nil and cancelFn())
+							and ProfileStoreLib.DataStoreState ~= "Access"
+						then
+							return createLocalStudioSession(storeName, key), nil
+						end
+						return nil, tostring(profile or "load_failed")
+					end
+					profile:Reconcile()
+					local migrated = SaveCompat.migrate(profile.Data, _clockFn())
+					-- Immediately bind migrated table back to profile.Data so AutoSave never writes un-migrated data
+					profile.Data = migrated
+
+					local isSaving = false
+					local handle: SessionHandle = {
+						Data = migrated,
+						IsActive = function(_self: SessionHandle)
+							return profile:IsActive() == true
+						end,
+						Save = function(self: SessionHandle)
+							while isSaving do
+								task.wait()
+							end
+							if not profile:IsActive() then
+								return false, "session_inactive"
+							end
+
+							isSaving = true
+							profile.Data = self.Data
+
+							local waitingThread = coroutine.running()
+							local settled = false
+							local resultOk = false
+							local resultErr: string? = nil
+
+							local afterConn: any = nil
+							local endConn: any = nil
+							local errConn: any = nil
+							local saveConn: any = nil
+							local timeoutThread: thread? = nil
+
+							local function finish(saveSucceeded: boolean, errMsg: string?): ()
+								if settled then
+									return
+								end
+								settled = true
+								if afterConn ~= nil then
+									afterConn:Disconnect()
+									afterConn = nil
+								end
+								if endConn ~= nil then
+									endConn:Disconnect()
+									endConn = nil
+								end
+								if errConn ~= nil then
+									errConn:Disconnect()
+									errConn = nil
+								end
+								if saveConn ~= nil then
+									saveConn:Disconnect()
+									saveConn = nil
+								end
+								if
+									timeoutThread ~= nil
+									and coroutine.running() ~= timeoutThread
+								then
+									pcall(task.cancel, timeoutThread)
+									timeoutThread = nil
+								end
+								resultOk = saveSucceeded
+								resultErr = errMsg
+								isSaving = false
+								if coroutine.status(waitingThread) == "suspended" then
+									task.spawn(waitingThread)
+								end
+							end
+
+							local saveStarted = false
+							saveConn = profile.OnSave:Connect(function()
+								saveStarted = true
+							end)
+							afterConn = profile.OnAfterSave:Connect(function()
+								finish(true, nil)
+							end)
+							if profile.OnSessionEnd ~= nil then
+								endConn = profile.OnSessionEnd:Connect(function()
+									finish(false, "session_ended_during_save")
+								end)
+							end
+							if ProfileStoreLib.OnError ~= nil then
+								errConn = ProfileStoreLib.OnError:Connect(
+									function(msg: string, errStore: string, errKey: string)
+										if errStore == storeName and errKey == key then
+											finish(false, tostring(msg))
+										end
+									end
+								)
+							end
+							timeoutThread = task.delay(_saveTimeoutSec, function()
+								finish(false, "save_timeout")
+							end)
+
+							local callOk, callErr = pcall(function()
+								profile:Save()
+							end)
+							if not callOk then
+								finish(false, tostring(callErr))
+							elseif not saveStarted then
+								finish(false, "profile_save_rejected")
+							elseif not settled then
+								coroutine.yield()
+							end
+
+							return resultOk, resultErr
+						end,
+						EndSession = function(self: SessionHandle)
+							pcall(function()
+								profile.Data = self.Data
+								profile:EndSession()
+							end)
+						end,
+						OnSessionEnd = profile.OnSessionEnd,
+					}
+					return handle, nil
+				end,
+				ReadSnapshotAsync = function(storeName: string, key: string, versionId: string)
+					local store = getStore(storeName)
+					local ok, viewProfile = pcall(function()
+						return store:GetAsync(key, versionId)
+					end)
+					if ok and viewProfile ~= nil and typeof(viewProfile.Data) == "table" then
+						return viewProfile.Data, nil
+					end
+					-- Fallback to raw DataStore version lookup (unwrapping ProfileStore envelope if present)
+					local ds = DataStoreService:GetDataStore(storeName)
+					local rawOk, val = pcall(function()
+						return ds:GetVersionAsync(key, versionId)
+					end)
+					if not rawOk or val == nil then
+						return nil, if not rawOk then tostring(val) else "snapshot_not_found"
+					end
+					if typeof(val) == "table" and typeof((val :: any).Data) == "table" then
+						return (val :: any).Data, nil
+					end
+					return val, nil
+				end,
+				WriteSnapshotAsync = function(storeName: string, key: string, data: PlayerSaveData)
+					local store = getStore(storeName)
+					local viewOk, viewProfile = pcall(function()
+						return store:GetAsync(key)
+					end)
+					if viewOk and viewProfile ~= nil then
+						local setOk, setErr = pcall(function()
+							viewProfile.Data = data
+							viewProfile:SetAsync()
+						end)
+						return setOk, if setOk then nil else tostring(setErr)
+					end
+					-- New/empty key fallback: write ProfileStore-compatible envelope
+					local ds = DataStoreService:GetDataStore(storeName)
+					local nowSec = math.floor(_clockFn())
+					local globalUpdates: { any } = { 0, {} }
+					local envelope = {
+						Data = data,
+						MetaData = {
+							ProfileCreateTime = nowSec,
+							SessionLoadCount = 0,
+							ActiveSession = nil,
+							ForceLoadSession = nil,
+							MetaTags = {},
+						},
+						GlobalUpdates = globalUpdates,
+					}
+					local ok, err = pcall(function()
+						ds:SetAsync(key, envelope)
+					end)
+					return ok, if ok then nil else tostring(err)
+				end,
+			}
+		end
 	end
 
 	-- Safe DataStoreService fallback if Wally ServerPackages/ProfileStore is not yet installed
@@ -221,6 +488,9 @@ local function createRobloxStoreAdapter(): StoreAdapter
 				return ds:GetAsync(key)
 			end)
 			if not ok then
+				if isLocalUnpublishedStudio() then
+					return createLocalStudioSession(storeName, key), nil
+				end
 				return nil, tostring(raw)
 			end
 			if cancelFn ~= nil and cancelFn() then
@@ -285,6 +555,7 @@ function DataService.Init(options: DataServiceOptions?): ()
 	local opts: DataServiceOptions = options or ({} :: DataServiceOptions)
 	_storeName = DataService.resolveStoreName(opts.isStudio)
 	_clockFn = opts.clockFn or os.time
+	_saveTimeoutSec = opts.saveTimeoutSec or 8.0
 	if opts.kickFn ~= nil then
 		_kickFn = opts.kickFn
 	end
@@ -348,10 +619,12 @@ function DataService.LoadPlayer(player: PlayerLike): (boolean, PlayerSaveData?, 
 			if _records[userId] == record then
 				_records[userId] = nil
 			end
+			DataService.OnPlayerRemoving:Fire(player, session.Data)
 			_kickFn(player, DataService.SESSION_END_KICK_MESSAGE)
 		end)
 	end
 
+	DataService.OnPlayerLoaded:Fire(player, session.Data)
 	return true, session.Data, nil
 end
 
@@ -379,7 +652,9 @@ function DataService.SaveNow(playerOrId: PlayerLike | number): (boolean, string?
 	if record == nil or record.isFrozen or not record.session:IsActive() then
 		return false, "session_not_active"
 	end
-	record.session.Data.Meta.LastSavedAt = math.floor(_clockFn())
+	local nowSec = math.floor(_clockFn())
+	record.session.Data.Meta.LastSavedAt = nowSec
+	record.session.Data.lastSeenAt = nowSec
 	local callOk, saveOk, saveErr = pcall(function()
 		return record.session:Save()
 	end)
@@ -400,10 +675,15 @@ function DataService.ReleasePlayer(playerOrId: PlayerLike | number): boolean
 	end
 	_records[userId] = nil
 	if not record.isFrozen and record.session:IsActive() then
-		record.session.Data.Meta.LastSavedAt = math.floor(_clockFn())
+		local nowSec = math.floor(_clockFn())
+		record.session.Data.Meta.LastSavedAt = nowSec
+		record.session.Data.lastSeenAt = nowSec
+		DataService.OnPlayerRemoving:Fire(record.player, record.session.Data)
 		pcall(function()
 			record.session:EndSession()
 		end)
+	else
+		DataService.OnPlayerRemoving:Fire(record.player, nil)
 	end
 	record.isFrozen = true
 	return true
@@ -440,17 +720,32 @@ function DataService.RestoreSnapshot(
 		return false, nil, tostring(readErr or "snapshot_not_found")
 	end
 
-	local migrated = SaveCompat.migrate(rawData, _clockFn())
+	-- Safely unwrap ProfileStore { Data, MetaData } envelope if raw adapter returned full envelope
+	local unwrappedData: any = rawData
+	if
+		typeof(rawData) == "table"
+		and typeof((rawData :: any).Data) == "table"
+		and typeof((rawData :: any).MetaData) == "table"
+	then
+		unwrappedData = (rawData :: any).Data
+	end
+
+	local migrated = SaveCompat.migrate(unwrappedData, _clockFn())
 	migrated.Meta.LastSavedAt = math.floor(_clockFn())
+
+	local activeRecord = _records[userId]
+	if activeRecord ~= nil and not activeRecord.isFrozen and activeRecord.session:IsActive() then
+		activeRecord.session.Data = SaveCompat.deepClone(migrated)
+		local saveOk, saveErr = DataService.SaveNow(userId)
+		if not saveOk then
+			return false, nil, tostring(saveErr or "snapshot_active_save_failed")
+		end
+		return true, migrated, nil
+	end
 
 	local writeOk, writeErr = adapter.WriteSnapshotAsync(_storeName, key, migrated)
 	if not writeOk then
 		return false, nil, tostring(writeErr or "snapshot_write_failed")
-	end
-
-	local activeRecord = _records[userId]
-	if activeRecord ~= nil and not activeRecord.isFrozen then
-		activeRecord.session.Data = SaveCompat.deepClone(migrated)
 	end
 
 	return true, migrated, nil
@@ -466,16 +761,22 @@ function DataService.Start(): ()
 	end
 
 	local Players = game:GetService("Players")
-	Players.PlayerAdded:Connect(function(player)
+	local handledPlayers: { [Player]: boolean } = {}
+	local function loadOnce(player: Player): ()
+		if handledPlayers[player] then
+			return
+		end
+		handledPlayers[player] = true
 		DataService.LoadPlayer(player :: any)
-	end)
+	end
+
+	Players.PlayerAdded:Connect(loadOnce)
 	Players.PlayerRemoving:Connect(function(player)
+		handledPlayers[player] = nil
 		DataService.ReleasePlayer(player :: any)
 	end)
 	for _, player in ipairs(Players:GetPlayers()) do
-		task.spawn(function()
-			DataService.LoadPlayer(player :: any)
-		end)
+		task.spawn(loadOnce, player)
 	end
 	game:BindToClose(function()
 		DataService.BindToCloseDrain()
@@ -490,6 +791,9 @@ function DataService.ResetForTests(): ()
 	_storeName = DataService.STORE_NAMES.STUDIO
 	_clockFn = os.time
 	_kickFn = defaultKickFn
+	_saveTimeoutSec = 8.0
+	DataService.OnPlayerLoaded:DisconnectAll()
+	DataService.OnPlayerRemoving:DisconnectAll()
 end
 
 return DataService

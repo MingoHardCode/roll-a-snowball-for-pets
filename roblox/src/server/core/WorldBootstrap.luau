@@ -22,9 +22,10 @@ local WorldBootstrap = {}
 local _initialized = false
 local _started = false
 
-local function ensureFolder(parent: Instance, name: string): Folder
+-- Non-destructive container ensure: preserves existing Folder OR Model prebuilt by SceneReconstructor
+local function ensureContainerIfMissing(parent: Instance, name: string): Instance
 	local existing = parent:FindFirstChild(name)
-	if existing ~= nil and existing:IsA("Folder") then
+	if existing ~= nil then
 		return existing
 	end
 	local folder = Instance.new("Folder")
@@ -57,18 +58,109 @@ local function setupWorkspaceTree(): ()
 		Workspace.StreamingTargetRadius = AssetContract.ENVELOPE_CAPS.STREAMING_TARGET_RADIUS_STUDS
 	end)
 
-	ensureFolder(Workspace, "Hub")
-	local armsFolder = ensureFolder(Workspace, "ArmsFolder")
+	ensureContainerIfMissing(Workspace, "Hub")
+	local armsFolder = ensureContainerIfMissing(Workspace, "ArmsFolder")
 	for armIndex = 0, 3 do
-		local armFolder = ensureFolder(armsFolder, "Arm_" .. tostring(armIndex))
-		ensureFolder(armFolder, "Yard_" .. tostring(armIndex))
-		ensureFolder(armFolder, "TrackMount_" .. tostring(armIndex))
+		local armFolder = ensureContainerIfMissing(armsFolder, "Arm_" .. tostring(armIndex))
+		ensureContainerIfMissing(armFolder, "Yard_" .. tostring(armIndex))
+		ensureContainerIfMissing(armFolder, "TrackMount_" .. tostring(armIndex))
 	end
-	ensureFolder(Workspace, "CloudSea")
-	ensureFolder(Workspace, "ActivePools")
+	ensureContainerIfMissing(Workspace, "CloudSea")
+	ensureContainerIfMissing(Workspace, "ActivePools")
 
-	ensureFolder(ServerStorage, "TrackThemes")
-	ensureFolder(ServerStorage, "YardStageModels")
+	ensureContainerIfMissing(ServerStorage, "TrackThemes")
+	ensureContainerIfMissing(ServerStorage, "YardStageModels")
+end
+
+local function matchesAnyName(instanceName: string, patterns: { string }): boolean
+	for _, pat in ipairs(patterns) do
+		if string.find(instanceName, pat, 1, true) ~= nil then
+			return true
+		end
+	end
+	return false
+end
+
+function WorldBootstrap.MarkModelPersistent(model: Model): ()
+	if not isRoblox then
+		return
+	end
+	pcall(function()
+		model.ModelStreamingMode = Enum.ModelStreamingMode.Persistent
+	end)
+end
+
+-- Marks Hub Center Fountain & 4 Arm-End Landmarks as ModelStreamingMode.Persistent under StreamingEnabled
+function WorldBootstrap.ConfigurePersistentLandmarks(): number
+	if not isRoblox then
+		return 0
+	end
+	local Workspace = game:GetService("Workspace")
+	local CollectionService = game:GetService("CollectionService")
+	local count = 0
+	local marked: { [Model]: boolean } = {}
+
+	local function markIfModel(inst: Instance): ()
+		if inst:IsA("Model") and not marked[inst] then
+			marked[inst] = true
+			WorldBootstrap.MarkModelPersistent(inst)
+			count += 1
+		end
+	end
+
+	-- 1. Tagged PersistentLandmark / TeleportPortal models
+	for _, tag in ipairs({
+		AssetContract.TAGS.PERSISTENT_LANDMARK,
+		AssetContract.TAGS.TELEPORT_PORTAL,
+	}) do
+		for _, inst in ipairs(CollectionService:GetTagged(tag)) do
+			markIfModel(inst)
+		end
+	end
+
+	-- 2. Hub center fountain models
+	local hub = Workspace:FindFirstChild("Hub")
+	if hub ~= nil then
+		for _, desc in ipairs(hub:GetDescendants()) do
+			if
+				desc:IsA("Model")
+				and matchesAnyName(desc.Name, AssetContract.PERSISTENT_LANDMARKS.HUB_FOUNTAIN_NAMES)
+			then
+				markIfModel(desc)
+			end
+		end
+	end
+
+	-- 3. 4 Arm-end landmarks inside ArmsFolder/Arm_0..3
+	local extraArmLandmarkNames = {
+		"w1_landmark",
+		"w1_end_landmarks",
+		"AnimatedFerrisWheel",
+		"ClockTowerCandyRain",
+	}
+	local armsFolder = Workspace:FindFirstChild("ArmsFolder")
+	if armsFolder ~= nil then
+		for armIndex = 0, 3 do
+			local armFolder = armsFolder:FindFirstChild("Arm_" .. tostring(armIndex))
+			if armFolder ~= nil then
+				for _, desc in ipairs(armFolder:GetDescendants()) do
+					if
+						desc:IsA("Model")
+						and (
+							matchesAnyName(
+								desc.Name,
+								AssetContract.PERSISTENT_LANDMARKS.ARM_LANDMARK_NAMES
+							) or matchesAnyName(desc.Name, extraArmLandmarkNames)
+						)
+					then
+						markIfModel(desc)
+					end
+				end
+			end
+		end
+	end
+
+	return count
 end
 
 function WorldBootstrap.LogFunnelStep(
@@ -102,6 +194,7 @@ function WorldBootstrap.Init(): ()
 	end
 	setupCollisionGroups()
 	setupWorkspaceTree()
+	WorldBootstrap.ConfigurePersistentLandmarks()
 end
 
 function WorldBootstrap.Start(): ()
@@ -112,6 +205,9 @@ function WorldBootstrap.Start(): ()
 		WorldBootstrap.Init()
 	end
 	_started = true
+	if isRoblox then
+		WorldBootstrap.ConfigurePersistentLandmarks()
+	end
 end
 
 return WorldBootstrap

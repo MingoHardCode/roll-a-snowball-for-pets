@@ -4,8 +4,10 @@
 --   1. Validates every C2S payload via NetContract (NaN/Inf/type/oversize/allowlist)
 --   2. Per-player per-channel token bucket rate limiting
 --   3. Server-side PolicyGate enforcement on paid random intents
---   4. ZERO RemoteFunction / InvokeClient calls anywhere
+--   4. Fail-closed: unbound C2S channels ALWAYS return false, "UNBOUND_CHANNEL"
+--   5. ZERO RemoteFunction / InvokeClient calls anywhere; unreliable S2C uses UnreliableRemoteEvent
 
+local DataService = require("./DataService")
 local PolicyGate = require("./PolicyGate")
 
 local isRoblox = typeof(game) == "Instance"
@@ -40,7 +42,7 @@ local NetRouter = {}
 local _clockFn: () -> number = os.clock
 local _handlers: { [string]: IntentHandler } = {}
 local _buckets: { [number]: { [string]: TokenBucket } } = {}
-local _remotes: { [string]: RemoteEvent } = {}
+local _remotes: { [string]: any } = {}
 local _started = false
 
 local function extractUserId(player: PlayerLike): number
@@ -124,7 +126,7 @@ function NetRouter.DispatchIntent(
 
 	local handler = _handlers[channelName]
 	if handler == nil then
-		return true, nil
+		return false, "UNBOUND_CHANNEL"
 	end
 
 	local ok, resultOrErr, handlerReason = pcall(handler, player, payload)
@@ -138,12 +140,73 @@ function NetRouter.SendToClient(player: PlayerLike, s2cChannel: string, payload:
 	if not isRoblox then
 		return true
 	end
-	local remote: RemoteEvent? = _remotes[s2cChannel]
+	local remote = _remotes[s2cChannel]
 	if remote == nil then
 		return false
 	end
 	remote:FireClient(player :: any, payload)
 	return true
+end
+
+function NetRouter.Broadcast(s2cChannel: string, payload: any): number
+	if not isRoblox then
+		return 1
+	end
+	local remote = _remotes[s2cChannel]
+	if remote == nil then
+		return 0
+	end
+	remote:FireAllClients(payload)
+	local Players = game:GetService("Players")
+	return #Players:GetPlayers()
+end
+
+function NetRouter.FireNearby(
+	s2cChannel: string,
+	worldPos: Vector3,
+	radiusStuds: number,
+	payload: any
+): number
+	if not isRoblox then
+		return 1
+	end
+	local remote = _remotes[s2cChannel]
+	if remote == nil then
+		return 0
+	end
+	local radiusSq = radiusStuds * radiusStuds
+	local Players = game:GetService("Players")
+	local sent = 0
+	for _, player in ipairs(Players:GetPlayers()) do
+		local character = player.Character
+		local root = if character ~= nil
+			then (character.PrimaryPart or character:FindFirstChild("HumanoidRootPart"))
+			else nil
+		if root ~= nil and root:IsA("BasePart") then
+			local delta = root.Position - worldPos
+			if delta:Dot(delta) <= radiusSq then
+				remote:FireClient(player, payload)
+				sent += 1
+			end
+		end
+	end
+	return sent
+end
+
+local function ensureRemote(remotesFolder: Instance, channelName: string, reliability: string?): any
+	local wantUnreliable = (reliability == "unreliable")
+	local expectedClass = if wantUnreliable then "UnreliableRemoteEvent" else "RemoteEvent"
+	local existing = remotesFolder:FindFirstChild(channelName)
+	if existing ~= nil then
+		if existing.ClassName == expectedClass then
+			return existing
+		end
+		existing:Destroy()
+	end
+	local remote = Instance.new(expectedClass) :: any
+	remote.Name = channelName
+	remote.Parent = remotesFolder
+	return remote
 end
 
 function NetRouter.CleanupPlayer(playerOrId: PlayerLike | number): ()
@@ -158,6 +221,23 @@ function NetRouter.Start(): ()
 		return
 	end
 	_started = true
+
+	-- Push initial PolicySnapshot as soon as PolicyGate resolves for a loaded player
+	PolicyGate.OnPolicyFetched:Connect(function(player: any, snapshot: any)
+		NetRouter.SendToClient(player, NetContract.S2C.PolicySnapshot, snapshot)
+	end)
+	DataService.OnPlayerLoaded:Connect(function(player: any)
+		-- Also push cached/fail-safe restricted policy immediately if not yet fetched
+		NetRouter.SendToClient(
+			player,
+			NetContract.S2C.PolicySnapshot,
+			PolicyGate.GetPolicySnapshot(player)
+		)
+	end)
+	DataService.OnPlayerRemoving:Connect(function(player: any)
+		NetRouter.CleanupPlayer(player)
+	end)
+
 	if not isRoblox then
 		return
 	end
@@ -173,17 +253,9 @@ function NetRouter.Start(): ()
 		remotesFolder = folder
 	end
 
-	-- Create reliable RemoteEvents for every registered C2S & S2C channel (ZERO RemoteFunctions)
-	for channelName in pairs(NetContract.CHANNELS) do
-		local existing = (remotesFolder :: Instance):FindFirstChild(channelName)
-		local remote: RemoteEvent
-		if existing ~= nil and existing:IsA("RemoteEvent") then
-			remote = existing
-		else
-			remote = Instance.new("RemoteEvent")
-			remote.Name = channelName
-			remote.Parent = remotesFolder
-		end
+	-- Create reliable/unreliable RemoteEvents for every registered C2S & S2C channel (ZERO RemoteFunctions)
+	for channelName, spec in pairs(NetContract.CHANNELS) do
+		local remote = ensureRemote(remotesFolder :: Instance, channelName, spec.reliability)
 		_remotes[channelName] = remote
 		remote.OnServerEvent:Connect(function(player: Player, payload: any)
 			local ok, reason = NetRouter.DispatchIntent(player :: any, channelName, payload)
@@ -197,15 +269,9 @@ function NetRouter.Start(): ()
 	end
 
 	for _, channelName in pairs(NetContract.S2C) do
-		local existing = (remotesFolder :: Instance):FindFirstChild(channelName)
-		local remote: RemoteEvent
-		if existing ~= nil and existing:IsA("RemoteEvent") then
-			remote = existing
-		else
-			remote = Instance.new("RemoteEvent")
-			remote.Name = channelName
-			remote.Parent = remotesFolder
-		end
+		local spec = NetContract.S2C_SPECS[channelName]
+		local reliability = if spec ~= nil then spec.reliability else "reliable"
+		local remote = ensureRemote(remotesFolder :: Instance, channelName, reliability)
 		_remotes[channelName] = remote
 	end
 

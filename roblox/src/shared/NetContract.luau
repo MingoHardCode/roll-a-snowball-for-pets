@@ -30,6 +30,20 @@ NetContract.C2S = table.freeze({
 	RequestFreeSpin = "RequestFreeSpin",
 	RequestVisitBonus = "RequestVisitBonus",
 	RequestStateSync = "RequestStateSync",
+	-- Sprint 1 Gameplay / Pet / Tree / Track / Boss channels
+	RequestEquipPet = "RequestEquipPet",
+	RequestUnequipPet = "RequestUnequipPet",
+	RequestEquipBestPets = "RequestEquipBestPets",
+	RequestMergePets = "RequestMergePets",
+	RequestFeedPet = "RequestFeedPet",
+	RequestMeltPets = "RequestMeltPets",
+	RequestUpgradeTree = "RequestUpgradeTree",
+	RequestRebirth = "RequestRebirth",
+	RequestTrackPickup = "RequestTrackPickup",
+	RequestBreakFragileWall = "RequestBreakFragileWall",
+	RequestBossHit = "RequestBossHit",
+	RequestToggleAutoRoll = "RequestToggleAutoRoll",
+	RequestToggleAutoMelt = "RequestToggleAutoMelt",
 })
 
 -- Server -> Client broadcast / state snapshot channels
@@ -39,6 +53,68 @@ NetContract.S2C = table.freeze({
 	PurchaseResult = "PurchaseResult",
 	IntentRejected = "IntentRejected",
 	ServerEventBanner = "ServerEventBanner",
+	PetsUpdate = "PetsUpdate",
+	BossStateUpdate = "BossStateUpdate",
+	VfxSfxCue = "VfxSfxCue",
+})
+
+NetContract.S2C_SPECS = table.freeze({
+	[NetContract.S2C.StateSnapshot] = table.freeze({
+		name = NetContract.S2C.StateSnapshot,
+		direction = "S2C",
+		reliability = "reliable",
+		maxRatePerSec = 10,
+		burstCapacity = 15,
+	}),
+	[NetContract.S2C.PolicySnapshot] = table.freeze({
+		name = NetContract.S2C.PolicySnapshot,
+		direction = "S2C",
+		reliability = "reliable",
+		maxRatePerSec = 2,
+		burstCapacity = 4,
+	}),
+	[NetContract.S2C.PurchaseResult] = table.freeze({
+		name = NetContract.S2C.PurchaseResult,
+		direction = "S2C",
+		reliability = "reliable",
+		maxRatePerSec = 5,
+		burstCapacity = 10,
+	}),
+	[NetContract.S2C.IntentRejected] = table.freeze({
+		name = NetContract.S2C.IntentRejected,
+		direction = "S2C",
+		reliability = "reliable",
+		maxRatePerSec = 10,
+		burstCapacity = 15,
+	}),
+	[NetContract.S2C.ServerEventBanner] = table.freeze({
+		name = NetContract.S2C.ServerEventBanner,
+		direction = "S2C",
+		reliability = "reliable",
+		maxRatePerSec = 2,
+		burstCapacity = 5,
+	}),
+	[NetContract.S2C.PetsUpdate] = table.freeze({
+		name = NetContract.S2C.PetsUpdate,
+		direction = "S2C",
+		reliability = "reliable",
+		maxRatePerSec = 10,
+		burstCapacity = 15,
+	}),
+	[NetContract.S2C.BossStateUpdate] = table.freeze({
+		name = NetContract.S2C.BossStateUpdate,
+		direction = "S2C",
+		reliability = "reliable",
+		maxRatePerSec = 10,
+		burstCapacity = 15,
+	}),
+	[NetContract.S2C.VfxSfxCue] = table.freeze({
+		name = NetContract.S2C.VfxSfxCue,
+		direction = "S2C",
+		reliability = "unreliable",
+		maxRatePerSec = 30,
+		burstCapacity = 60,
+	}),
 })
 
 NetContract.CHANNELS = table.freeze({
@@ -112,6 +188,102 @@ NetContract.CHANNELS = table.freeze({
 		maxRatePerSec = 1,
 		burstCapacity = 2,
 	}),
+	[NetContract.C2S.RequestEquipPet] = table.freeze({
+		name = NetContract.C2S.RequestEquipPet,
+		direction = "C2S",
+		reliability = "reliable",
+		maxRatePerSec = 6,
+		burstCapacity = 10,
+	}),
+	[NetContract.C2S.RequestUnequipPet] = table.freeze({
+		name = NetContract.C2S.RequestUnequipPet,
+		direction = "C2S",
+		reliability = "reliable",
+		maxRatePerSec = 6,
+		burstCapacity = 10,
+	}),
+	[NetContract.C2S.RequestEquipBestPets] = table.freeze({
+		name = NetContract.C2S.RequestEquipBestPets,
+		direction = "C2S",
+		reliability = "reliable",
+		maxRatePerSec = 2,
+		burstCapacity = 4,
+	}),
+	[NetContract.C2S.RequestMergePets] = table.freeze({
+		name = NetContract.C2S.RequestMergePets,
+		direction = "C2S",
+		reliability = "reliable",
+		maxRatePerSec = 3,
+		burstCapacity = 6,
+	}),
+	[NetContract.C2S.RequestFeedPet] = table.freeze({
+		name = NetContract.C2S.RequestFeedPet,
+		direction = "C2S",
+		reliability = "reliable",
+		maxRatePerSec = 5,
+		burstCapacity = 8,
+	}),
+	[NetContract.C2S.RequestMeltPets] = table.freeze({
+		name = NetContract.C2S.RequestMeltPets,
+		direction = "C2S",
+		reliability = "reliable",
+		maxRatePerSec = 3,
+		burstCapacity = 6,
+	}),
+	[NetContract.C2S.RequestUpgradeTree] = table.freeze({
+		name = NetContract.C2S.RequestUpgradeTree,
+		direction = "C2S",
+		reliability = "reliable",
+		maxRatePerSec = 4,
+		burstCapacity = 8,
+	}),
+	[NetContract.C2S.RequestRebirth] = table.freeze({
+		name = NetContract.C2S.RequestRebirth,
+		direction = "C2S",
+		reliability = "reliable",
+		maxRatePerSec = 1,
+		burstCapacity = 2,
+	}),
+	[NetContract.C2S.RequestTrackPickup] = table.freeze({
+		name = NetContract.C2S.RequestTrackPickup,
+		direction = "C2S",
+		reliability = "reliable",
+		maxRatePerSec = 20,
+		burstCapacity = 30,
+	}),
+	[NetContract.C2S.RequestBreakFragileWall] = table.freeze({
+		name = NetContract.C2S.RequestBreakFragileWall,
+		direction = "C2S",
+		reliability = "reliable",
+		maxRatePerSec = 4,
+		burstCapacity = 6,
+	}),
+	[NetContract.C2S.RequestBossHit] = table.freeze({
+		name = NetContract.C2S.RequestBossHit,
+		direction = "C2S",
+		reliability = "reliable",
+		maxRatePerSec = 6,
+		burstCapacity = 10,
+	}),
+	[NetContract.C2S.RequestToggleAutoRoll] = table.freeze({
+		name = NetContract.C2S.RequestToggleAutoRoll,
+		direction = "C2S",
+		reliability = "reliable",
+		maxRatePerSec = 3,
+		burstCapacity = 5,
+	}),
+	[NetContract.C2S.RequestToggleAutoMelt] = table.freeze({
+		name = NetContract.C2S.RequestToggleAutoMelt,
+		direction = "C2S",
+		reliability = "reliable",
+		maxRatePerSec = 3,
+		burstCapacity = 5,
+	}),
+})
+
+NetContract.VALID_PICKUP_KINDS = table.freeze({
+	candy = true,
+	pet = true,
 })
 
 NetContract.VALID_UPGRADE_IDS = table.freeze({
@@ -194,7 +366,11 @@ function NetContract.validatePayload(channelName: string, payload: any): (boolea
 		return false, "unknown_channel"
 	end
 
-	if channelName == NetContract.C2S.RequestStateSync then
+	if
+		channelName == NetContract.C2S.RequestStateSync
+		or channelName == NetContract.C2S.RequestEquipBestPets
+		or channelName == NetContract.C2S.RequestRebirth
+	then
 		return true, nil
 	end
 
@@ -259,6 +435,140 @@ function NetContract.validatePayload(channelName: string, payload: any): (boolea
 	if channelName == NetContract.C2S.RequestVisitBonus then
 		if not NetContract.isBoundedInteger(payload.hostUserId, 1, 999999999999) then
 			return false, "invalid_host_user_id"
+		end
+		return true, nil
+	end
+
+	if channelName == NetContract.C2S.RequestEquipPet then
+		if not NetContract.isValidId(payload.petUid, nil, 64) then
+			return false, "invalid_pet_uid"
+		end
+		if
+			payload.slotIndex ~= nil and not NetContract.isBoundedInteger(payload.slotIndex, 1, 20)
+		then
+			return false, "invalid_slot_index"
+		end
+		return true, nil
+	end
+
+	if channelName == NetContract.C2S.RequestUnequipPet then
+		if not NetContract.isValidId(payload.petUid, nil, 64) then
+			return false, "invalid_pet_uid"
+		end
+		return true, nil
+	end
+
+	if channelName == NetContract.C2S.RequestMergePets then
+		if typeof(payload.petUids) ~= "table" or #payload.petUids ~= 3 then
+			return false, "invalid_merge_uids"
+		end
+		local seen: { [string]: boolean } = {}
+		for _, uid in ipairs(payload.petUids :: { any }) do
+			if not NetContract.isValidId(uid, nil, 64) then
+				return false, "invalid_pet_uid"
+			end
+			if seen[uid :: string] then
+				return false, "duplicate_pet_uid"
+			end
+			seen[uid :: string] = true
+		end
+		return true, nil
+	end
+
+	if channelName == NetContract.C2S.RequestFeedPet then
+		if not NetContract.isValidId(payload.petUid, nil, 64) then
+			return false, "invalid_pet_uid"
+		end
+		if payload.amount ~= nil and not NetContract.isBoundedInteger(payload.amount, 1, 1000) then
+			return false, "invalid_feed_amount"
+		end
+		return true, nil
+	end
+
+	if channelName == NetContract.C2S.RequestMeltPets then
+		if typeof(payload.petUids) ~= "table" or #payload.petUids < 1 or #payload.petUids > 50 then
+			return false, "invalid_melt_uids"
+		end
+		local seen: { [string]: boolean } = {}
+		for _, uid in ipairs(payload.petUids :: { any }) do
+			if not NetContract.isValidId(uid, nil, 64) then
+				return false, "invalid_pet_uid"
+			end
+			if seen[uid :: string] then
+				return false, "duplicate_pet_uid"
+			end
+			seen[uid :: string] = true
+		end
+		return true, nil
+	end
+
+	if channelName == NetContract.C2S.RequestUpgradeTree then
+		if payload.count ~= nil and not NetContract.isBoundedInteger(payload.count, 1, 10) then
+			return false, "invalid_tree_upgrade_count"
+		end
+		return true, nil
+	end
+
+	if channelName == NetContract.C2S.RequestTrackPickup then
+		if not NetContract.isValidId(payload.pickupKind, NetContract.VALID_PICKUP_KINDS, 16) then
+			return false, "invalid_pickup_kind"
+		end
+		if not NetContract.isValidId(payload.worldId, NetContract.VALID_PLAYABLE_WORLDS, 16) then
+			return false, "invalid_world_id"
+		end
+		if
+			not NetContract.isFiniteNumber(payload.localForward)
+			or (payload.localForward :: number) < 58.0
+			or (payload.localForward :: number) > 232.0
+		then
+			return false, "invalid_track_forward"
+		end
+		if
+			not NetContract.isFiniteNumber(payload.localLateral)
+			or math.abs(payload.localLateral :: number) > 80.0
+		then
+			return false, "invalid_track_lateral"
+		end
+		if not NetContract.isValidId(payload.entityId, nil, 64) then
+			return false, "invalid_entity_id"
+		end
+		return true, nil
+	end
+
+	if channelName == NetContract.C2S.RequestBreakFragileWall then
+		if not NetContract.isValidId(payload.wallId, nil, 48) then
+			return false, "invalid_wall_id"
+		end
+		if
+			not NetContract.isFiniteNumber(payload.localForward)
+			or (payload.localForward :: number) < 60.0
+			or (payload.localForward :: number) > 230.0
+		then
+			return false, "invalid_wall_forward"
+		end
+		return true, nil
+	end
+
+	if channelName == NetContract.C2S.RequestBossHit then
+		if
+			payload.clientDiameter ~= nil
+			and (
+				not NetContract.isFiniteNumber(payload.clientDiameter)
+				or (payload.clientDiameter :: number) < 0
+				or (payload.clientDiameter :: number) > 500
+			)
+		then
+			return false, "invalid_client_diameter"
+		end
+		return true, nil
+	end
+
+	if
+		channelName == NetContract.C2S.RequestToggleAutoRoll
+		or channelName == NetContract.C2S.RequestToggleAutoMelt
+	then
+		if typeof(payload.enabled) ~= "boolean" then
+			return false, "invalid_enabled_flag"
 		end
 		return true, nil
 	end

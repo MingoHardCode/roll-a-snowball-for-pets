@@ -11,6 +11,7 @@ param(
 
 $ErrorActionPreference = "Stop"
 $RobloxRoot = Split-Path -Parent $PSScriptRoot
+$RepoRoot = Split-Path -Parent $RobloxRoot
 $Failures = 0
 $Skipped = @()
 
@@ -55,13 +56,20 @@ function Record-Skip {
 Push-Location $RobloxRoot
 try {
     Write-Host "=== Gate 1/5: Static Security & --!strict Hygiene ===" -ForegroundColor Cyan
-    $luauFiles = Get-ChildItem -Path (Join-Path $RobloxRoot "src") -Filter "*.luau" -Recurse
+    $luauFiles = @(Get-ChildItem -Path (Join-Path $RobloxRoot "src") -Filter "*.luau" -Recurse)
+    $sceneReconstructorPath = Join-Path $RepoRoot "assets\04_scene_layout\SceneReconstructor.luau"
+    if (Test-Path $sceneReconstructorPath) {
+        $luauFiles += Get-Item $sceneReconstructorPath
+    }
     if ($luauFiles.Count -eq 0) {
         Record-Failure "No .luau files found under roblox/src/"
     }
 
     $processReceiptCount = 0
     $invokeClientHits = 0
+    $remoteFunctionHits = 0
+    $loadstringHits = 0
+    $getfenvHits = 0
     $knitRoactHits = 0
     $fallbackHumanoidHits = 0
 
@@ -72,19 +80,37 @@ try {
             Record-Failure "Missing '--!strict' on line 1: $($file.FullName)"
         }
 
-        if ($raw -match "ProcessReceipt\s*=") {
+        $codeNoBlockComments = [regex]::Replace($raw, '--\[\[[\s\S]*?\]\]', '')
+        $codeWithoutComments = [regex]::Replace($codeNoBlockComments, '(?m)^\s*--.*$', '')
+
+        if ($codeWithoutComments -match "ProcessReceipt\s*=") {
             $processReceiptCount++
             if ($file.Name -ne "ReceiptProcessor.luau") {
                 Record-Failure "Unauthorized ProcessReceipt assignment outside ReceiptProcessor.luau: $($file.FullName)"
             }
         }
 
-        if ($raw -match "InvokeClient\s*\(") {
+        if ($codeWithoutComments -match "InvokeClient\s*\(") {
             $invokeClientHits++
             Record-Failure "Forbidden InvokeClient call detected: $($file.FullName)"
         }
 
-        if ($raw -match "\b(Knit|Roact)\b") {
+        if ($codeWithoutComments -match "\bRemoteFunction\b") {
+            $remoteFunctionHits++
+            Record-Failure "Forbidden RemoteFunction reference detected: $($file.FullName)"
+        }
+
+        if ($codeWithoutComments -match "\bloadstring\s*\(") {
+            $loadstringHits++
+            Record-Failure "Forbidden loadstring call detected: $($file.FullName)"
+        }
+
+        if ($codeWithoutComments -match "\b(getfenv|setfenv)\s*\(") {
+            $getfenvHits++
+            Record-Failure "Forbidden getfenv/setfenv call detected: $($file.FullName)"
+        }
+
+        if ($raw -cmatch "\b(Knit|Roact)\b") {
             $knitRoactHits++
             Record-Failure "Forbidden Knit/Roact reference detected: $($file.FullName)"
         }
@@ -100,7 +126,7 @@ try {
     }
 
     if ($Failures -eq 0) {
-        Write-Host "[PASS] Gate 1 passed ($($luauFiles.Count) .luau files checked, 1 ProcessReceipt owner, 0 InvokeClient, 0 Humanoid fallback)." -ForegroundColor Green
+        Write-Host "[PASS] Gate 1 passed ($($luauFiles.Count) .luau files checked incl. SceneReconstructor, 1 ProcessReceipt owner, 0 InvokeClient/RemoteFunction/loadstring/getfenv, 0 Humanoid fallback)." -ForegroundColor Green
     }
 
     Write-Host "=== Gate 2/5: Selene Linter ===" -ForegroundColor Cyan

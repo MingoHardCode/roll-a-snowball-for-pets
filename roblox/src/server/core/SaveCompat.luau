@@ -72,6 +72,11 @@ export type UpgradeLevels = {
 	staminaBootsLevel: number,
 }
 
+export type TrialPetState = {
+	speciesId: string,
+	expiresAt: number,
+}
+
 export type PlayerSaveData = {
 	version: number,
 	coins: number,
@@ -95,6 +100,13 @@ export type PlayerSaveData = {
 	autoMeltEnabled: boolean,
 	spinTickets: number,
 	feastExpBonus: number,
+	lastSeenAt: number,
+	freeSpinNextAt: number,
+	trialVouchers: { [string]: number },
+	trialPet: TrialPetState?,
+	potionInventory: { [string]: number },
+	activePotionEndsAt: { [string]: number },
+	discoveredEasterEggIds: { string },
 	Meta: SaveMeta,
 }
 
@@ -188,6 +200,31 @@ function SaveCompat.deepClone<T>(value: T): T
 	return (copy :: any) :: T
 end
 
+local function sanitizeIdIntMap(
+	rawMap: any,
+	maxEntries: number,
+	maxValue: number?
+): { [string]: number }
+	local result: { [string]: number } = {}
+	if typeof(rawMap) ~= "table" then
+		return result
+	end
+	local count = 0
+	for k, v in pairs(rawMap :: { [any]: any }) do
+		if count >= maxEntries then
+			break
+		end
+		if isValidIdString(k, 48) and isFiniteNumber(v) then
+			local num = SaveCompat.sanitizeInt(v, 0, 0, maxValue)
+			if num > 0 then
+				result[k :: string] = num
+				count += 1
+			end
+		end
+	end
+	return result
+end
+
 function SaveCompat.createDefaultSave(nowSec: number?): PlayerSaveData
 	local ts = if isFiniteNumber(nowSec) then math.floor(nowSec :: number) else os.time()
 	return {
@@ -218,6 +255,13 @@ function SaveCompat.createDefaultSave(nowSec: number?): PlayerSaveData
 		autoMeltEnabled = false,
 		spinTickets = 0,
 		feastExpBonus = 0,
+		lastSeenAt = ts,
+		freeSpinNextAt = 0,
+		trialVouchers = {},
+		trialPet = nil,
+		potionInventory = {},
+		activePotionEndsAt = {},
+		discoveredEasterEggIds = {},
 		Meta = {
 			ProcessedPurchaseIds = {},
 			PurchaseAuditLog = {},
@@ -355,6 +399,24 @@ function SaveCompat.migrate(raw: any, nowSec: number?): PlayerSaveData
 	base.autoMeltEnabled = src.autoMeltEnabled == true
 	base.spinTickets = SaveCompat.sanitizeInt(src.spinTickets, 0, 0, 999999)
 	base.feastExpBonus = SaveCompat.sanitizeNumber(src.feastExpBonus, 0, 0, nil)
+	base.lastSeenAt = SaveCompat.sanitizeInt(src.lastSeenAt, ts, 0, nil)
+	base.freeSpinNextAt = SaveCompat.sanitizeInt(src.freeSpinNextAt, 0, 0, nil)
+	base.trialVouchers = sanitizeIdIntMap(src.trialVouchers, 16, nil)
+	if typeof(src.trialPet) == "table" then
+		local rawTrialPet = src.trialPet :: { [string]: any }
+		if isValidIdString(rawTrialPet.speciesId, 48) and isFiniteNumber(rawTrialPet.expiresAt) then
+			local expiresAt = SaveCompat.sanitizeInt(rawTrialPet.expiresAt, 0, 0, nil)
+			if expiresAt > 0 then
+				base.trialPet = {
+					speciesId = rawTrialPet.speciesId :: string,
+					expiresAt = expiresAt,
+				}
+			end
+		end
+	end
+	base.potionInventory = sanitizeIdIntMap(src.potionInventory, 16, 9999)
+	base.activePotionEndsAt = sanitizeIdIntMap(src.activePotionEndsAt, 16, nil)
+	base.discoveredEasterEggIds = dedupeStringList(src.discoveredEasterEggIds, nil, 48, 32)
 
 	-- Meta: 200-ID PurchaseId ring buffer & audit log
 	if typeof(src.Meta) == "table" then

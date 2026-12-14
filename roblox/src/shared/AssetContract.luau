@@ -94,6 +94,20 @@ AssetContract.TAGS = table.freeze({
 	VENDOR_NPC = "VendorNPC",
 	EASTER_EGG_TRIGGER = "EasterEggTrigger",
 	TELEPORT_PORTAL = "TeleportPortal",
+	PERSISTENT_LANDMARK = "PersistentLandmark",
+})
+
+-- Canonical Hub fountain & arm-end landmark model names kept Persistent under StreamingEnabled
+AssetContract.PERSISTENT_LANDMARKS = table.freeze({
+	HUB_FOUNTAIN_NAMES = table.freeze({ "CenterFountain", "Hub_CenterFountain", "PROP_HUB_01" }),
+	ARM_LANDMARK_NAMES = table.freeze({
+		"ArmLandmark",
+		"EndLandmark",
+		"EndPortal",
+		"TeleportPortal",
+		"FerrisWheel",
+		"ClockTower",
+	}),
 })
 
 -- 2GB RAM Mobile (< 500 MB) & Streaming Envelope Caps

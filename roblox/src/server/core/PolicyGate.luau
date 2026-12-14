@@ -3,6 +3,8 @@
 -- Hard invariant: Fail-safe restricted if PolicyService errors; NEVER trust client policy flags.
 -- Deterministic Yard Lv.1-10 / Skins / Sky Islands / GamePasses remain 100% allowed even in restricted regions.
 
+local DataService = require("./DataService")
+
 local isRoblox = typeof(game) == "Instance"
 local dynamicRequire: (any) -> any = require
 
@@ -32,6 +34,40 @@ export type PolicyGateOptions = {
 }
 
 local PolicyGate = {}
+
+PolicyGate.OnPolicyFetched = (function()
+	if isRoblox then
+		local ReplicatedStorage = game:GetService("ReplicatedStorage")
+		local packages = ReplicatedStorage:FindFirstChild("Packages")
+		local goodSignalMod = if packages ~= nil then packages:FindFirstChild("GoodSignal") else nil
+		if goodSignalMod ~= nil and goodSignalMod:IsA("ModuleScript") then
+			local GoodSignal = dynamicRequire(goodSignalMod)
+			return GoodSignal.new()
+		end
+	end
+	local listeners: { (...any) -> () } = {}
+	return {
+		Connect = function(_self: any, fn: (...any) -> ())
+			table.insert(listeners, fn)
+			return {
+				Disconnect = function()
+					local idx = table.find(listeners, fn)
+					if idx ~= nil then
+						table.remove(listeners, idx)
+					end
+				end,
+			}
+		end,
+		Fire = function(_self: any, ...: any)
+			for _, fn in ipairs(table.clone(listeners)) do
+				fn(...)
+			end
+		end,
+		DisconnectAll = function()
+			table.clear(listeners)
+		end,
+	}
+end)()
 
 local _cache: { [number]: PolicySnapshot } = {}
 local _getPolicyFn: ((player: PlayerLike) -> (any?, string?))? = nil
@@ -110,6 +146,7 @@ function PolicyGate.FetchPolicyForPlayer(player: PlayerLike): PolicySnapshot
 	})
 
 	_cache[userId] = snapshot
+	PolicyGate.OnPolicyFetched:Fire(player, snapshot)
 	return snapshot
 end
 
@@ -161,14 +198,14 @@ function PolicyGate.Start(): ()
 		return
 	end
 
-	local Players = game:GetService("Players")
-	Players.PlayerAdded:Connect(function(player: Player)
+	-- Drive PolicyService fetch deterministically when DataService completes profile load
+	DataService.OnPlayerLoaded:Connect(function(player: any)
 		task.spawn(function()
-			PolicyGate.FetchPolicyForPlayer(player :: any)
+			PolicyGate.FetchPolicyForPlayer(player)
 		end)
 	end)
-	Players.PlayerRemoving:Connect(function(player: Player)
-		PolicyGate.ClearPlayer(player :: any)
+	DataService.OnPlayerRemoving:Connect(function(player: any)
+		PolicyGate.ClearPlayer(player)
 	end)
 end
 
@@ -177,6 +214,7 @@ function PolicyGate.ResetForTests(): ()
 	_getPolicyFn = nil
 	_clockFn = os.time
 	_started = false
+	PolicyGate.OnPolicyFetched:DisconnectAll()
 end
 
 return PolicyGate
